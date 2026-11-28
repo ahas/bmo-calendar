@@ -43,7 +43,7 @@ pub const TOOLS: [(&str, &str, &str, &str); 11] = [
   ("calendar_show", "One event.", "GET /{realm}/events/{eventId}", "event"),
   (
     "calendar_add",
-    "Adds an event, with an alarm where the owner asks to be reminded.",
+    "Adds an event, optionally with an alarm.",
     "POST /{realm}/events",
     "event",
   ),

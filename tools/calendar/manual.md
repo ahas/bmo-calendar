@@ -1,47 +1,68 @@
 # The calendar tool
 
-The calendar acts for the person this session serves: the account that owns the supervisor holding it, or the
-owner where none does. Every event entry names a realm: `mine`, that person's own calendars, or `organization`,
-the calendars of that person's company. The resource and booking entries stand in that company. Times are local
-datetimes in the shape `YYYY-MM-DDTHH:mm:ss`, on the calendar host's clock.
+The calendar acts for the person this session serves. Event entries take `realm` (required): `mine`, that person's
+own calendars, or `organization`, the calendars of their company. Resources and bookings are that company's. Write
+times as local datetimes `YYYY-MM-DDTHH:mm:ss`; `occurrence` is one occurrence of a repeating event or booking, by
+its local start. `repeat` is `none`, `daily`, `weekly`, `monthly` or `yearly`. Each answer has text lines and the
+same data as JSON.
 
-- **`calendar_list`** answers the realm's calendars, one line each: its id, its name and its colour.
-- **`calendar_events`** answers the events overlapping a span (`start` and `end`, at most 92 days apart), or
-  with `n` alone the next `n` from now. A repeating event answers one line per occurrence, which names the
-  occurrence's start; that start is what `calendar_change` and `calendar_cancel` take as `occurrence`.
-- **`calendar_show`** answers one event by its id.
-- **`calendar_add`** adds an event. `title` and `start` are required; `end` is an hour after the start where
-  none is given, or the whole day where `allDay` is true; `calendarId` is the realm's first calendar where none
-  is given. Set `alarm` (minutes before the start: `0`, `5`, `15`, `30`, `60` or `1440`) when the owner asks
-  to be reminded: the calendar tells this room's supervisor when the moment comes.
-- **`calendar_change`** changes the fields named. With `occurrence`, only that occurrence of a repeating event
-  changes, and it becomes an event of its own.
-- **`calendar_cancel`** cancels an event, or with `occurrence` one occurrence of a repeating event.
-- **`calendar_resources`** answers the company's resources, one line each: its name, its kind, its seats, its
-  id, its place, and whether a booking of it waits for a keeper's approval. `kind` narrows them.
-- **`calendar_free_resources`** answers the resources free for a span (`start`, and `end`, an hour after the
-  start where none is given) with at least `seats`, fewest seats first; `repeat` asks for a span that repeats.
-- **`calendar_book`** books a resource for the person: `resourceId`, `title` and `start` are required; `end` is
-  an hour after the start where none is given, or the whole day where `allDay` is true. Two bookings of one
-  resource never meet: a span another booking holds is refused, naming that booking. On a resource that waits
-  for approval the booking stands `requested`; its keepers are told, and the person is told their answer.
-- **`calendar_cancel_booking`** cancels a booking by its `bookingId`, or with `occurrence` one occurrence of a
-  repeating booking.
-- **`calendar_outlook_day`** answers one day of the person's own Outlook calendar, read on their own PC: the
-  running Outlook where it runs there, else Microsoft Graph with a token the deployment's page-token service lends, where it has one. `date` is the
-  day on that PC's clock, today there where none is given. Each event is one line: its time, its title, its
-  organizer, how many attendees it has and its room; where the title opens on a work code, its levels and its
-  group are named and the rest is the task. Its body is never read. A person with no PC of their own, or a PC
-  where neither road stands, is refused saying why.
+## Entries
 
-Examples:
+| Entry | Arguments | Answer |
+|---|---|---|
+| `calendar_list` | `realm` | `{items, more}`, each calendar `id`, `name`, `color`, `hidden` |
+| `calendar_events` | `realm`; `start` and `end` together (at most 92 days apart), or `n` (default: 10) for the next events from now | `{items, more}`, each event; a repeating event gives one item per occurrence, its `occurrence` set |
+| `calendar_show` | `realm`, `id` | the event |
+| `calendar_add` | `realm`, `title`, `start` (required); `end` (default: an hour after `start`, or the whole day with `allDay`), `calendarId` (default: the realm's first), `description`, `allDay`, `alarm`, `repeat` | the event |
+| `calendar_change` | `realm`, `id` (required); `occurrence`; any of `calendarId`, `title`, `description`, `start`, `end`, `allDay`, `alarm`, `repeat` | the event |
+| `calendar_cancel` | `realm`, `id` (required); `occurrence` | `{cancelled: true}` |
+| `calendar_resources` | `kind` | `{items, more}`, each resource `id`, `name`, `kind`, `place`, `seats`, `approval`, `keepers` |
+| `calendar_free_resources` | `start` (required); `end` (default: an hour after `start`), `seats` (default: 1), `repeat` (default: `none`), `kind` | `{items, more}`, resources, fewest seats first |
+| `calendar_book` | `resourceId`, `title`, `start` (required); `end` (default: an hour after `start`, or the whole day with `allDay`), `allDay`, `repeat` | the booking: `id`, `resourceId`, `title`, `start`, `end`, `allDay`, `repeat`, `state` (`booked` or `requested`) |
+| `calendar_cancel_booking` | `bookingId` (required); `occurrence` | `{cancelled: true}` |
+| `calendar_outlook_day` | `date` (`YYYY-MM-DD`; default: today on the person's PC) | `date`, `zone`, `road` (`outlook` or `graph`), `node`, `items` |
 
-- The owner asks to be reminded of a dentist appointment tomorrow at three in the afternoon:
-  `calendar_add` with `{"realm": "mine", "title": "Dentist", "start": "2026-11-04T15:00:00", "alarm": "60"}`.
-- What stands this week: `calendar_events` with `{"realm": "mine", "start": "2026-11-02T00:00:00", "end":
-  "2026-11-09T00:00:00"}`.
-- The next three of the organization's: `calendar_events` with `{"realm": "organization", "n": 3}`.
-- What the person's work calendar held yesterday: `calendar_outlook_day` with `{"date": "2026-11-03"}`.
-- A room for eight tomorrow from ten to eleven: `calendar_free_resources` with `{"start": "2026-11-04T10:00:00",
-  "end": "2026-11-04T11:00:00", "seats": 8}`, then `calendar_book` with `{"resourceId": "<an id it answered>",
-  "title": "Planning", "start": "2026-11-04T10:00:00", "end": "2026-11-04T11:00:00"}`.
+An event is `id`, `calendarId`, `title`, `description`, `start`, `end`, `allDay`, `alarm`, `repeat`, `occurrence`.
+
+Notes:
+- `alarm`: `none`, or minutes before the start as a string: `"0"`, `"5"`, `"15"`, `"30"`, `"60"`, `"1440"`. At that
+  moment the calendar tells this room's supervisor. Default: `none`.
+- `calendar_change` with `occurrence` changes only that occurrence, which becomes an event of its own.
+- `calendar_book` on a resource with `approval` true answers `state: "requested"`: its keepers are told, and the
+  person is told their answer.
+- `calendar_outlook_day` reads the person's own Outlook on their own PC (the running Outlook, else Microsoft
+  Graph). Each item is `title`, `start`, `end`, `allDay`, `organizer`, `attendees` (a count), `room`, and
+  `titleParts` (`levels` of a work code the title opens on, `group`, `task`). The body is never read.
+
+## Examples
+
+```
+bmo use bmo/calendar_events --json '{"realm": "mine", "start": "<YYYY-MM-DD>T00:00:00", "end": "<YYYY-MM-DD>T00:00:00"}'
+bmo use bmo/calendar_events --json '{"realm": "organization", "n": 3}'
+bmo use bmo/calendar_add --json '{"realm": "mine", "title": "<title>", "start": "<YYYY-MM-DD>T15:00:00", "alarm": "60"}'
+bmo use bmo/calendar_cancel --json '{"realm": "mine", "id": "<event id>", "occurrence": "<its occurrence>"}'
+bmo use bmo/calendar_free_resources --json '{"start": "<YYYY-MM-DD>T10:00:00", "end": "<YYYY-MM-DD>T11:00:00", "seats": 8}'
+bmo use bmo/calendar_book --json '{"resourceId": "<resource id>", "title": "<title>", "start": "<YYYY-MM-DD>T10:00:00", "end": "<YYYY-MM-DD>T11:00:00"}'
+bmo use bmo/calendar_outlook_day --json '{"date": "<YYYY-MM-DD>"}'
+```
+
+## Refusals
+
+An answer with `isError: true` is a refusal; its text says why, a service refusal ending with its code in
+parentheses.
+
+| Refusal | What to do |
+|---|---|
+| `realm is mine or organization` / `id names the event` / `... is the ... local start` | Pass the argument the text names. |
+| `a span names both start and end` | Pass both, or neither with `n`. |
+| `start is no local datetime ...` / `bad-request` | Write times as `YYYY-MM-DDTHH:mm:ss`; titles on one line. |
+| `end-before-start` | Pass an `end` after `start`. |
+| `span-too-long` | Ask for 92 days or fewer. |
+| `not-an-occurrence` | Take `occurrence` from a `calendar_events` item of that event. |
+| `unknown-calendar` / `the realm holds no calendar` | Take `calendarId` from `calendar_list`. |
+| `unknown-resource` / `not-found` | List again and use an id it gives. |
+| `overlap` | Another booking holds the span; the text names it. Pick another time or use `calendar_free_resources`. |
+| `not-a-writer` / `forbidden` | The person may not write there; tell them. |
+| `no-account` / `no-company` | The session has no person or company to act for; tell the person. |
+| `no-node` / `no-road` | The person's PC or Outlook cannot be read; tell them why the text says. |
+| `upstream-failed` / `not-ready` / could not be reached | A service is down or starting; tell the person and stop. |

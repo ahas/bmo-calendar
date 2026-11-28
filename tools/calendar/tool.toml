@@ -32,7 +32,7 @@ capabilities = ["room.tools"]
 namespace = "bmo"
 name = "calendar_events"
 title = "List events"
-description = "The events of a realm in a span of local datetimes, or the next n from now; a repeating event one line per occurrence."
+description = "The events of a realm in a span of local datetimes, or the next n from now."
 manual = "manual.md"
 input = "calendar_events.json"
 hints = { read_only = true }
@@ -52,7 +52,7 @@ capabilities = ["room.tools"]
 namespace = "bmo"
 name = "calendar_add"
 title = "Add an event"
-description = "Add an event to a realm's calendar, with an alarm where the owner asks to be reminded of it."
+description = "Add an event to a realm's calendar, optionally with an alarm."
 manual = "manual.md"
 input = "calendar_add.json"
 hints = { idempotent = false }
@@ -82,7 +82,7 @@ capabilities = ["room.tools"]
 namespace = "bmo"
 name = "calendar_resources"
 title = "List resources"
-description = "The resources of the company of the person this session serves: its meeting rooms and whatever else it books, with their seats and places."
+description = "The company's bookable resources, such as meeting rooms, with their seats and places."
 manual = "manual.md"
 input = "calendar_resources.json"
 hints = { read_only = true }
@@ -102,7 +102,7 @@ capabilities = ["room.tools"]
 namespace = "bmo"
 name = "calendar_book"
 title = "Book a resource"
-description = "Book a resource for the person this session serves; on a resource that waits for approval the booking stands requested until a keeper answers."
+description = "Book a company resource for the person this session serves."
 manual = "manual.md"
 input = "calendar_book.json"
 hints = { idempotent = false }
@@ -122,7 +122,7 @@ capabilities = ["room.tools"]
 namespace = "bmo"
 name = "calendar_outlook_day"
 title = "Read an Outlook day"
-description = "One day of the Outlook calendar of the person this session serves, read on their own PC: each event's title and its work-code parts, time, organizer, attendee count and room, never its body."
+description = "Read one day of the person's own Outlook calendar on their PC, without event bodies."
 manual = "manual.md"
 input = "calendar_outlook_day.json"
 hints = { read_only = true }

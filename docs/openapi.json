@@ -8006,12 +8006,12 @@
       "capabilities": [
         "room.tools"
       ],
-      "description": "Adds an event, with an alarm where the owner asks to be reminded.",
+      "description": "Adds an event, optionally with an alarm.",
       "input": {
         "additionalProperties": false,
         "properties": {
           "alarm": {
-            "description": "The alarm: none, or the minutes before the start it is told: 0, 5, 15, 30, 60 or 1440 (a day). Set one when the owner asks to be reminded.",
+            "description": "The alarm: none, or the minutes before the start it is told: 0, 5, 15, 30, 60 or 1440 (a day).",
             "enum": [
               "none",
               "0",
@@ -8112,7 +8112,7 @@
         "additionalProperties": false,
         "properties": {
           "alarm": {
-            "description": "The alarm: none, or the minutes before the start it is told: 0, 5, 15, 30, 60 or 1440 (a day). Set one when the owner asks to be reminded.",
+            "description": "The alarm: none, or the minutes before the start it is told: 0, 5, 15, 30, 60 or 1440 (a day).",
             "enum": [
               "none",
               "0",
