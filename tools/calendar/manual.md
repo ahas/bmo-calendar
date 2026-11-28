@@ -10,9 +10,9 @@ same data as JSON.
 
 | Entry | Arguments | Answer |
 |---|---|---|
-| `calendar_list` | `realm` | `{items, more}`, each calendar `id`, `name`, `color`, `hidden` |
-| `calendar_events` | `realm`; `start` and `end` together (at most 92 days apart), or `n` (default: 10) for the next events from now | `{items, more}`, each event; a repeating event gives one item per occurrence, its `occurrence` set |
-| `calendar_show` | `realm`, `id` | the event |
+| `calendar_list` | `realm` (required) | `{items, more}`, each calendar `id`, `name`, `color`, `hidden` |
+| `calendar_events` | `realm` (required); `start` and `end` together (at most 92 days apart), or `n` (default: 10) for the next events from now | `{items, more}`, each event; a repeating event gives one item per occurrence, its `occurrence` set |
+| `calendar_show` | `realm`, `id` (required) | the event |
 | `calendar_add` | `realm`, `title`, `start` (required); `end` (default: an hour after `start`, or the whole day with `allDay`), `calendarId` (default: the realm's first), `description`, `allDay`, `alarm`, `repeat` | the event |
 | `calendar_change` | `realm`, `id` (required); `occurrence`; any of `calendarId`, `title`, `description`, `start`, `end`, `allDay`, `alarm`, `repeat` | the event |
 | `calendar_cancel` | `realm`, `id` (required); `occurrence` | `{cancelled: true}` |
