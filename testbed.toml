@@ -41,17 +41,12 @@ env_links = [{ link = "settings.local.toml", target = "env/calendar.toml" }]
 units = ["deploy/*.service"]
 health = "~/.local/share/bmo-calendar/deploy/bin/bmo-calendar health"
 
-# The console bundle the service serves from the release: its locked packages laid
-# and its folder built inside the release, where the settings' console folder reads it.
-[[deploy.step]]
+# The console bundle the service serves from the release: its locked packages laid and its folder built on the
+# building machine, then copied into the release, where the settings' console folder reads it.
+[[build.step]]
 id = "console-bundle"
-phase = "before-flip"
-command = '''
-set -eu
-cd client
-bun install --frozen-lockfile
-bun run bundle
-'''
+dir = "client"
+command = "bun install --frozen-lockfile && bun run bundle && release=\"$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)/client\" && mkdir -p \"$release\" && rm -rf \"$release/dist\" && cp -r dist \"$release/\""
 
 # The env file the tool and the other units read the service's address and token from.
 [[deploy.step]]
@@ -92,3 +87,8 @@ brain="$HOME/.local/share/bmo-brain/deploy/bin/bmo-brain"
 [ -x "$brain" ] || exit 0
 "$brain" holder declare deploy/brain-holder.toml
 '''
+
+# The release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md): the binaries, the
+# built console, the placed tool and the brain holder.
+[artifact]
+keep = ["client/dist", "settings.toml"]
