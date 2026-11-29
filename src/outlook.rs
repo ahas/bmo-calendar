@@ -114,7 +114,11 @@ async fn outlook_day(
   let given: OutlookDayQuery = api::query(given)?;
   let caller = api::caller(app, &headers, None, given.holder_name)?;
   if !caller.service {
-    return Err(ApiError::forbidden("A person's Outlook day is read through the tool alone."));
+    return Err(
+      ApiError::forbidden("A person's Outlook day is read through the tool alone.")
+        .who_may("the service token, for a supervisor's tool")
+        .next("Read the day through the calendar_outlook_day tool."),
+    );
   }
   let date = day(given.date)?;
   let account = api::account_of(app, &caller)

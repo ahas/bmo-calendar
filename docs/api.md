@@ -236,7 +236,8 @@ A company's resources and their bookings (`docs/design.md`, 「Resources and boo
   `createdAt`, `changedAt`. `name`, `kind` and `place` are one line each, `name` and `kind` not blank;
   `seats` a whole number from 1 to 10000; `keepers` the account keys of people of the company, at least one
   where `approval` is `true`. Making, changing and retiring a resource is a head of the company's (the
-  account service's `POST /checks/unit` on the company) and, in his own company, the administrator's;
+  delegation chain's reach over the company's link of the kind `calendar.resources`, which a head of the
+  company or of a unit above it writes) and, in his own company, the administrator's;
   anyone else is 403 `not-a-writer`, and the administrator in another company 403 `forbidden`. A keeper of another company, or standing in none, is 422 `not-in-company`.
 - **A booking** is `id`, `realm`, `company`, `resourceId`, `title`, `start`, `end` (local ISO datetimes,
   `end` after `start`), `allDay`, `repeat` (as an event's), `occurrence` (as an event's), `booker`,
@@ -423,7 +424,7 @@ deployment writes before the flip with `bmo-calendar tool-env`.
 | whose account is whose | the account service `GET /senders/{sender}/user` (the owner's account), `GET /users/{user}` (a member's name and senders) |
 | an account's company | the account service `GET /users/{user}/unit` (its `company`; a 404 is no company) |
 | the companies the administrator reads | the account service `GET /units`, with the caller's owner key and role |
-| whether an account heads its company | the account service `POST /checks/unit` (`unit` the company's unit id as a number, `user` the account key as a string, as the account service's contract types them) |
+| whether an account keeps its company's resources | the account service's delegation chain: the kind `calendar.resources` declared by `PUT /chain/kinds/calendar.resources` (`levels` `unit`, `unitPermission` `manage`, `declaredBy` `bmo-calendar`) the first time a keeper is judged, then `GET /chain/kinds/calendar.resources/links/unit:{company}` with the account in `Owner-Key`, its `writable` saying whether the account writes the company's link, as a head of the company or of a unit above it does |
 | which node is an account's own | agency `GET /person-nodes` (each `ownerAccount`, `node`, `shared`) |
 | a person's Outlook day read on their node | the node service `POST /nodes/{nodeName}/runs` (`account`, `command`, `shell` `powershell`, `env`), as the caller its own token names |
 | a person's page token | the optional page-token service `POST /page-tokens` (`account` as a number, `scopes` `Calendars.Read`, `Calendars.ReadWrite`, `Calendars.Read.Shared`, `Calendars.ReadWrite.Shared`), as the caller its own token names |
@@ -442,6 +443,11 @@ stream, once broken, is opened again from its last event two seconds later, and 
 410 `gone` reads the realm's memories whole again.
 
 ## Codes
+
+Every failure is `{code, error}`: `code` kebab-case, `error` an English sentence. A refusal of what the
+caller may not do (every 403) also carries `whoMay`, who may do what was refused, and `next`, the step the
+caller takes instead, the shape of the platform's refusal (bmo-app-sdk's `docs/service.md`, 「Refusals and
+notices」); a failure with neither to say leaves both out.
 
 Beside the common codes of bmo-chat's `docs/conventions.md` (`bad-request`, `unauthorized`, `forbidden`,
 `no-route`, `not-found`, `gone`, `failed`, `upstream-failed`, `not-ready`), each answered 422:
@@ -465,6 +471,8 @@ Beside the common codes of bmo-chat's `docs/conventions.md` (`bad-request`, `una
 
 `upstream-failed` (502) is the brain, the receiver, the account service, agency or the node service answering a
 failure, or a node's command answering nothing that reads;
+`access-unchecked` (503) is a keeper of a company's resources judged while the account service does not answer
+the chain, so nothing was allowed;
 `not-ready` (503) is a realm asked for before the service has read the brain once and finished the move
 into companies (`docs/design.md`, 「The move into companies」).
 

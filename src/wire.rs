@@ -380,11 +380,18 @@ pub struct Health {
 
 /// A failure.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct WireError {
   /// kebab-case.
   pub code: String,
   /// An English sentence.
   pub error: String,
+  /// Who may do what was refused, where the refusal names them.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub who_may: Option<String>,
+  /// The step the caller takes instead, where the refusal names one.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub next: Option<String>,
 }
 
 /// One event the service publishes.

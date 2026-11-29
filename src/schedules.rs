@@ -52,7 +52,11 @@ pub fn routes() -> Router<Served> {
 /// The writes are the units' own: the service token's alone.
 fn service_only(app: &App, headers: &HeaderMap) -> Answer<()> {
   if credential(app, headers)? != Credential::Service {
-    return Err(ApiError::forbidden("Sources and schedules are written by the service token alone."));
+    return Err(
+      ApiError::forbidden("Sources and schedules are written by the service token alone.")
+        .who_may("the service token, for the unit that pushes the source")
+        .next("Read the schedules, and change a source in the unit that pushes it."),
+    );
   }
   Ok(())
 }

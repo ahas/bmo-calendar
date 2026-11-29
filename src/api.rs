@@ -132,15 +132,28 @@ pub(crate) fn credential(app: &App, headers: &HeaderMap) -> Answer<Credential> {
 
 /// The reader a console call names: its owner key, and whether its role is the administrator's.
 fn reader(headers: &HeaderMap) -> Answer<(String, bool)> {
-  let key = header_text(headers, "owner-key")
-    .ok_or_else(|| ApiError::forbidden("The call carries no Owner-Key."))?;
+  let key = header_text(headers, "owner-key").ok_or_else(|| {
+    ApiError::forbidden("The call carries no Owner-Key.")
+      .who_may("the console, for the person signed in")
+      .next("Call with the signed-in person's account key in Owner-Key.")
+  })?;
   if key.chars().count() > 200 {
-    return Err(ApiError::forbidden("The Owner-Key is longer than 200 characters."));
+    return Err(
+      ApiError::forbidden("The Owner-Key is longer than 200 characters.")
+        .who_may("the console, for the person signed in")
+        .next("Call with the signed-in person's account key in Owner-Key."),
+    );
   }
   let administrator = match header_text(headers, "owner-role") {
     Some("administrator") => true,
     Some("member") => false,
-    _ => return Err(ApiError::forbidden("The call carries no Owner-Role of administrator or member.")),
+    _ => {
+      return Err(
+        ApiError::forbidden("The call carries no Owner-Role of administrator or member.")
+          .who_may("the console, for the person signed in")
+          .next("Call with Owner-Role administrator or member."),
+      );
+    }
   };
   Ok((key.to_owned(), administrator))
 }
@@ -204,7 +217,13 @@ impl Asked {
     if self.writes {
       Ok(self)
     } else {
-      Err(ApiError::forbidden("The administrator writes nothing in a realm not his own."))
+      Err(
+        ApiError::forbidden("The administrator writes nothing in a realm not his own.")
+          .who_may("the people of the realm's own company, and the service token")
+          .next(
+            "Write in your own company's realm or the platform's, or ask one of them to make the change.",
+          ),
+      )
     }
   }
 }
@@ -403,7 +422,11 @@ fn may_set(asked: &Asked, calendar: &Calendar) -> Answer<()> {
     && !asked.caller.administrator
     && asked.account.as_deref() != Some(calendar.creator.as_str())
   {
-    return Err(ApiError::not_a_writer("Only the administrator and its creator change this calendar."));
+    return Err(
+      ApiError::not_a_writer("Only the administrator and its creator change this calendar.")
+        .who_may("the administrator and the calendar's creator")
+        .next("Ask its creator or the administrator to change it."),
+    );
   }
   Ok(())
 }
@@ -514,7 +537,11 @@ async fn create_calendar(
   let new: NewCalendar = body(&bytes)?;
   let organization = asked.realm.organization();
   if organization && !asked.caller.administrator {
-    return Err(ApiError::not_a_writer("Only the administrator makes an organization calendar."));
+    return Err(
+      ApiError::not_a_writer("Only the administrator makes an organization calendar.")
+        .who_may("the administrator")
+        .next("Make the calendar in your own realm, or ask the administrator to make it."),
+    );
   }
   let calendar = Calendar {
     id: fresh_id(),
@@ -708,7 +735,11 @@ fn may_write(asked: &Asked, calendar: &Memory, creator: Option<&str>) -> Answer<
   match (writers, creator) {
     (Some(Writers::Everyone), _) | (Some(Writers::Creator), None) => Ok(()),
     (Some(Writers::Creator), Some(creator)) if asked.account.as_deref() == Some(creator) => Ok(()),
-    _ => Err(ApiError::not_a_writer("This calendar does not take this caller's writes.")),
+    _ => Err(
+      ApiError::not_a_writer("This calendar does not take this caller's writes.")
+        .who_may("the administrator, and the writers the calendar's settings name")
+        .next("Ask the administrator or the calendar's creator to open it to your writes, or write in a calendar of your own."),
+    ),
   }
 }
 
@@ -916,7 +947,11 @@ async fn cancel_event(
   if let Some(calendar) = calendar_memory(app, &asked.realm, &standing.calendar_id)? {
     may_write(&asked, &calendar, Some(&standing.creator))?;
   } else if asked.realm.organization() && !asked.caller.administrator {
-    return Err(ApiError::not_a_writer("The event's calendar is retired."));
+    return Err(
+      ApiError::not_a_writer("The event's calendar is retired.")
+        .who_may("the administrator")
+        .next("Ask the administrator to change the event."),
+    );
   }
   match given.occurrence {
     None => {
@@ -980,7 +1015,11 @@ async fn list_alarms(
 
 async fn beats(State(served): State<Served>, headers: HeaderMap) -> Answer<Json<crate::wire::Beat>> {
   if credential(&served.app, &headers)? != Credential::Service {
-    return Err(ApiError::forbidden("A beat is run by the service token alone."));
+    return Err(
+      ApiError::forbidden("A beat is run by the service token alone.")
+        .who_may("the service token")
+        .next("Leave the beat to the deployment's minute schedule."),
+    );
   }
   if let Some(reason) = served.app.unready() {
     return Err(ApiError::not_ready(reason));

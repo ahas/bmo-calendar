@@ -36,7 +36,11 @@ fn administrator(app: &App, headers: &HeaderMap) -> Answer<()> {
   if role == Some(ADMINISTRATOR) {
     Ok(())
   } else {
-    Err(ApiError::forbidden("A removal is the platform administrator's alone."))
+    Err(
+      ApiError::forbidden("A removal is the platform administrator's alone.")
+        .who_may("the platform administrator, and the service token")
+        .next("Ask the platform administrator to remove it."),
+    )
   }
 }
 

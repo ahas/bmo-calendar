@@ -3,10 +3,10 @@
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
-use crate::wire::WireError;
+use bmo_app_service::{Refusal, Refused};
 
 /// Every code the service answers, each with its status and what it means.
-pub const CODES: [(&str, u16, &str); 23] = [
+pub const CODES: [(&str, u16, &str); 24] = [
   ("bad-request", 400, "the body or the query is not the shape the route takes"),
   ("unauthorized", 401, "the token is missing or wrong"),
   ("forbidden", 403, "the token is right but the caller may not do this"),
@@ -51,6 +51,11 @@ pub const CODES: [(&str, u16, &str); 23] = [
      or a node's command answered nothing that reads",
   ),
   ("not-ready", 503, "the service has not read the brain and moved it into companies yet"),
+  (
+    "access-unchecked",
+    503,
+    "the account service did not answer who heads a company, so nothing was allowed",
+  ),
 ];
 
 /// A refusal or a failure.
@@ -59,6 +64,10 @@ pub struct ApiError {
   pub status: u16,
   pub code: &'static str,
   pub error: String,
+  /// Who may do what was refused, where the refusal names them.
+  pub who_may: Option<String>,
+  /// The step the caller takes instead, where the refusal names one.
+  pub next: Option<String>,
 }
 
 impl ApiError {
@@ -73,7 +82,21 @@ impl ApiError {
       status,
       code,
       error: error.into(),
+      who_may: None,
+      next: None,
     }
+  }
+
+  /// The same refusal saying who may do what was refused.
+  pub fn who_may(mut self, who: impl Into<String>) -> Self {
+    self.who_may = Some(who.into());
+    self
+  }
+
+  /// The same refusal saying the step the caller takes instead.
+  pub fn next(mut self, next: impl Into<String>) -> Self {
+    self.next = Some(next.into());
+    self
   }
 
   pub fn bad_request(error: impl Into<String>) -> Self {
@@ -172,14 +195,40 @@ impl ApiError {
 impl IntoResponse for ApiError {
   fn into_response(self) -> Response {
     let status = StatusCode::from_u16(self.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    let body = WireError {
+    let body = Refusal {
       code: self.code.to_owned(),
       error: self.error,
+      who_may: self.who_may,
+      next: self.next,
     };
     let mut response = (status, axum::Json(body)).into_response();
     if status == StatusCode::SERVICE_UNAVAILABLE {
       response.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("2"));
     }
     response
+  }
+}
+
+impl From<Refused> for ApiError {
+  /// A refusal of the skeleton's in the service's own codes: its code where the service answers it, else the
+  /// common code its status carries, with who may and the next step it says.
+  fn from(refused: Refused) -> Self {
+    let status = refused.status.as_u16();
+    let code = CODES
+      .iter()
+      .find(|(name, ..)| *name == refused.refusal.code)
+      .map(|(name, ..)| *name)
+      .unwrap_or(match status {
+        400 => "bad-request",
+        403 => "forbidden",
+        _ => "failed",
+      });
+    Self {
+      status,
+      code,
+      error: refused.refusal.error,
+      who_may: refused.refusal.who_may,
+      next: refused.refusal.next,
+    }
   }
 }

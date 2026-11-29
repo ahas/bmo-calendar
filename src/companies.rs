@@ -16,6 +16,7 @@ use serde_json::json;
 use crate::api::{Answer, Named, Served, asked_organization, query};
 use crate::app::App;
 use crate::cache::RealmKey;
+use crate::chain;
 use crate::error::ApiError;
 use crate::model::{CALENDAR_TYPE, MIGRATION_TYPE, Memory};
 use crate::peers;
@@ -51,7 +52,7 @@ async fn list_companies(
   if let Some(own) = &own {
     let manages = asked.caller.administrator
       || match asked.account.as_deref() {
-        Some(account) => peers::heads(&app.http, &app.settings, &own.id, account).await?,
+        Some(account) => chain::keeps_resources(app, account, &own.id).await?,
         None => false,
       };
     items.push(Company {

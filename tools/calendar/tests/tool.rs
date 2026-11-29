@@ -87,6 +87,16 @@ async fn answer_for(
       made["repeat"] = json!("none");
       (StatusCode::CREATED, Json(made)).into_response()
     }
+    ("DELETE", ["organization", "bookings", "others"]) => (
+      StatusCode::FORBIDDEN,
+      Json(json!({
+        "code": "not-a-writer",
+        "error": "Only its booker changes this booking.",
+        "whoMay": "the booking's booker",
+        "next": "Ask the booker to change it.",
+      })),
+    )
+      .into_response(),
     ("DELETE", ["organization", "bookings", _]) => StatusCode::NO_CONTENT.into_response(),
     ("GET", ["outlook", "day"]) => Json(json!({
       "date": "2026-03-04", "zone": "Korea Standard Time", "road": "graph", "node": "u9",
@@ -244,13 +254,20 @@ async fn a_change_and_a_cancellation_name_the_occurrence() {
 }
 
 #[tokio::test]
-async fn a_refusal_comes_back_with_its_code() {
+async fn a_refusal_comes_back_with_its_code_who_may_and_next() {
   let (_, service) = stand().await;
   let mut call = handed("calendar_show", json!({ "realm": "mine", "id": "a" }));
   call.session.holder_name = String::new();
   let refused: Answer = answer(&call, &service).await;
   assert!(refused.is_error);
   assert_eq!(refused.text(), "No account. (no-account)");
+
+  let others = answer(&handed("calendar_cancel_booking", json!({ "bookingId": "others" })), &service).await;
+  assert!(others.is_error);
+  assert_eq!(
+    others.text(),
+    "Only its booker changes this booking. Who may: the booking's booker. Next: Ask the booker to change it. (not-a-writer)"
+  );
 
   let wrong = answer(&handed("calendar_show", json!({ "realm": "elsewhere", "id": "a" })), &service).await;
   assert!(wrong.is_error);

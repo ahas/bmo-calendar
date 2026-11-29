@@ -1,6 +1,7 @@
 //! The service as it runs: its settings, the cache of each realm's brain kept by the brain's event stream, the
 //! told marks, the events it publishes, and whether it has read the brain yet.
 
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use futures_util::StreamExt;
@@ -35,6 +36,8 @@ pub struct App {
   /// The one writer of bookings: each write is checked against the cache and written to the brain before the
   /// next is checked, so two bookings that meet never both stand.
   pub booking_lock: tokio::sync::Mutex<()>,
+  /// Whether the account service has taken the calendar's kinds on the delegation chain.
+  pub kinds_declared: AtomicBool,
 }
 
 impl App {
@@ -50,6 +53,7 @@ impl App {
       beat_lock: tokio::sync::Mutex::new(()),
       schedule_lock: tokio::sync::Mutex::new(()),
       booking_lock: tokio::sync::Mutex::new(()),
+      kinds_declared: AtomicBool::new(false),
     })
   }
 

@@ -49,7 +49,9 @@ bmo use bmo/calendar_outlook_day --json '{"date": "<YYYY-MM-DD>"}'
 ## Refusals
 
 An answer with `isError: true` is a refusal; its text says why, a service refusal ending with its code in
-parentheses.
+parentheses. A refusal of what the person may not do also says who may do it, after `Who may:`, and the step to
+take instead, after `Next:`, as the service's `whoMay` and `next` carry them; take that step or tell the person
+who may.
 
 | Refusal | What to do |
 |---|---|
@@ -62,7 +64,7 @@ parentheses.
 | `unknown-calendar` / `the realm holds no calendar` | Take `calendarId` from `calendar_list`. |
 | `unknown-resource` / `not-found` | List again and use an id it gives. |
 | `overlap` | Another booking holds the span; the text names it. Pick another time or use `calendar_free_resources`. |
-| `not-a-writer` / `forbidden` | The person may not write there; tell them. |
+| `not-a-writer` / `not-a-keeper` / `forbidden` | The person may not write there; tell them who may, and take the step the text names. |
 | `no-account` / `no-company` | The session has no person or company to act for; tell the person. |
 | `no-node` / `no-road` | The person's PC or Outlook cannot be read; tell them why the text says. |
 | `upstream-failed` / `not-ready` / could not be reached | A service is down or starting; tell the person and stop. |

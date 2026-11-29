@@ -50,6 +50,11 @@ async fn resources_are_kept_by_the_administrator_and_the_companys_heads() {
     .console(Method::POST, "/organization/resources", "3", "member", Some(room.clone()))
     .await;
   assert_eq!((status, refusal["code"].as_str()), (403, Some("not-a-writer")));
+  assert_eq!(
+    refusal["whoMay"],
+    "the heads of the company 10 and of the units above it, and the administrator in his own company"
+  );
+  assert_eq!(refusal["next"], "Ask one of them to make the change.");
   let (status, made) = service
     .console(Method::POST, "/organization/resources", "2", "member", Some(room))
     .await;

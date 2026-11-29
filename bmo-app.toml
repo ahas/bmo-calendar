@@ -79,3 +79,14 @@ value = "http://127.0.0.1:{{port.calendar.server}}"
 file = "env/web-console.env"
 key = "CALENDAR_TOKEN"
 value = "{{token.calendar.console}}"
+
+# The service's standing line in every agent's brain, held by its holder: when to reach for it.
+[[memory]]
+key = "calendar.when"
+type = "tip"
+recall_condition = "a reminder, an event or a meeting room booking"
+text = "Use bmo/calendar_*; set an alarm when asked to be reminded, and find a free room before calendar_book."
+
+# The release a person's machine runs, packed as an artifact: what it keeps beside the binaries.
+[artifact]
+keep = ["client/dist", "settings.toml"]

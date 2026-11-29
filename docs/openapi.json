@@ -2013,6 +2013,20 @@
           "error": {
             "description": "An English sentence.",
             "type": "string"
+          },
+          "next": {
+            "description": "The step the caller takes instead, where the refusal names one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "whoMay": {
+            "description": "Who may do what was refused, where the refusal names them.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -5508,7 +5522,7 @@
                 }
               }
             },
-            "description": "`not-ready`: the service has not read the brain and moved it into companies yet"
+            "description": "`not-ready`: the service has not read the brain and moved it into companies yet\n`access-unchecked`: the account service did not answer who heads a company, so nothing was allowed"
           }
         },
         "summary": "The companies the caller reads, its own first; for the administrator every company and the platform's own last. The organization realm alone.",
@@ -5522,7 +5536,8 @@
           "not-found",
           "no-account",
           "upstream-failed",
-          "not-ready"
+          "not-ready",
+          "access-unchecked"
         ]
       }
     },
@@ -6710,7 +6725,7 @@
                 }
               }
             },
-            "description": "`not-ready`: the service has not read the brain and moved it into companies yet"
+            "description": "`not-ready`: the service has not read the brain and moved it into companies yet\n`access-unchecked`: the account service did not answer who heads a company, so nothing was allowed"
           }
         },
         "summary": "Make a resource: the administrator's and a head of the company's.",
@@ -6727,7 +6742,8 @@
           "no-company",
           "not-in-company",
           "upstream-failed",
-          "not-ready"
+          "not-ready",
+          "access-unchecked"
         ]
       }
     },
@@ -7090,7 +7106,7 @@
                 }
               }
             },
-            "description": "`not-ready`: the service has not read the brain and moved it into companies yet"
+            "description": "`not-ready`: the service has not read the brain and moved it into companies yet\n`access-unchecked`: the account service did not answer who heads a company, so nothing was allowed"
           }
         },
         "summary": "Retire a resource and cancel its standing bookings.",
@@ -7106,7 +7122,8 @@
           "no-account",
           "no-company",
           "upstream-failed",
-          "not-ready"
+          "not-ready",
+          "access-unchecked"
         ]
       },
       "patch": {
@@ -7266,7 +7283,7 @@
                 }
               }
             },
-            "description": "`not-ready`: the service has not read the brain and moved it into companies yet"
+            "description": "`not-ready`: the service has not read the brain and moved it into companies yet\n`access-unchecked`: the account service did not answer who heads a company, so nothing was allowed"
           }
         },
         "summary": "Change the fields named of a resource.",
@@ -7283,7 +7300,8 @@
           "no-company",
           "not-in-company",
           "upstream-failed",
-          "not-ready"
+          "not-ready",
+          "access-unchecked"
         ]
       }
     },

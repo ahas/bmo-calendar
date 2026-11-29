@@ -558,7 +558,14 @@ fn routes(g: &mut SchemaGenerator) -> Vec<Route> {
       parameters: with(vec![realm(g)], query::<AccountQuery>(g)),
       body: None,
       answers: vec![(200, content::<Page<Company>>(g))],
-      codes: vec!["bad-request", "not-found", "no-account", "upstream-failed", "not-ready"],
+      codes: vec![
+        "bad-request",
+        "not-found",
+        "no-account",
+        "upstream-failed",
+        "not-ready",
+        "access-unchecked",
+      ],
     },
     Route {
       method: "get",
@@ -589,6 +596,7 @@ fn routes(g: &mut SchemaGenerator) -> Vec<Route> {
         "not-in-company",
         "upstream-failed",
         "not-ready",
+        "access-unchecked",
       ],
     },
     Route {
@@ -627,6 +635,7 @@ fn routes(g: &mut SchemaGenerator) -> Vec<Route> {
         "not-in-company",
         "upstream-failed",
         "not-ready",
+        "access-unchecked",
       ],
     },
     Route {
@@ -646,6 +655,7 @@ fn routes(g: &mut SchemaGenerator) -> Vec<Route> {
         "no-company",
         "upstream-failed",
         "not-ready",
+        "access-unchecked",
       ],
     },
     Route {

@@ -82,6 +82,8 @@ pub struct Peers {
   pub graph_events: Vec<Value>,
   /// Graph's pages asked: the query, the `Prefer` header and the bearer.
   pub graph_asks: Vec<(BTreeMap<String, String>, String, String)>,
+  /// The kinds the calendar has declared on the chain.
+  pub kinds: BTreeSet<String>,
 }
 
 /// The stand-ins and the address they answer at.
@@ -435,14 +437,36 @@ async fn units(headers: axum::http::HeaderMap) -> Response {
   .into_response()
 }
 
-/// Member 2 heads company 10. The ask is held to the account service's shape, `unit` a number and `user` a
-/// string, and any other is refused 400 `bad-request` as the account service refuses it.
-async fn unit_check(Json(body): Json<Value>) -> Response {
-  let (Some(unit), Some(user)) = (body["unit"].as_i64(), body["user"].as_str()) else {
-    return refused(StatusCode::BAD_REQUEST, "bad-request");
-  };
-  let allowed = unit == 10 && user == "2";
-  Json(json!({ "allowed": allowed, "grant": format!("organization:{unit}#manage") })).into_response()
+/// The calendar's kind taken on the chain; a kind declared by another unit is refused 409 as the account service
+/// refuses it.
+async fn declare_kind(
+  State(stand): State<Stand>,
+  Path(key): Path<String>,
+  Json(body): Json<Value>,
+) -> Response {
+  if body["declaredBy"] != "bmo-calendar" || body["levels"] != json!(["unit"]) {
+    return refused(StatusCode::CONFLICT, "kind-declared-elsewhere");
+  }
+  stand.peers.lock().unwrap().kinds.insert(key);
+  Json(body).into_response()
+}
+
+/// A link's entry as the chain answers it in the caller's name: member 2 writes company 10's link of a declared
+/// kind, and anyone else is refused 403 as one who does not write it.
+async fn link_entry(
+  State(stand): State<Stand>,
+  headers: axum::http::HeaderMap,
+  Path((key, link)): Path<(String, String)>,
+) -> Response {
+  if !stand.peers.lock().unwrap().kinds.contains(&key) {
+    return refused(StatusCode::NOT_FOUND, "no-such-kind");
+  }
+  let caller = headers.get("owner-key").and_then(|key| key.to_str().ok()).unwrap_or_default();
+  if link != "unit:10" || caller != "2" {
+    return refused(StatusCode::FORBIDDEN, "forbidden");
+  }
+  Json(json!({ "kind": key, "link": link, "delegation": "inherit", "rules": [], "writable": true }))
+    .into_response()
 }
 
 async fn supervisor(Path(name): Path<String>) -> Response {
@@ -556,7 +580,8 @@ pub async fn stand() -> Stand {
     .route("/users/{user}", get(user))
     .route("/users/{user}/unit", get(user_unit))
     .route("/units", get(units))
-    .route("/checks/unit", post(unit_check))
+    .route("/chain/kinds/{key}", axum::routing::put(declare_kind))
+    .route("/chain/kinds/{key}/links/{link}", get(link_entry))
     .route("/supervisors/{name}", get(supervisor))
     .route("/role-agents", get(role_agents))
     .route("/person-nodes", get(person_nodes))

@@ -8,6 +8,7 @@ pub mod app;
 pub mod booking;
 pub mod bookings;
 pub mod cache;
+pub mod chain;
 pub mod companies;
 pub mod console;
 pub mod error;
@@ -88,12 +89,14 @@ pub async fn serve_on(
     }
   });
   let stopping = Arc::clone(&app);
-  let served = bmo_app_service::serve_until(listener, router(Served { app, face }), async move {
-    stop.await;
-    stopping.events.stop();
-  })
-  .await
-  .map_err(|why| why.to_string());
+  let running_work = bmo_app_service::manifest!()?.running_work;
+  let served =
+    bmo_app_service::serve_as_until(listener, router(Served { app, face }), running_work, async move {
+      stop.await;
+      stopping.events.stop();
+    })
+    .await
+    .map_err(|why| why.to_string());
   beating.abort();
   served
 }

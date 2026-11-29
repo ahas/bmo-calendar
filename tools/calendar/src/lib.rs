@@ -195,7 +195,14 @@ async fn call(
     let said: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     let code = said["code"].as_str().unwrap_or("error");
     let error = said["error"].as_str().unwrap_or(text.as_str());
-    return Err(format!("{error} ({code})"));
+    let mut words = error.to_owned();
+    if let Some(who) = said["whoMay"].as_str() {
+      words.push_str(&format!(" Who may: {who}."));
+    }
+    if let Some(next) = said["next"].as_str() {
+      words.push_str(&format!(" Next: {next}"));
+    }
+    return Err(format!("{words} ({code})"));
   }
   if text.trim().is_empty() {
     return Ok(Value::Null);

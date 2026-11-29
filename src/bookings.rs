@@ -25,6 +25,7 @@ use crate::booking::{
   resource_key, resource_labels, resource_of,
 };
 use crate::cache::RealmKey;
+use crate::chain;
 use crate::error::ApiError;
 use crate::events::Scope;
 use crate::model::{
@@ -152,12 +153,16 @@ async fn may_keep_resources(app: &App, asked: &Asked) -> Answer<String> {
     return Ok(company.clone());
   }
   let account = account(asked)?;
-  if peers::heads(&app.http, &app.settings, company, &account).await? {
+  if chain::keeps_resources(app, &account, company).await? {
     return Ok(company.clone());
   }
-  Err(ApiError::not_a_writer(
-    "Only the administrator and the company's heads keep its resources.",
-  ))
+  Err(
+    ApiError::not_a_writer("Only the administrator and the company's heads keep its resources.")
+      .who_may(format!(
+        "the heads of the company {company} and of the units above it, and the administrator in his own company"
+      ))
+      .next("Ask one of them to make the change."),
+  )
 }
 
 /// A resource's fields in their shape, its keepers each of the company.
@@ -458,9 +463,11 @@ fn may_change(account: &str, booking: &Booking, resource: Option<&Resource>) -> 
   if booking.booker == account || keeps {
     return Ok(());
   }
-  Err(ApiError::not_a_writer(
-    "Only its booker and a keeper of its resource change this booking.",
-  ))
+  Err(
+    ApiError::not_a_writer("Only its booker and a keeper of its resource change this booking.")
+      .who_may("the booking's booker and the keepers of its resource")
+      .next("Ask the booker or a keeper of the resource to change it."),
+  )
 }
 
 /// A booking written, its skips and the moment it came to stand requested with it.
@@ -508,7 +515,11 @@ async fn create_booking(
   times(&new.start, &new.end)?;
   let account = account(&asked)?;
   if own_company(app, Some(&account)).await?.map(RealmKey::Company) != Some(asked.realm.clone()) {
-    return Err(ApiError::not_a_writer("A booking is made in its booker's own company."));
+    return Err(
+      ApiError::not_a_writer("A booking is made in its booker's own company.")
+        .who_may("the people of the company that holds the resource")
+        .next("Book a resource of your own company."),
+    );
   }
   let brain = made_brain(app, &asked.realm).await?;
   let _writing = app.booking_lock.lock().await;
@@ -726,7 +737,11 @@ async fn decide(
   let keeps = live_resource(app, &asked.realm, &booking.resource_id)
     .is_ok_and(|resource| resource.keepers.contains(&account));
   if !keeps {
-    return Err(ApiError::not_a_keeper("Only a keeper of its resource decides a booking."));
+    return Err(
+      ApiError::not_a_keeper("Only a keeper of its resource decides a booking.")
+        .who_may("the keepers of the booking's resource")
+        .next("Ask a keeper of the resource to decide it."),
+    );
   }
   if booking.state != BookingState::Requested {
     return Err(ApiError::not_requested(&id));
