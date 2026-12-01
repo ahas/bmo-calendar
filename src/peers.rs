@@ -597,35 +597,26 @@ pub async fn holder_account(
   )
 }
 
-/// An account's node as agency's record names it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PersonNode {
-  pub node: String,
-  /// Whether the administrator declared the node shared for the account.
-  pub shared: bool,
-}
-
-/// The node agency's record names for an account, where one does.
-pub async fn person_node(
+/// The node an account chose among agency's records of its nodes: the record it marks `default`, else the record
+/// of its `own` machine; none where it holds neither. Whether the node is co-owned plays no part, since the
+/// choice is the account's own.
+pub async fn chosen_node(
   http: &reqwest::Client,
   settings: &Settings,
   account: &str,
-) -> Result<Option<PersonNode>, CallFault> {
+) -> Result<Option<String>, CallFault> {
   let records: Value = call(http, &agency(settings)?, Method::GET, "/person-nodes", &[], None).await?;
   let Some(items) = records["items"].as_array() else {
     return Err(CallFault::Broken("agency's records of people's nodes do not read".into()));
   };
-  Ok(
+  let marked = |mark: &str| {
     items
       .iter()
-      .find(|record| key_of(&record["ownerAccount"]).as_deref() == Some(account))
-      .and_then(|record| {
-        Some(PersonNode {
-          node: record["node"].as_str().filter(|node| !node.is_empty())?.to_owned(),
-          shared: record["shared"].as_bool().unwrap_or(false),
-        })
-      }),
-  )
+      .filter(|record| key_of(&record["ownerAccount"]).as_deref() == Some(account))
+      .filter(|record| record[mark].as_bool().unwrap_or(false))
+      .find_map(|record| record["node"].as_str().filter(|node| !node.is_empty()))
+  };
+  Ok(marked("default").or_else(|| marked("own")).map(str::to_owned))
 }
 
 /// One command run on a person's own node as the calendar, for their account, answered with its end.

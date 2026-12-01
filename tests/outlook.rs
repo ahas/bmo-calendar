@@ -6,7 +6,7 @@ use bmo_calendar::title::parts;
 use bmo_calendar::wire::TitleParts;
 use serde_json::{Value, json};
 
-use crate::support::{CALLER_TOKEN, CONSOLE, OWNER_NODE, OWNER_NODE_ACCOUNT, PAGE_TOKEN, Service, stand};
+use crate::support::{CALLER_TOKEN, CONSOLE, OWNER_ACCOUNT, PAGE_TOKEN, Service, stand};
 
 const DAY: &str = "/outlook/day?holderName=supervisor-b&date=2026-03-04";
 
@@ -20,13 +20,20 @@ fn node_day(events: Option<Value>) -> Value {
   })
 }
 
-/// A service whose stand-in agency names member 2's own node, `member-pc`, the command answering `day`.
+/// The node the deployment's own account chose, one member 2 co-owns with it.
+const OWNER_NODE: &str = "owner-pc";
+
+/// A record of agency's of `account` on `node`, with its marks.
+fn record(account: &str, node: &str, own: bool, default: bool) -> Value {
+  json!({ "ownerAccount": account, "node": node, "coOwned": !own, "own": own, "default": default, "setAt": 1 })
+}
+
+/// A service whose stand-in agency names member 2's own machine, `member-pc`, the command answering `day`.
 async fn service_for_member(day: Value) -> Service {
   let stand = stand().await;
   {
     let mut peers = stand.peers.lock().unwrap();
-    peers.person_nodes =
-      vec![json!({ "ownerAccount": "2", "node": "member-pc", "shared": false, "setAt": 1 })];
+    peers.person_nodes = vec![record("2", "member-pc", true, false)];
     peers.node_day = Some(day);
   }
   Service::start(&stand, crate::support::scratch()).await
@@ -128,7 +135,7 @@ async fn a_day_with_no_road_or_no_node_of_its_own_is_refused() {
   assert_eq!((status, refused["code"].as_str()), (422, Some("no-road")), "{refused}");
   assert!(refused["error"].as_str().unwrap().contains("Outlook is not running"), "{refused}");
 
-  service.stand.peers.lock().unwrap().person_nodes[0]["shared"] = json!(true);
+  service.stand.peers.lock().unwrap().person_nodes = vec![record("2", "office", false, false)];
   let (status, refused) = service.get(DAY).await;
   assert_eq!((status, refused["code"].as_str()), (422, Some("no-node")), "{refused}");
   let (status, refused) = service.get("/outlook/day?holderName=role-agent").await;
@@ -152,13 +159,14 @@ async fn a_day_with_no_road_or_no_node_of_its_own_is_refused() {
 }
 
 #[tokio::test]
-async fn the_owners_day_is_read_on_his_node_under_the_account_it_knows_him_by() {
+async fn the_owners_day_is_read_on_the_co_owned_node_he_chose_under_his_own_account() {
   let service = service_for_member(node_day(None)).await;
   {
     let mut peers = service.stand.peers.lock().unwrap();
     peers.person_nodes = vec![
-      json!({ "ownerAccount": OWNER_NODE_ACCOUNT, "node": OWNER_NODE, "shared": true, "setAt": 1 }),
-      json!({ "ownerAccount": "2", "node": OWNER_NODE, "shared": true, "setAt": 1 }),
+      record(OWNER_ACCOUNT, "host", true, false),
+      record(OWNER_ACCOUNT, OWNER_NODE, false, true),
+      record("2", OWNER_NODE, false, false),
     ];
     peers.page_token = true;
   }
@@ -167,8 +175,8 @@ async fn the_owners_day_is_read_on_his_node_under_the_account_it_knows_him_by() 
   assert_eq!((day["node"].as_str(), day["road"].as_str()), (Some(OWNER_NODE), Some("graph")));
   {
     let peers = service.stand.peers.lock().unwrap();
-    assert_eq!(peers.runs[0].1["account"], OWNER_NODE_ACCOUNT, "the account his node knows him by");
-    assert_eq!(peers.page_token_asks[0].0["account"].to_string(), OWNER_NODE_ACCOUNT, "a number");
+    assert_eq!(peers.runs[0].1["account"], OWNER_ACCOUNT, "his own account");
+    assert_eq!(peers.page_token_asks[0].0["account"].to_string(), OWNER_ACCOUNT, "a number");
     assert!(peers.runs[0].1.get("env").is_none(), "no day named is the PC's today");
   }
 
@@ -176,7 +184,7 @@ async fn the_owners_day_is_read_on_his_node_under_the_account_it_knows_him_by() 
   assert_eq!(
     (status, refused["code"].as_str()),
     (422, Some("no-node")),
-    "another account sharing his node"
+    "another account co-owning the node he chose, which it did not choose"
   );
   assert_eq!(service.stand.peers.lock().unwrap().runs.len(), 1);
 }

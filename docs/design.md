@@ -261,16 +261,14 @@ flowchart TD
 
 - **Whose day.** The account the session's holder acts for, as for the tool's `mine` realm (「The tool」): a
   call reads no other person's day, and names no account of its own.
-- **Whose node.** The account's own node is the node agency's record names for it. A record agency marks shared
-  is no node of the account's own, since the Outlook signed in on it is one person's and every account sharing
-  the node would read it; the deployment's own account reads on the node the settings name for it, as its record
-  may be one the owner shares with accounts of his own. An account with no node of its own is refused, and no
-  other node is tried.
-- **Whom the node and the page token are asked for.** Every account is asked for by its own account, but the
-  deployment's own: agency keeps no node record for the administrator's account, so the owner's node is bound
-  in agency, and his page token lent by the page-token service, under an account of their own. The settings name that
-  account beside his node, and the run and the page token for the owner's day are asked under it; the account
-  his own calendars are kept under stays the account service's.
+- **Whose node.** Every account reads on the node it chose among agency's records of its nodes, the deployment's
+  own account as any other: the record it marks `default`, else the record of its `own` machine. An account with
+  neither, whatever designations it holds, has no node of its own and is refused, and no other node is tried.
+- **A node several accounts co-own** is read for an account only where that account chose it. A co-owned node
+  the account has not chosen is never read, since the Outlook signed in on a common machine is another person's
+  until the account itself names the node as its own place; the node service judges again, on every run, that
+  the account is among the node's owners.
+- **Whom the node and the page token are asked for.** The account itself, the deployment's own account included.
 - **Only through the node service's runs.** The read is one PowerShell command run on the node as the calendar,
   a caller of the node service with a token of its own (the node service's `docs/api.md`, 「Runs」): the node's
   `callers` must name the calendar, and the node service itself refuses a node whose owners do not hold the

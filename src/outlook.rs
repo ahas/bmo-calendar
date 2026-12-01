@@ -152,37 +152,21 @@ fn day(named: Option<String>) -> Answer<Option<String>> {
   Ok(Some(named))
 }
 
-/// Where an account's day is read: its own node, and the account the node service and the page-token service know it by.
+/// Where an account's day is read: the node it chose, and the account the node service and the page-token service
+/// know it by, which is the account itself.
 struct Place {
   node: String,
   account: String,
 }
 
-/// The account's place. For the deployment's own account, the node and the account the settings name, each where
-/// they name one; for every account, the node agency's record names under the account it is known by, where the
-/// record is not one several accounts share.
+/// The account's place: the node it chose among agency's records, the deployment's own account as any other.
 async fn place(app: &App, account: &str) -> Answer<Place> {
-  let named_node = app.settings.outlook.owner_node.trim();
-  let named_account = app.settings.outlook.owner_account.trim();
-  let owner = (!named_node.is_empty() || !named_account.is_empty())
-    && peers::owner_account(&app.http, &app.settings).await?.as_deref() == Some(account);
-  let known_by = if owner && !named_account.is_empty() { named_account } else { account };
-  if owner && !named_node.is_empty() {
-    return Ok(Place {
-      node: named_node.to_owned(),
-      account: known_by.to_owned(),
-    });
-  }
-  match peers::person_node(&app.http, &app.settings, known_by).await? {
-    Some(record) if !record.shared => Ok(Place {
-      node: record.node,
-      account: known_by.to_owned(),
+  match peers::chosen_node(&app.http, &app.settings, account).await? {
+    Some(node) => Ok(Place {
+      node,
+      account: account.to_owned(),
     }),
-    Some(record) => Err(ApiError::no_node(format!(
-      "Account {known_by}'s node {} is one several accounts share, so no node of its own.",
-      record.node
-    ))),
-    None => Err(ApiError::no_node(format!("Account {known_by} has no node of its own."))),
+    None => Err(ApiError::no_node(format!("Account {account} has no node of its own."))),
   }
 }
 
