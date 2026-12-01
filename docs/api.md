@@ -338,6 +338,21 @@ One day of the Outlook calendar of the person a tool session serves, read on tha
   that reads is 502 `upstream-failed`, saying which. A node whose Outlook is not running, where no page-token service is named, it
   lends no token or Graph refuses the read, is 422 `no-road`, saying why. No answer is kept, and nothing is published.
 
+## As a project's source
+
+The calendar answers bmo-project's source contract (bmo-project's `docs/api.md`, 「The source contract」), so a
+project links an event. The three reads stand under `/project-source`, each taking the service token and the
+reader's account in `Owner-Key`, read as the `account` of a call in each realm: they answer the events of the
+reader's own realm and of their company's, as that account reads them, and nothing else. An event's reference is
+its realm and its id, `mine:<id>` or `organization:<id>`, and its one kind is `event`. A console call is refused
+403.
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/project-source/find?kind=&q=&limit=` | The reader's events of the 30 days behind and the 60 ahead whose titles hold `q`, letters compared without regard to case, by start — `items`, each `ref`, `title` and `summary` (its time); at most 50, 20 where no limit is given |
+| POST | `/project-source/resolve` | For `refs`, each `ref` with `state`: `ok` with `title`, `icon`, `summary`, `changedAt` and `path`, the day view of its start; or `gone` where the reader reads no such live event |
+| GET | `/project-source/read?ref=` | The event as plain text, its title, its time and its description — `text`, `truncated`; 404 where the reader reads no such live event |
+
 ## Console
 
 The calendar's screen is a console bundle under bmo-ui's console plugin contract (bmo-ui

@@ -2,6 +2,8 @@
 //! and role), the realms, the calendars, the events, the alarms, the beat, the event stream, the console face
 //! and the health; the sources and schedules other units push stand in their own module.
 
+mod source;
+
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration as StdDuration;
@@ -62,6 +64,7 @@ pub fn router(served: Served) -> Router {
       "/{realm}/calendars/{calendarId}",
       axum::routing::patch(change_calendar).delete(retire_calendar),
     )
+    .merge(source::routes())
     .route("/{realm}/events", get(list_events).post(create_event))
     .route("/{realm}/events/{eventId}", get(read_event).patch(change_event).delete(cancel_event))
     .route("/{realm}/alarms", get(list_alarms))
