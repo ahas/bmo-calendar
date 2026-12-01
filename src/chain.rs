@@ -41,7 +41,10 @@ pub fn kinds() -> Vec<Value> {
 /// The account service's chain as the settings reach it now, the calendar's kinds declared on it once.
 async fn chain(app: &App) -> Result<Chain, ApiError> {
   let reach = peers::accounts(&app.settings)?;
-  let chain = Chain::new(&reach.address, &reach.token, DECLARED_BY, WAIT);
+  // The account service is asked over the road the base gives its address: its socket beside its port
+  // where one answers on this machine, its address everywhere else.
+  let chain =
+    Chain::new(&reach.address, &reach.token, DECLARED_BY, WAIT).with_road(bmo_app_transport::apply);
   if !app.kinds_declared.load(Ordering::Acquire) {
     chain.declare(&kinds()).await.map_err(|_| ApiError::from(unchecked()))?;
     app.kinds_declared.store(true, Ordering::Release);

@@ -13,6 +13,7 @@ license = "MIT"
 [workspace.dependencies]
 axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
 base64 = "0.22.1"
+bmo-app-transport = { path = "../../base/app-sdk/crates/transport" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.7", features = ["derive", "env"] }
 config = { version = "0.15", default-features = false, features = ["toml"] }
@@ -52,6 +53,8 @@ axum.workspace = true
 base64.workspace = true
 # The shared service skeleton: the serving loop and its graceful stop.
 bmo-app-service = { path = "../../base/app-sdk/crates/service" }
+# The road a call to another unit of this machine takes: the socket beside its port where one answers.
+bmo-app-transport.workspace = true
 # The console face: the manifest, the bundle's files and their guard, by bmo-ui's console plugin contract.
 bmo-console-face = { path = "../../base/chat/console-face" }
 # Local datetimes, the host's time zone, and the repeating events' months and days.

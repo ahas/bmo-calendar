@@ -15,7 +15,7 @@ extension = "bmo-extension.toml"
 service_port = 13127
 port_name = "calendar.server"
 checkout = "~/repos/ahas/bmo/services/calendar"
-base_libraries = ["bmo-chat", "bmo-chat-client", "bmo-console-face", "bmo-ui"]
+base_libraries = ["bmo-app-transport", "bmo-chat", "bmo-chat-client", "bmo-console-face", "bmo-ui"]
 shared_versions = "bmo-chat"
 
 [console]

@@ -3,8 +3,9 @@
 //! or the data root's files, and called with no clock on the answer. A call whose connection is refused is asked
 //! again two seconds later.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use reqwest::{Method, RequestBuilder, Response, StatusCode};
@@ -219,9 +220,40 @@ fn segment(text: &str) -> String {
   url.path().trim_start_matches('/').to_owned()
 }
 
-/// The one HTTP client every call shares, never through a proxy.
-pub fn http() -> reqwest::Client {
-  reqwest::Client::builder().no_proxy().build().unwrap_or_default()
+/// The HTTP clients the calls travel on: one per address, never through a proxy, each taking the road
+/// the base gives that address.
+#[derive(Default)]
+pub struct Http {
+  clients: Mutex<HashMap<String, reqwest::Client>>,
+}
+
+impl Http {
+  /// No address's client yet: each stands the first time it is called.
+  pub fn new() -> Self {
+    Self::default()
+  }
+
+  /// The client for `address`: the unit's socket beside its port where one answers on this machine, its
+  /// address everywhere else, a service of another machine or of the cloud included. Built once and kept,
+  /// as a client reads the road when it is built; another address is built its own client.
+  pub fn client(&self, address: &str) -> reqwest::Client {
+    let Ok(mut clients) = self.clients.lock() else {
+      return road(address);
+    };
+    if let Some(known) = clients.get(address) {
+      return known.clone();
+    }
+    let built = road(address);
+    clients.insert(address.to_owned(), built.clone());
+    built
+  }
+}
+
+/// A client for one address, on the road the transport gives it.
+fn road(address: &str) -> reqwest::Client {
+  bmo_app_transport::apply(reqwest::Client::builder().no_proxy(), address)
+    .build()
+    .unwrap_or_default()
 }
 
 /// One request sent, asked again two seconds after a refused connection.
@@ -260,7 +292,7 @@ pub async fn answered<T: DeserializeOwned>(response: Response, name: &str) -> Re
 
 /// One call of a unit's route, with its query and its body, its answer read as JSON.
 pub async fn call<T: DeserializeOwned>(
-  http: &reqwest::Client,
+  http: &Http,
   reach: &Reach,
   method: Method,
   path: &str,
@@ -270,7 +302,11 @@ pub async fn call<T: DeserializeOwned>(
   let url = format!("{}{path}", reach.address);
   let response = send(
     || {
-      let mut request = http.request(method.clone(), &url).bearer_auth(&reach.token).query(query);
+      let mut request = http
+        .client(&reach.address)
+        .request(method.clone(), &url)
+        .bearer_auth(&reach.token)
+        .query(query);
       if let Some(body) = body {
         request = request.json(body);
       }
@@ -298,7 +334,7 @@ struct Paged<T> {
 
 /// The brain service's routes the calendar calls.
 pub struct BrainCalls<'a> {
-  pub http: &'a reqwest::Client,
+  pub http: &'a Http,
   pub reach: Reach,
 }
 
@@ -425,6 +461,7 @@ impl BrainCalls<'_> {
       || {
         self
           .http
+          .client(&self.reach.address)
           .get(&url)
           .bearer_auth(&self.reach.token)
           .query(&query)
@@ -467,7 +504,7 @@ fn key_of(value: &Value) -> Option<String> {
 }
 
 /// The receiver's owner.
-pub async fn owner(http: &reqwest::Client, settings: &Settings) -> Result<Owner, CallFault> {
+pub async fn owner(http: &Http, settings: &Settings) -> Result<Owner, CallFault> {
   call(http, &receiver(settings)?, Method::GET, "/owner", &[], None).await
 }
 
@@ -489,11 +526,7 @@ impl Room {
 }
 
 /// One room the receiver holds, where it holds one under this number.
-pub async fn room(
-  http: &reqwest::Client,
-  settings: &Settings,
-  room: i64,
-) -> Result<Option<Room>, CallFault> {
+pub async fn room(http: &Http, settings: &Settings, room: i64) -> Result<Option<Room>, CallFault> {
   match call::<Room>(http, &receiver(settings)?, Method::GET, &format!("/rooms/{room}"), &[], None).await {
     Ok(room) => Ok(Some(room)),
     Err(fault) if fault.status() == Some(404) => Ok(None),
@@ -502,11 +535,7 @@ pub async fn room(
 }
 
 /// The numbers of the rooms the receiver lists for a console account, its private rooms among them.
-pub async fn account_rooms(
-  http: &reqwest::Client,
-  settings: &Settings,
-  account: &str,
-) -> Result<Vec<i64>, CallFault> {
+pub async fn account_rooms(http: &Http, settings: &Settings, account: &str) -> Result<Vec<i64>, CallFault> {
   #[derive(Deserialize)]
   struct Rooms {
     #[serde(default)]
@@ -521,17 +550,13 @@ pub async fn account_rooms(
 }
 
 /// An instruction queued on the receiver.
-pub async fn instruct(
-  http: &reqwest::Client,
-  settings: &Settings,
-  body: &Value,
-) -> Result<Value, CallFault> {
+pub async fn instruct(http: &Http, settings: &Settings, body: &Value) -> Result<Value, CallFault> {
   call(http, &receiver(settings)?, Method::POST, "/instructions", &[], Some(body)).await
 }
 
 /// The account a sender is linked to, where one is.
 pub async fn sender_user(
-  http: &reqwest::Client,
+  http: &Http,
   settings: &Settings,
   sender: i64,
 ) -> Result<Option<String>, CallFault> {
@@ -544,11 +569,7 @@ pub async fn sender_user(
 }
 
 /// A user's name and senders, where the user stands.
-pub async fn user(
-  http: &reqwest::Client,
-  settings: &Settings,
-  user: &str,
-) -> Result<Option<User>, CallFault> {
+pub async fn user(http: &Http, settings: &Settings, user: &str) -> Result<Option<User>, CallFault> {
   let path = format!("/users/{user}");
   match call::<Value>(http, &accounts(settings)?, Method::GET, &path, &[], None).await {
     Ok(answer) => Ok(Some(User {
@@ -569,7 +590,7 @@ pub async fn user(
 /// account (404 `unknown-supervisor`, 409 `no-owner-account`, 409 `units-supervisor`) or names no administrator,
 /// since a supervisor of no account stands for nobody and is refused rather than handed another's.
 pub async fn acting_account(
-  http: &reqwest::Client,
+  http: &Http,
   settings: &Settings,
   supervisor: Option<&str>,
 ) -> Result<Option<String>, CallFault> {
@@ -586,7 +607,7 @@ pub async fn acting_account(
 /// of its `own` machine; none where it holds neither. Whether the node is co-owned plays no part, since the
 /// choice is the account's own.
 pub async fn chosen_node(
-  http: &reqwest::Client,
+  http: &Http,
   settings: &Settings,
   account: &str,
 ) -> Result<Option<String>, CallFault> {
@@ -606,7 +627,7 @@ pub async fn chosen_node(
 
 /// One command run on a person's own node as the calendar, for their account, answered with its end.
 pub async fn node_run(
-  http: &reqwest::Client,
+  http: &Http,
   settings: &Settings,
   node_name: &str,
   body: &Value,
@@ -617,7 +638,7 @@ pub async fn node_run(
 
 /// A Microsoft Graph access token the page-token service lends for the account, holding one of the scopes named.
 pub async fn page_token(
-  http: &reqwest::Client,
+  http: &Http,
   settings: &Settings,
   account: &str,
   scopes: &[&str],
@@ -644,7 +665,7 @@ pub struct CompanyRef {
 
 /// The company an account stands in, where it stands in one.
 pub async fn company_of(
-  http: &reqwest::Client,
+  http: &Http,
   settings: &Settings,
   user: &str,
 ) -> Result<Option<CompanyRef>, CallFault> {
@@ -661,7 +682,7 @@ pub async fn company_of(
 
 /// Every company the account service holds, asked as the administrator who calls.
 pub async fn companies(
-  http: &reqwest::Client,
+  http: &Http,
   settings: &Settings,
   owner_key: &str,
 ) -> Result<Vec<CompanyRef>, CallFault> {
@@ -670,6 +691,7 @@ pub async fn companies(
   let response = send(
     || {
       http
+        .client(&reach.address)
         .get(&url)
         .bearer_auth(&reach.token)
         .header("Owner-Key", owner_key)

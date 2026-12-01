@@ -21,7 +21,7 @@ use crate::wire::{
 /// The service's state, shared by every route and task.
 pub struct App {
   pub settings: Settings,
-  pub http: reqwest::Client,
+  pub http: peers::Http,
   pub cache: Mutex<Cache>,
   pub store: Store,
   pub events: Events,
@@ -44,7 +44,7 @@ impl App {
   pub fn new(settings: Settings, store: Store) -> Arc<Self> {
     Arc::new(Self {
       settings,
-      http: peers::http(),
+      http: peers::Http::new(),
       cache: Mutex::new(Cache::default()),
       store,
       events: Events::new(),

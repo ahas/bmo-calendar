@@ -17,6 +17,8 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
+# The road to the calendar service where it stands on this machine: its socket beside its port.
+bmo-app-transport.workspace = true
 # The local now a reading of the next events starts from, and an end an hour or a day after a start.
 chrono.workspace = true
 # The calls to the calendar service.

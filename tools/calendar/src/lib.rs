@@ -172,8 +172,9 @@ async fn call(
   query: &[(&str, String)],
   body: Option<&Value>,
 ) -> Result<Value, String> {
-  let mut request = reqwest::Client::builder()
-    .no_proxy()
+  // The road is the base's: the service's socket beside its port where one answers on this machine,
+  // its address everywhere else. The URL the call carries does not change.
+  let mut request = bmo_app_transport::apply(reqwest::Client::builder().no_proxy(), &service.url)
     .build()
     .map_err(|why| format!("no HTTP client: {why}"))?
     .request(method, format!("{}{path}", service.url))

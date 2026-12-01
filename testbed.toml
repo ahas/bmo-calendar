@@ -22,7 +22,7 @@ dir = "tools"
 # The sweeps that read the tree before anything runs.
 quick = ["layout", "dependencies", "cargo-profile", "shared-versions"]
 # The base library the service crate takes by a path beside this checkout.
-base_libraries = ["bmo-app-service", "bmo-chat", "bmo-chat-client", "bmo-console-face", "bmo-ui"]
+base_libraries = ["bmo-app-service", "bmo-app-transport", "bmo-chat", "bmo-chat-client", "bmo-console-face", "bmo-ui"]
 
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]

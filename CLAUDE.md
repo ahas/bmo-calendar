@@ -20,5 +20,6 @@ when due. `docs/design.md` states what it is; `docs/api.md` is the boundary cont
 - **Versions:** the set's, read off the git tag when a build is made and handed to it as `BMO_VERSION`, which
   the health and `--version` answer (bmo-chat's `docs/conventions.md`, 「Versions」); the manifest's version is a
   placeholder that never moves; no sibling version pins.
-- Depend only on the base libraries (bmo-chat, bmo-chat-client, bmo-console-face, bmo-ui) and this unit's own
-  crates; other units through their documented APIs.
+- Depend only on the base libraries (bmo-app-transport, bmo-chat, bmo-chat-client, bmo-console-face, bmo-ui) and
+  this unit's own crates; other units through their documented APIs, over HTTP on the road the transport gives
+  them.

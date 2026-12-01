@@ -231,8 +231,10 @@ async fn graph_day(app: &App, account: &str, day: &NodeDay) -> Answer<Vec<Found>
     let Some(page_address) = next.take() else {
       break;
     };
+    // Graph stands on another machine, so the road the base gives its address is the address itself.
     let response = app
       .http
+      .client(base)
       .get(&page_address)
       .bearer_auth(&token)
       .header("Prefer", &zone)
