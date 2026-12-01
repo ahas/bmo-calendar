@@ -166,6 +166,14 @@
           "resourceId": {
             "type": "string"
           },
+          "setBy": {
+            "default": null,
+            "description": "The supervisor whose tool session booked it for the booker, whose voice tells the booker the decision;\nnull for one booked from a screen.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "start": {
             "description": "Local ISO datetime, `YYYY-MM-DDTHH:mm:ss`.",
             "type": "string"
@@ -189,6 +197,7 @@
           "repeat",
           "occurrence",
           "booker",
+          "setBy",
           "state",
           "decidedBy",
           "decidedAt",

@@ -718,6 +718,10 @@ pub struct Booking {
   pub occurrence: Option<String>,
   /// The account that booked it.
   pub booker: String,
+  /// The supervisor whose tool session booked it for the booker, whose voice tells the booker the decision;
+  /// null for one booked from a screen.
+  #[serde(default)]
+  pub set_by: Option<String>,
   pub state: BookingState,
   /// The keeper who approved or refused it, or null.
   pub decided_by: Option<String>,

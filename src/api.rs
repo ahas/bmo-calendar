@@ -94,7 +94,7 @@ pub(crate) struct Caller {
   /// The account the call names: the reader's key, or the service token's `account`.
   pub(crate) key: Option<String>,
   /// The tool session's holder a service-token call names.
-  holder: Option<String>,
+  pub(crate) holder: Option<String>,
   /// Whether it acts as the administrator.
   pub(crate) administrator: bool,
 }

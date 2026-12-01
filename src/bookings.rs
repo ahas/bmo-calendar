@@ -457,6 +457,19 @@ fn arrive(booking: &mut Booking, resource: &Resource, account: &str, now: i64) -
   (booking.state == BookingState::Requested).then_some(now)
 }
 
+/// The supervisor whose voice tells a booking's booker after a write by `account` through the tool session of
+/// `holder`: the booker's own supervisor makes it theirs; a keeper's write or one from a screen keeps the
+/// standing one.
+fn voice_after(
+  account: &str,
+  booker: &str,
+  holder: Option<&str>,
+  standing: Option<&Booking>,
+) -> Option<String> {
+  let standing = standing.and_then(|booking| booking.set_by.clone());
+  if account == booker { holder.map(str::to_owned).or(standing) } else { standing }
+}
+
 /// Whether the caller changes or cancels a booking: its booker and a keeper of its resource.
 fn may_change(account: &str, booking: &Booking, resource: Option<&Resource>) -> Answer<()> {
   let keeps = resource.is_some_and(|resource| resource.keepers.iter().any(|keeper| keeper == account));
@@ -534,6 +547,8 @@ async fn create_booking(
     may_change(&account, known, kept.as_ref())?;
   }
   let now = now_ms();
+  let booker = known.as_ref().map_or_else(|| account.clone(), |known| known.booker.clone());
+  let set_by = voice_after(&account, &booker, asked.caller.holder.as_deref(), known.as_ref());
   let mut booking = Booking {
     id: id.clone(),
     realm: Realm::Organization,
@@ -545,7 +560,8 @@ async fn create_booking(
     all_day: new.all_day.unwrap_or(false),
     repeat: new.repeat.unwrap_or(Repeat::None),
     occurrence: None,
-    booker: known.as_ref().map_or_else(|| account.clone(), |known| known.booker.clone()),
+    booker,
+    set_by,
     state: BookingState::Booked,
     decided_by: None,
     decided_at: None,
@@ -607,6 +623,7 @@ async fn change_booking(
   let resource_id = change.resource_id.clone().unwrap_or_else(|| standing.resource_id.clone());
   let resource = live_resource(app, &asked.realm, &resource_id)?;
   let mut next = standing.clone();
+  next.set_by = voice_after(&account, &standing.booker, asked.caller.holder.as_deref(), Some(&standing));
   next.resource_id = resource_id;
   if let Some(title) = &change.title {
     next.title = one_line(title, "title")?;
@@ -895,6 +912,8 @@ struct Telling {
   /// `requested:<at>` or `decided:<at>`.
   mark: String,
   accounts: Vec<String>,
+  /// The supervisor that tells it: the booker's, for a decision; none, the room's default, for a request.
+  voice: Option<String>,
 }
 
 /// The tellings of every company's bookings not yet made, and the refused bookings already told, which leave.
@@ -915,13 +934,14 @@ fn due(app: &App) -> Answer<(Vec<Telling>, Vec<Leaving>)> {
       };
       let resource =
         held.resources.get(&booking.resource_id).and_then(|memory| resource_of(memory, company));
-      let (mark, accounts) = match (booking.state, requested_at(memory), booking.decided_at) {
+      let (mark, accounts, voice) = match (booking.state, requested_at(memory), booking.decided_at) {
         (BookingState::Requested, Some(at), _) => (
           format!("requested:{at}"),
           resource.as_ref().map(|resource| resource.keepers.clone()).unwrap_or_default(),
+          None,
         ),
         (BookingState::Booked | BookingState::Refused, _, Some(at)) => {
-          (format!("decided:{at}"), vec![booking.booker.clone()])
+          (format!("decided:{at}"), vec![booking.booker.clone()], booking.set_by.clone())
         }
         _ => continue,
       };
@@ -940,6 +960,7 @@ fn due(app: &App) -> Answer<(Vec<Telling>, Vec<Leaving>)> {
         resource,
         mark,
         accounts,
+        voice,
       });
     }
   }
@@ -956,7 +977,7 @@ pub async fn tell_due(app: &Arc<App>) -> Result<Vec<ToldBooking>, ApiError> {
     let kind = format!("booking:{}:{}", one.booking.id, one.mark);
     let booker = booker_name(app, &one.booking.booker).await;
     let order = |listeners: &[alarms::Listener]| order(&one, &booker, listeners);
-    match alarms::tell(app, &one.accounts, None, &one.booking.title, &kind, order).await {
+    match alarms::tell(app, &one.accounts, one.voice.as_deref(), &one.booking.title, &kind, order).await {
       Ok(rooms) => {
         let now = now_ms();
         app

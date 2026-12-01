@@ -241,8 +241,11 @@ A company's resources and their bookings (`docs/design.md`, 「Resources and boo
   anyone else is 403 `not-a-writer`, and the administrator in another company 403 `forbidden`. A keeper of another company, or standing in none, is 422 `not-in-company`.
 - **A booking** is `id`, `realm`, `company`, `resourceId`, `title`, `start`, `end` (local ISO datetimes,
   `end` after `start`), `allDay`, `repeat` (as an event's), `occurrence` (as an event's), `booker`,
-  `state` (`requested`, `booked` or `refused`), `decidedBy`, `decidedAt`, `reason` (each null where none),
-  `createdAt`, `changedAt`. A write's title is one line, not blank; its `id` as an event's. An all-day
+  `setBy` (the supervisor whose tool session booked it for the booker, whose voice tells the booker the
+  decision, or null for one booked from a screen; a write takes it from the tool session's holder and never
+  from its body, a write by the booker through a supervisor makes it that supervisor's, and any other write
+  keeps it), `state` (`requested`, `booked` or `refused`), `decidedBy`, `decidedAt`, `reason` (each null
+  where none), `createdAt`, `changedAt`. A write's title is one line, not blank; its `id` as an event's. An all-day
   booking holds its days whole.
 - **Who books.** Any account of the company books, as the booker; the booker and a keeper of the resource
   change and cancel; a keeper alone decides. Anyone else is 403 `not-a-writer`, and a decision by one who
@@ -272,7 +275,9 @@ A company's resources and their bookings (`docs/design.md`, 「Resources and boo
   on the marker `CALENDAR BOOKING REQUEST.`; the booker, once a keeper decides, the kind
   `booking:<bookingId>:decided:<decidedAt>` and the marker `CALENDAR BOOKING DECISION.`. Each order carries
   the booking's data alone: its title, its resource and place, its span and repeat, its booker, the
-  decision and its reason where there is one. A telling is marked told in the store
+  decision and its reason where there is one. The decision's instruction names the booking's `setBy` as its
+  `agentName`, so the booker hears it from the supervisor that booked it; a request's names none, since the
+  keepers' rooms are not that supervisor's, and their default supervisors tell it. A telling is marked told in the store
   (`told:<bookingId>:<the kind's last two parts>`) and one the receiver does not take is tried again at the
   next beat.
 

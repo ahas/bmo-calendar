@@ -187,7 +187,11 @@ week or month, all day or repeating, some of them only once a keeper approves.
 - **Who is told.** The keepers of the resource are told of a booking that comes to stand requested; the
   booker is told of the approval or the refusal. Each is told as an alarm is told (「Alarms」), once, the
   told mark kept in the store, a telling the receiver does not take tried again at the next beat; a
-  refused booking is moved to `done` once its booker has been told.
+  refused booking is moved to `done` once its booker has been told. A booking keeps the supervisor whose
+  tool session booked it for the booker, and the decision is told in that supervisor's voice as an alarm is
+  told in the voice of the one that set its event; a booking made from a screen names none. A booker's
+  change through a supervisor makes the booking that supervisor's; a keeper's change or decision, or a
+  change from a screen, keeps it. A request is told in the keepers' rooms by their default supervisors.
 - **On the calendar's grid.** A booking stands in its booker's own realm as an event of the booker, read
   from the same memory rather than copied into the account's brain, marked with its resource; it is
   opened in the booking's form, never in an event's.

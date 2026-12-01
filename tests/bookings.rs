@@ -1,6 +1,7 @@
 //! Resources and bookings: resources kept by the administrator and the company's heads, two bookings of one
 //! resource never meeting, a booking that waits for a keeper's approval and the tellings around it, a repeating
-//! booking with one occurrence cancelled, and another company reading none of it.
+//! booking with one occurrence cancelled, another company reading none of it, and a decision told in the voice
+//! of the supervisor that booked it.
 
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -250,6 +251,11 @@ async fn a_booking_waits_for_a_keepers_approval_and_its_booker_is_told() {
     .unwrap();
   assert_eq!(decided["room"], crate::support::MEMBER_ROOM, "the booker is told in their own room");
   assert!(decided["said"]["order"].as_str().unwrap().contains("was approved"));
+  assert_eq!(
+    decided["agentName"],
+    Value::Null,
+    "one booked from a screen is the room's default's to tell"
+  );
 
   let (status, again) =
     book(&service, "2", booking("room-b", "2026-03-05T10:00:00", "2026-03-05T11:00:00")).await;
@@ -415,4 +421,57 @@ async fn a_supervisor_books_as_the_person_it_serves() {
     ))
     .await;
   assert_eq!(status, 204);
+}
+
+#[tokio::test]
+async fn a_decision_is_told_in_the_voice_of_the_supervisor_that_booked_it() {
+  let service = with_rooms().await;
+  let (status, asked) = service
+    .post(
+      &format!("/organization/bookings?holderName={MEMBER_SUPERVISOR}"),
+      booking("room-b", "2026-03-04T10:00:00", "2026-03-04T11:00:00"),
+    )
+    .await;
+  assert_eq!((status, asked["setBy"].as_str()), (201, Some(MEMBER_SUPERVISOR)), "{asked}");
+  let id = asked["id"].as_str().unwrap().to_owned();
+  service
+    .until(async |service| {
+      told(service).iter().any(|kind| kind.starts_with(&format!("booking:{id}:requested:")))
+    })
+    .await;
+  let path = format!("/organization/bookings/{id}");
+  let (status, renamed) = service
+    .console(Method::PATCH, &path, "3", "member", Some(json!({ "title": "Planning, second round" })))
+    .await;
+  assert_eq!(
+    (status, renamed["setBy"].as_str()),
+    (200, Some(MEMBER_SUPERVISOR)),
+    "a keeper's change keeps it"
+  );
+  let (status, _) = service
+    .console(
+      Method::POST,
+      &format!("{path}/decision"),
+      "3",
+      "member",
+      Some(json!({ "approve": true })),
+    )
+    .await;
+  assert_eq!(status, 200);
+  service
+    .until(async |service| {
+      told(service).iter().any(|kind| kind.starts_with(&format!("booking:{id}:decided:")))
+    })
+    .await;
+  let voice = |mark: &str| {
+    service
+      .stand
+      .instructions()
+      .into_iter()
+      .find(|one| one["kind"].as_str().unwrap().starts_with(&format!("booking:{id}:{mark}:")))
+      .map(|one| one["agentName"].clone())
+      .unwrap()
+  };
+  assert_eq!(voice("decided"), json!(MEMBER_SUPERVISOR));
+  assert_eq!(voice("requested"), Value::Null, "the keepers' rooms are told by their own default");
 }

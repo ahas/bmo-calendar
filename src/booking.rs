@@ -76,6 +76,7 @@ pub fn booking_of(memory: &Memory, realm: Realm, company: &str) -> Option<Bookin
     repeat: word(memory.label("repeat")).unwrap_or(Repeat::None),
     occurrence: None,
     booker: memory.label("booker").to_owned(),
+    set_by: optional("setBy"),
     state: word(memory.label("state")).unwrap_or(BookingState::Booked),
     decided_by: optional("decidedBy"),
     decided_at: optional("decidedAt").and_then(|at| at.parse().ok()),
@@ -95,6 +96,9 @@ pub fn booking_labels(booking: &Booking, skip: &[String], requested_at: Option<i
   labels.insert("repeat".into(), label_word(&booking.repeat));
   labels.insert("skip".into(), skip.join(","));
   labels.insert("booker".into(), booking.booker.clone());
+  if let Some(set_by) = &booking.set_by {
+    labels.insert("setBy".into(), set_by.clone());
+  }
   labels.insert("state".into(), label_word(&booking.state));
   labels.insert("decidedBy".into(), booking.decided_by.clone().unwrap_or_default());
   labels.insert("decidedAt".into(), booking.decided_at.map(|at| at.to_string()).unwrap_or_default());
