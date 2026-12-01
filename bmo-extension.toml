@@ -1,0 +1,17 @@
+# What Calendar is in the store: a built-in extension this service declares of itself at every deployment
+# (bmo-pocket's docs/catalogue.md, 「Built-in extensions」). A person switches it off rather than uninstalling
+# it, and its contributions name what it contributes rather than files, since nothing of a built-in travels
+# in a bundle.
+
+name = "calendar"
+display_name = "Calendar"
+publisher = "bmo"
+description = "Keeps dated events in the brain, tells their alarms, and finds a free room before a booking."
+icon_name = "i-material-symbols-calendar-month-outline"
+categories = ["app"]
+repository = "https://github.com/ahas/bmo-calendar"
+
+[contributes]
+apps = ["calendar"]
+tools = ["calendar"]
+memory_packs = ["calendar.when"]
