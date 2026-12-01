@@ -4,7 +4,7 @@
 use reqwest::Method;
 use serde_json::json;
 
-use crate::support::{Service, labels};
+use crate::support::{MEMBER_SUPERVISOR, NO_ACCOUNT_SUPERVISOR, Service, labels};
 
 #[tokio::test]
 async fn each_realm_is_given_its_calendar_on_first_read_in_a_brain_of_its_own() {
@@ -55,8 +55,8 @@ async fn a_mine_call_names_its_account() {
   let (status, refusal) = service.get("/mine/calendars").await;
   assert_eq!((status, refusal["code"].as_str()), (422, Some("no-account")));
 
-  let (status, _) = service.get("/mine/calendars?holderName=agent-a").await;
-  assert_eq!(status, 200, "a holder acts for the owner");
+  let (status, _) = service.get(&format!("/mine/calendars?holderName={MEMBER_SUPERVISOR}")).await;
+  assert_eq!(status, 200, "a holder acts for its own account");
   assert!(
     service
       .stand
@@ -65,7 +65,21 @@ async fn a_mine_call_names_its_account() {
       .unwrap()
       .brains
       .iter()
-      .any(|brain| brain["accountKey"] == "account:1")
+      .any(|brain| brain["accountKey"] == "account:2")
+  );
+
+  let (status, refusal) = service.get(&format!("/mine/calendars?holderName={NO_ACCOUNT_SUPERVISOR}")).await;
+  assert_eq!((status, refusal["code"].as_str()), (422, Some("no-account")), "{refusal}");
+  assert!(
+    service
+      .stand
+      .peers
+      .lock()
+      .unwrap()
+      .brains
+      .iter()
+      .all(|brain| brain["accountKey"] != "account:1"),
+    "a holder of no account is never given the owner's realm"
   );
 
   let (status, refusal) = service.get("/elsewhere/calendars").await;

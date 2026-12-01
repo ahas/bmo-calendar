@@ -2849,7 +2849,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`no-node`: an Outlook day asked for an account with no node of its own\n`no-road`: an Outlook day whose node runs no Outlook, where no page token is lent or Graph refuses the read"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`no-node`: an Outlook day asked for an account with no node of its own\n`no-road`: an Outlook day whose node runs no Outlook, where no page token is lent or Graph refuses the read"
           },
           "502": {
             "content": {
@@ -3449,7 +3449,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`span-too-long`: a span over 92 days, or one ending before it starts"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`span-too-long`: a span over 92 days, or one ending before it starts"
           },
           "502": {
             "content": {
@@ -3635,7 +3635,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`span-too-long`: a span over 92 days, or one ending before it starts"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`span-too-long`: a span over 92 days, or one ending before it starts"
           },
           "502": {
             "content": {
@@ -3718,13 +3718,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -3821,7 +3821,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`no-company`: an organization write with no company, named or its own\n`unknown-resource`: a booking written on a resource the company does not hold live\n`end-before-start`: an end not after its start"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`no-company`: an organization write with no company, named or its own\n`unknown-resource`: a booking written on a resource the company does not hold live\n`end-before-start`: an end not after its start"
           },
           "502": {
             "content": {
@@ -3910,13 +3910,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -3983,7 +3983,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for"
           },
           "502": {
             "content": {
@@ -4150,7 +4150,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`not-an-occurrence`: an occurrence that is not one of the event's"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`not-an-occurrence`: an occurrence that is not one of the event's"
           },
           "502": {
             "content": {
@@ -4243,13 +4243,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -4316,7 +4316,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for"
           },
           "502": {
             "content": {
@@ -4407,13 +4407,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -4500,7 +4500,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`unknown-resource`: a booking written on a resource the company does not hold live\n`end-before-start`: an end not after its start\n`not-an-occurrence`: an occurrence that is not one of the event's"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`unknown-resource`: a booking written on a resource the company does not hold live\n`end-before-start`: an end not after its start\n`not-an-occurrence`: an occurrence that is not one of the event's"
           },
           "502": {
             "content": {
@@ -4598,13 +4598,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -4691,7 +4691,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for"
           },
           "502": {
             "content": {
@@ -4777,13 +4777,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -4850,7 +4850,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for"
           },
           "502": {
             "content": {
@@ -4932,13 +4932,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -5015,7 +5015,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`no-company`: an organization write with no company, named or its own"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`no-company`: an organization write with no company, named or its own"
           },
           "502": {
             "content": {
@@ -5110,13 +5110,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -5176,7 +5176,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`no-company`: an organization write with no company, named or its own"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`no-company`: an organization write with no company, named or its own"
           },
           "502": {
             "content": {
@@ -5269,13 +5269,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -5352,7 +5352,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`no-company`: an organization write with no company, named or its own"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`no-company`: an organization write with no company, named or its own"
           },
           "502": {
             "content": {
@@ -5438,13 +5438,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -5511,7 +5511,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for"
           },
           "502": {
             "content": {
@@ -5683,7 +5683,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`span-too-long`: a span over 92 days, or one ending before it starts"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`span-too-long`: a span over 92 days, or one ending before it starts"
           },
           "502": {
             "content": {
@@ -5766,13 +5766,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -5859,7 +5859,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`no-company`: an organization write with no company, named or its own\n`end-before-start`: an end not after its start\n`unknown-calendar`: an event written under a calendar the realm does not hold live"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`no-company`: an organization write with no company, named or its own\n`end-before-start`: an end not after its start\n`unknown-calendar`: an event written under a calendar the realm does not hold live"
           },
           "502": {
             "content": {
@@ -6030,7 +6030,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`not-an-occurrence`: an occurrence that is not one of the event's"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`not-an-occurrence`: an occurrence that is not one of the event's"
           },
           "502": {
             "content": {
@@ -6123,13 +6123,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -6196,7 +6196,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for"
           },
           "502": {
             "content": {
@@ -6287,13 +6287,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -6370,7 +6370,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`end-before-start`: an end not after its start\n`unknown-calendar`: an event written under a calendar the realm does not hold live\n`not-an-occurrence`: an occurrence that is not one of the event's"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`end-before-start`: an end not after its start\n`unknown-calendar`: an event written under a calendar the realm does not hold live\n`not-an-occurrence`: an occurrence that is not one of the event's"
           },
           "502": {
             "content": {
@@ -6539,7 +6539,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for"
           },
           "502": {
             "content": {
@@ -6621,13 +6621,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -6714,7 +6714,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`no-company`: an organization write with no company, named or its own\n`not-in-company`: a resource's keeper who stands in another company or none"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`no-company`: an organization write with no company, named or its own\n`not-in-company`: a resource's keeper who stands in another company or none"
           },
           "502": {
             "content": {
@@ -6935,7 +6935,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`end-before-start`: an end not after its start"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`end-before-start`: an end not after its start"
           },
           "502": {
             "content": {
@@ -7029,13 +7029,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -7095,7 +7095,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`no-company`: an organization write with no company, named or its own"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`no-company`: an organization write with no company, named or its own"
           },
           "502": {
             "content": {
@@ -7189,13 +7189,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -7272,7 +7272,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`no-company`: an organization write with no company, named or its own\n`not-in-company`: a resource's keeper who stands in another company or none"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`no-company`: an organization write with no company, named or its own\n`not-in-company`: a resource's keeper who stands in another company or none"
           },
           "502": {
             "content": {
@@ -7447,7 +7447,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found\n`span-too-long`: a span over 92 days, or one ending before it starts"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`span-too-long`: a span over 92 days, or one ending before it starts"
           },
           "502": {
             "content": {
@@ -7532,13 +7532,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -7605,7 +7605,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for"
           },
           "502": {
             "content": {
@@ -7698,13 +7698,13 @@
             }
           },
           {
-            "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
             "in": "query",
             "name": "holderName",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The holder of a tool session, which acts for the account agency names as its owner.",
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
               "type": [
                 "string",
                 "null"
@@ -7781,7 +7781,7 @@
                 }
               }
             },
-            "description": "`no-account`: a mine call names no account, or its holder's account cannot be found"
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for"
           },
           "502": {
             "content": {
@@ -7922,7 +7922,7 @@
         "additionalProperties": false,
         "properties": {
           "realm": {
-            "description": "The realm: mine, the owner's own calendars, or organization, the organization's.",
+            "description": "The realm: mine, the caller's own calendars, or organization, the organization's.",
             "enum": [
               "mine",
               "organization"
@@ -7967,7 +7967,7 @@
             ]
           },
           "realm": {
-            "description": "The realm: mine, the owner's own calendars, or organization, the organization's.",
+            "description": "The realm: mine, the caller's own calendars, or organization, the organization's.",
             "enum": [
               "mine",
               "organization"
@@ -8008,7 +8008,7 @@
             "type": "string"
           },
           "realm": {
-            "description": "The realm: mine, the owner's own calendars, or organization, the organization's.",
+            "description": "The realm: mine, the caller's own calendars, or organization, the organization's.",
             "enum": [
               "mine",
               "organization"
@@ -8084,7 +8084,7 @@
             ]
           },
           "realm": {
-            "description": "The realm: mine, the owner's own calendars, or organization, the organization's.",
+            "description": "The realm: mine, the caller's own calendars, or organization, the organization's.",
             "enum": [
               "mine",
               "organization"
@@ -8197,7 +8197,7 @@
             ]
           },
           "realm": {
-            "description": "The realm: mine, the owner's own calendars, or organization, the organization's.",
+            "description": "The realm: mine, the caller's own calendars, or organization, the organization's.",
             "enum": [
               "mine",
               "organization"
@@ -8269,7 +8269,7 @@
             ]
           },
           "realm": {
-            "description": "The realm: mine, the owner's own calendars, or organization, the organization's.",
+            "description": "The realm: mine, the caller's own calendars, or organization, the organization's.",
             "enum": [
               "mine",
               "organization"

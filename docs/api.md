@@ -25,15 +25,16 @@ console call names is not read, but for the platform administrator (a console re
 `administrator`) in the `mine` realm: there it names the account whose realm he reads, as that account reads
 it, its `hidden` marks among it, and a write naming another account than his own is 403 `forbidden`
 (「What the administrator writes」). A service-token call names the account with `account=<key>`, or with
-`holderName=<name>`, the holder of a tool session, the agent the session's record is held by. A holder acts
-for the account agency names as its owner: a supervisor's `ownerAccount` on agency's `GET /supervisors/{supervisorName}`, else a role agent's `ownerAccount` among
-agency's `GET /role-agents`, so a supervisor of a person's account acts for that person. A holder agency names
-no account for, a supervisor of no account or a name agency does not hold, acts for the owner: the account the
-account service links to the owner's sender (the receiver's `GET /owner`). A service-token call in the `mine`
-realm that names neither, or whose holder acts for the owner and the owner's sender is linked to no account,
-is 422 `no-account`; an agency that does not answer, or answers something that does not read, is 502
-`upstream-failed`, never read as the owner. In the `organization` realm the same query names the account a
-write records as its creator and whose `hidden` mark a read answers.
+`holderName=<name>`, the holder of a tool session, the agent the session's record is held by. A holder acts for
+its own account alone: the account the receiver names for it, which is the account agency registers as that
+supervisor's owner (`GET /acting-account` with `supervisor=<name>`), so a supervisor of a person's account acts
+for that person. A holder the receiver refuses for want of an account has its own call refused, 422
+`no-account`: a name agency does not register (404 `unknown-supervisor`), one it files under an organisation
+unit and no account (409 `units-supervisor`), one it registers with neither (409 `no-owner-account`). The
+calendar takes no other account in a holder's place, the owner's among them. A service-token call in the
+`mine` realm that names neither account nor holder is 422 `no-account`; a receiver that answers nothing, or
+answers something that does not read, is 502 `upstream-failed`. In the `organization` realm the same query
+names the account a write records as its creator and whose `hidden` mark a read answers.
 
 ### Companies
 
@@ -58,8 +59,9 @@ the company from the query's `company`: a company's unit id as the account servi
 | GET | `/organization/companies` | The companies the caller reads, each `id`, `name`, `own` (the caller's own), `writes` (whether the caller writes in its organization realm: every reader in its own company, the administrator also in `platform`, the service token in every one) and `manages` (whether the caller makes, changes and retires its resources: the administrator and a head of the company for their own company, the service token for every company but `platform`), the caller's own first, then by name, `platform` (named by the setting `[calendars] platform_name`) last for the administrator — `{items, more}` |
 
 The administrator's companies are the account service's every company (`GET /units`, asked with the
-caller's owner key and role) and every company whose brain the calendar holds; an id the account service
-no longer names is listed by its id.
+caller's owner key and role, and for a service-token call naming no account with the platform
+administrator's, which the receiver's `GET /acting-account` names for a call naming no supervisor) and
+every company whose brain the calendar holds; an id the account service no longer names is listed by its id.
 
 ### What the administrator writes
 
@@ -327,9 +329,9 @@ One day of the Outlook calendar of the person a tool session serves, read on tha
 - **The day.** `date`, `YYYY-MM-DD`, a date of the PC's own wall clock; today on the PC where none is given. A
   date of another shape is 400 `bad-request`.
 - **The node.** The node the account chose among its records in agency's `GET /person-nodes`: the record it
-  marks `default`, else the record of its `own` machine, whether or not the node is co-owned. The deployment's own
-  account, the account linked to the receiver's owner, reads on its records as any other. An account with
-  neither is 422 `no-node` (`docs/design.md`, 「A person's Outlook day」).
+  marks `default`, else the record of its `own` machine, whether or not the node is co-owned. The account the
+  holder acts for, whoever it is, reads on its records as any other. An account with neither is 422 `no-node`
+  (`docs/design.md`, 「A person's Outlook day」).
 - **The account the run and the page token name.** The account itself.
 - **The answer:** `date`; `zone`, the PC's time zone as Windows names it; `road`, `outlook` where the running
   Outlook was read and `graph` where Microsoft Graph was; `node`; and `items`, each `title`, `start` and `end`
@@ -422,8 +424,8 @@ output schema in `docs/openapi.json` under `x-tools`:
 | `calendar_outlook_day` | One day of the session's person's own Outlook calendar, read on their own node: `date?`, today on the PC where none (「A person's Outlook day」) |
 
 The `mine` realm of a tool call is the account the session's holder acts for: the tool hands the session's
-`holderName` to the service, which answers it with the account agency names as the holder's owner, else the
-owner's account (「Realms」); a call that cannot name an account is refused `no-account`. The organization
+`holderName` to the service, which reads it off the receiver as the holder's own account and no other's
+(「Realms」); a call whose holder names itself or has no account of its own is refused `no-account`. The organization
 realm, the resources and the bookings of a tool call are that account's company's, and the bookings it makes
 are that account's. `calendar_events` with `n` and no span reads from now to 92 days ahead and answers the
 first `n`. The tool reaches the service with the service token from `env/calendar.env` under the data root
@@ -439,10 +441,11 @@ deployment writes before the flip with `bmo-calendar tool-env`.
 | calendars, events, sources, schedules, resources, bookings and the move's record read, written, versioned, retired | brain `GET /memories`, `POST /memories`, `POST /memories/{id}/versions`, `PATCH /memories/{id}` |
 | the brain's changes followed | brain `GET /events` (`memory.written`, `memory.moved`, `scope=brain:<id>`) |
 | an alarm told | receiver `POST /instructions`; the owner's sender and room from `GET /owner`; a member's room by `GET /rooms/{roomId}`, else their own BMO's by `GET /accounts/{account}/rooms` |
-| whose account a tool session's holder acts for | agency `GET /supervisors/{supervisorName}`, then `GET /role-agents` (each `ownerAccount`) |
+| whose account a tool session's holder acts for | receiver `GET /acting-account?supervisor={supervisorName}` (its `account`, the account agency registers as the supervisor's owner; 404 `unknown-supervisor` and 409 `no-owner-account`·`units-supervisor` are refusals, and the call goes with them) |
+| whose account the deployment's own hand has | receiver `GET /acting-account` naming no supervisor (the platform administrator's) |
 | whose account is whose | the account service `GET /senders/{sender}/user` (the owner's account), `GET /users/{user}` (a member's name and senders) |
 | an account's company | the account service `GET /users/{user}/unit` (its `company`; a 404 is no company) |
-| the companies the administrator reads | the account service `GET /units`, with the caller's owner key and role |
+| the companies the administrator reads | the account service `GET /units`, with the caller's owner key and role, the platform administrator's own for a service-token call naming no account |
 | whether an account keeps its company's resources | the account service's delegation chain: the kind `calendar.resources` declared by `PUT /chain/kinds/calendar.resources` (`levels` `unit`, `unitPermission` `manage`, `declaredBy` `bmo-calendar`) the first time a keeper is judged, then `GET /chain/kinds/calendar.resources/links/unit:{company}` with the account in `Owner-Key`, its `writable` saying whether the account writes the company's link, as a head of the company or of a unit above it does |
 | which node an account chose | agency `GET /person-nodes` (each `ownerAccount`, `node`, `own`, `default`) |
 | a person's Outlook day read on their node | the node service `POST /nodes/{nodeName}/runs` (`account`, `command`, `shell` `powershell`, `env`), as the caller its own token names |

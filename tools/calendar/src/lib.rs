@@ -1,8 +1,8 @@
 //! The calendar tool (`docs/api.md`, 「The tool」): what the tool host hands a call and what it answers
 //! (bmo-pocket's `docs/mcp-host.md`, 「A call」), and each entry as one call of a calendar route, made with the
 //! service token the deployment writes into the data root's `env/calendar.env`. Every call names the session's
-//! holder, which the service answers with the account agency names as its owner, else the owner's: that
-//! account's own realm, its company's organization realm, its bookings and its own Outlook day.
+//! holder, and the service acts for that holder's own account alone: that account's own realm, its company's
+//! organization realm, its bookings and its own Outlook day.
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};

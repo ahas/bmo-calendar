@@ -261,6 +261,8 @@ pub async fn tell(
   if accounts.is_empty() {
     return Ok(Vec::new());
   }
+  // The owner's sender and room are asked only to know which room a telling reaches: the receiver's `GET
+  // /owner` names where to post a line for the owner, and no account the calendar acts as.
   let owner = peers::owner(&app.http, &app.settings).await.map_err(|why| why.to_string())?;
   let owner_account = peers::sender_user(&app.http, &app.settings, owner.sender_id).await.ok().flatten();
   let mut rooms: BTreeMap<i64, Vec<Listener>> = BTreeMap::new();

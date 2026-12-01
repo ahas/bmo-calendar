@@ -6,7 +6,9 @@ use bmo_calendar::title::parts;
 use bmo_calendar::wire::TitleParts;
 use serde_json::{Value, json};
 
-use crate::support::{CALLER_TOKEN, CONSOLE, OWNER_ACCOUNT, PAGE_TOKEN, Service, stand};
+use crate::support::{
+  CALLER_TOKEN, CONSOLE, NO_ACCOUNT_SUPERVISOR, OWNER_ACCOUNT, OWNER_SUPERVISOR, PAGE_TOKEN, Service, stand,
+};
 
 const DAY: &str = "/outlook/day?holderName=supervisor-b&date=2026-03-04";
 
@@ -138,9 +140,16 @@ async fn a_day_with_no_road_or_no_node_of_its_own_is_refused() {
   service.stand.peers.lock().unwrap().person_nodes = vec![record("2", "office", false, false)];
   let (status, refused) = service.get(DAY).await;
   assert_eq!((status, refused["code"].as_str()), (422, Some("no-node")), "{refused}");
-  let (status, refused) = service.get("/outlook/day?holderName=role-agent").await;
+  let (status, refused) = service.get(&format!("/outlook/day?holderName={OWNER_SUPERVISOR}")).await;
   assert_eq!((status, refused["code"].as_str()), (422, Some("no-node")), "{refused}");
   assert_eq!(service.stand.peers.lock().unwrap().runs.len(), 1, "no other node is tried");
+  let (status, refused) = service.get(&format!("/outlook/day?holderName={NO_ACCOUNT_SUPERVISOR}")).await;
+  assert_eq!((status, refused["code"].as_str()), (422, Some("no-account")), "{refused}");
+  assert_eq!(
+    service.stand.peers.lock().unwrap().runs.len(),
+    1,
+    "a holder of no account reaches no node"
+  );
 
   let (status, refused) = service.get("/outlook/day").await;
   assert_eq!((status, refused["code"].as_str()), (422, Some("no-account")));
@@ -170,7 +179,7 @@ async fn the_owners_day_is_read_on_the_co_owned_node_he_chose_under_his_own_acco
     ];
     peers.page_token = true;
   }
-  let (status, day) = service.get("/outlook/day?holderName=someone-of-the-owner").await;
+  let (status, day) = service.get(&format!("/outlook/day?holderName={OWNER_SUPERVISOR}")).await;
   assert_eq!(status, 200, "{day}");
   assert_eq!((day["node"].as_str(), day["road"].as_str()), (Some(OWNER_NODE), Some("graph")));
   {

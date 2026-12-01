@@ -233,12 +233,12 @@ The chat supervisors and the owner's tools reach the calendar through the tool h
 capability `room.tools`: list the events of a span, show one, add, change, cancel, and list the calendars,
 each naming its realm; list the company's resources, find a free one for a span and a number of seats,
 book one and cancel a booking. A supervisor sets an alarm when its person asks to be reminded of an
-appointment, and books a room when its person asks for one. A holder of the tool acts for the account
-agency names as the owner of the agent holding the session, so a supervisor of a person's account reads and
-writes that person's own realm and books as that person; a holder agency names no account for acts for the
-owner, the account the account service links to the owner's sender. The organization realm and the bookings
-of a call are that account's company's. The same tool reads one day of the person's own Outlook calendar
-(「A person's Outlook day」).
+appointment, and books a room when its person asks for one. A holder of the tool acts for its own account
+alone, which is the account the receiver names for the supervisor holding the session, so a supervisor of a
+person's account reads and writes that person's own realm and books as that person. A supervisor with no
+account of its own reads and writes nothing: the call is refused, and no other account is put in its place,
+the owner's among them. The organization realm and the bookings of a call are that account's company's. The
+same tool reads one day of the person's own Outlook calendar (「A person's Outlook day」).
 
 ## A person's Outlook day
 

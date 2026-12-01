@@ -1,8 +1,8 @@
 # The calendar tool: the events of a realm read, added, changed and cancelled in a turn, and a day of the person's
 # own Outlook calendar read (docs/api.md, 「The tool」), each entry one call of a calendar route. The tool finds the service through the data root's
-# env/calendar.env, and names the session's holder, which acts for the owner, for the mine realm. The crate's own
-# test holds every entry here to the executable answering it. Every call waits for the service's answer however
-# long it takes.
+# env/calendar.env, and names the session's holder, which acts for its own account, for the mine realm. The
+# crate's own test holds every entry here to the executable answering it. Every call waits for the service's
+# answer however long it takes.
 
 [tool]
 name = "calendar"

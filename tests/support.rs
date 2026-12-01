@@ -43,8 +43,11 @@ pub const OTHER_MEMBER: &str = "4";
 pub const NO_COMPANY: &str = "5";
 /// The company of the owner and the first members.
 pub const COMPANY: &str = "10";
-/// A supervisor agency names member 2 the owner of, and one of no account.
+/// The supervisor of member 2's account, the owner's own supervisor, one filed under a unit and no account, and
+/// one registered with neither.
 pub const MEMBER_SUPERVISOR: &str = "supervisor-b";
+pub const OWNER_SUPERVISOR: &str = "supervisor-owner";
+pub const UNIT_SUPERVISOR: &str = "supervisor-unit";
 pub const NO_ACCOUNT_SUPERVISOR: &str = "supervisor-none";
 /// The calendar's own caller token at the node service and the page-token service.
 pub const CALLER_TOKEN: &str = "calendar-caller-token";
@@ -465,16 +468,22 @@ async fn link_entry(
     .into_response()
 }
 
-async fn supervisor(Path(name): Path<String>) -> Response {
-  match name.as_str() {
-    MEMBER_SUPERVISOR => Json(json!({ "name": name, "ownerAccount": 2 })).into_response(),
-    NO_ACCOUNT_SUPERVISOR => Json(json!({ "name": name, "ownerAccount": null })).into_response(),
-    _ => refused(StatusCode::NOT_FOUND, "not-found"),
+/// The account a supervisor's verbs act as: its own registered owner account and never another's, refused
+/// where the agency files it under a unit or registers it with no owner at all. A call naming no supervisor is
+/// the deployment's own hand, answered with the platform administrator.
+async fn acting_account(Query(asked): Query<BTreeMap<String, String>>) -> Response {
+  let named = |account: i64, administrator: bool, supervisor: &str| {
+    Json(json!({ "supervisor": supervisor, "account": account, "administrator": administrator }))
+      .into_response()
+  };
+  match asked.get("supervisor").map(String::as_str) {
+    Some(MEMBER_SUPERVISOR) => named(2, false, MEMBER_SUPERVISOR),
+    Some(OWNER_SUPERVISOR) => named(1, true, OWNER_SUPERVISOR),
+    Some(UNIT_SUPERVISOR) => refused(StatusCode::CONFLICT, "units-supervisor"),
+    Some(NO_ACCOUNT_SUPERVISOR) => refused(StatusCode::CONFLICT, "no-owner-account"),
+    Some(_) => refused(StatusCode::NOT_FOUND, "unknown-supervisor"),
+    None => named(1, true, ""),
   }
-}
-
-async fn role_agents() -> Json<Value> {
-  Json(json!({ "items": [{ "name": "role-agent", "role": "voyager", "ownerAccount": 3 }], "more": false }))
 }
 
 fn bearer_of(headers: &axum::http::HeaderMap) -> String {
@@ -578,8 +587,7 @@ pub async fn stand() -> Stand {
     .route("/units", get(units))
     .route("/chain/kinds/{key}", axum::routing::put(declare_kind))
     .route("/chain/kinds/{key}/links/{link}", get(link_entry))
-    .route("/supervisors/{name}", get(supervisor))
-    .route("/role-agents", get(role_agents))
+    .route("/acting-account", get(acting_account))
     .route("/person-nodes", get(person_nodes))
     .route("/nodes/{node}/runs", post(node_run))
     .route("/page-tokens", post(page_tokens))

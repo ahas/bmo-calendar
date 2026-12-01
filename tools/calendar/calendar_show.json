@@ -12,7 +12,7 @@
         "mine",
         "organization"
       ],
-      "description": "The realm: mine, the owner's own calendars, or organization, the organization's."
+      "description": "The realm: mine, the caller's own calendars, or organization, the organization's."
     },
     "id": {
       "type": "string",

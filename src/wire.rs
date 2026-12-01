@@ -264,7 +264,7 @@ pub struct AccountQuery {
   /// administrator's console call reads; a member's is not read.
   #[serde(default)]
   pub account: Option<String>,
-  /// The holder of a tool session, which acts for the account agency names as its owner.
+  /// The holder of a tool session, which acts for its own account alone, as the receiver names it.
   #[serde(default)]
   pub holder_name: Option<String>,
   /// The company an organization call reads: a company's id, or `platform`; the caller's own where none.

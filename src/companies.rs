@@ -69,7 +69,9 @@ async fn list_companies(
   let mut others: BTreeMap<String, String> = BTreeMap::new();
   let asker = match &asked.account {
     Some(account) => Some(account.clone()),
-    None => peers::owner_account(&app.http, &app.settings).await?,
+    // A call naming no account is the service token's own, the deployment's hand, whose account the receiver
+    // names for a call naming no supervisor: the platform administrator's, which reads every company.
+    None => peers::acting_account(&app.http, &app.settings, None).await?,
   };
   if let Some(asker) = asker {
     for company in peers::companies(&app.http, &app.settings, &asker).await? {

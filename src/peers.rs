@@ -441,7 +441,8 @@ impl BrainCalls<'_> {
   }
 }
 
-/// The receiver's owner: the owner as a sender, and the private room.
+/// The receiver's owner: the owner as a sender, and the private room. It names where to post a line for the
+/// owner; it is no identity the calendar acts as, which is `acting_account`'s to say.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Owner {
@@ -562,39 +563,23 @@ pub async fn user(
   }
 }
 
-/// The owner's account: the account the account service links to the receiver's owner sender.
-pub async fn owner_account(
+/// The account a call acts as, as the receiver says (`GET /acting-account`): for a supervisor named, the account
+/// the agency registers as its owner and never another's; with none named, the platform administrator the account
+/// service names, which is the deployment's own hand. `None` where the receiver refuses the name for want of an
+/// account (404 `unknown-supervisor`, 409 `no-owner-account`, 409 `units-supervisor`) or names no administrator,
+/// since a supervisor of no account stands for nobody and is refused rather than handed another's.
+pub async fn acting_account(
   http: &reqwest::Client,
   settings: &Settings,
+  supervisor: Option<&str>,
 ) -> Result<Option<String>, CallFault> {
-  let owner = owner(http, settings).await?;
-  sender_user(http, settings, owner.sender_id).await
-}
-
-/// The account a tool session's holder acts for, as agency names its owner: a supervisor's `ownerAccount`, else
-/// a role agent's; none where agency names none.
-pub async fn holder_account(
-  http: &reqwest::Client,
-  settings: &Settings,
-  holder: &str,
-) -> Result<Option<String>, CallFault> {
-  let reach = agency(settings)?;
-  let path = format!("/supervisors/{}", segment(holder));
-  match call::<Value>(http, &reach, Method::GET, &path, &[], None).await {
-    Ok(supervisor) => return Ok(key_of(&supervisor["ownerAccount"])),
-    Err(fault) if fault.status() == Some(404) => {}
-    Err(fault) => return Err(fault),
+  let query: Vec<(&str, String)> =
+    supervisor.map(|name| ("supervisor", name.to_owned())).into_iter().collect();
+  match call::<Value>(http, &receiver(settings)?, Method::GET, "/acting-account", &query, None).await {
+    Ok(answer) => Ok(key_of(&answer["account"])),
+    Err(fault) if matches!(fault.status(), Some(404) | Some(409)) => Ok(None),
+    Err(fault) => Err(fault),
   }
-  let agents: Value = call(http, &reach, Method::GET, "/role-agents", &[], None).await?;
-  let Some(items) = agents["items"].as_array() else {
-    return Err(CallFault::Broken("agency's role agents do not read".into()));
-  };
-  Ok(
-    items
-      .iter()
-      .find(|agent| agent["name"].as_str() == Some(holder))
-      .and_then(|agent| key_of(&agent["ownerAccount"])),
-  )
 }
 
 /// The node an account chose among agency's records of its nodes: the record it marks `default`, else the record

@@ -6,7 +6,10 @@ use bmo_calendar::store::Store;
 use reqwest::Method;
 use serde_json::{Value, json};
 
-use crate::support::{MEMBER_SUPERVISOR, NO_ACCOUNT_SUPERVISOR, Service, labels, local_in, scratch, stand};
+use crate::support::{
+  MEMBER_SUPERVISOR, NO_ACCOUNT_SUPERVISOR, OWNER_SUPERVISOR, Service, UNIT_SUPERVISOR, labels, local_in,
+  scratch, stand,
+};
 
 const SPAN: &str = "start=2026-03-01T00:00:00&end=2026-03-31T00:00:00";
 
@@ -167,12 +170,25 @@ async fn the_companies_a_caller_reads() {
       "platform own:false writes:true manages:false"
     ]
   );
+  let (status, page) = service.get("/organization/companies").await;
+  assert_eq!(status, 200, "{page}");
+  let ids: Vec<&str> = page["items"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .map(|one| one["id"].as_str().unwrap())
+    .collect();
+  assert_eq!(
+    ids,
+    ["10", "20", "platform"],
+    "the service token naming no account is the deployment's own hand"
+  );
   let (status, _) = service.console(Method::GET, "/mine/companies", "2", "member", None).await;
   assert_eq!(status, 404, "the companies stand in the organization realm");
 }
 
 #[tokio::test]
-async fn a_tool_sessions_holder_acts_for_the_account_agency_names() {
+async fn a_tool_sessions_holder_acts_for_its_own_account_alone() {
   let service = Service::fresh().await;
   let key_of = async |holder: &str| {
     let (status, page) = service.get(&format!("/mine/calendars?holderName={holder}")).await;
@@ -180,13 +196,30 @@ async fn a_tool_sessions_holder_acts_for_the_account_agency_names() {
     let brains = service.stand.peers.lock().unwrap().brains.clone();
     brains.last().unwrap()["accountKey"].as_str().unwrap().to_owned()
   };
-  assert_eq!(key_of(MEMBER_SUPERVISOR).await, "account:2", "a supervisor's owner");
-  assert_eq!(key_of("role-agent").await, "account:3", "a role agent's owner");
-  assert_eq!(
-    key_of(NO_ACCOUNT_SUPERVISOR).await,
-    "account:1",
-    "a supervisor of no account acts for the owner"
-  );
+  assert_eq!(key_of(MEMBER_SUPERVISOR).await, "account:2", "the supervisor's own account");
+  assert_eq!(key_of(OWNER_SUPERVISOR).await, "account:1", "the owner's supervisor acts as the owner");
+
+  let opened = || -> Vec<String> {
+    service
+      .stand
+      .peers
+      .lock()
+      .unwrap()
+      .brains
+      .iter()
+      .map(|brain| brain["accountKey"].as_str().unwrap_or_default().to_owned())
+      .collect()
+  };
+  let realms = opened();
+  for holder in [NO_ACCOUNT_SUPERVISOR, UNIT_SUPERVISOR, "role-agent", "someone-of-the-owner"] {
+    let (status, page) = service.get(&format!("/mine/calendars?holderName={holder}")).await;
+    assert_eq!(
+      (status, page["code"].as_str()),
+      (422, Some("no-account")),
+      "{holder} has no account of its own"
+    );
+  }
+  assert_eq!(opened(), realms, "a refused holder opens no realm of another's");
 
   service.get(&format!("/organization/calendars?holderName={MEMBER_SUPERVISOR}")).await;
   let (status, made) = service

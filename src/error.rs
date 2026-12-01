@@ -20,7 +20,7 @@ pub const CODES: [(&str, u16, &str); 24] = [
   (
     "no-account",
     422,
-    "a mine call names no account, or its holder's account cannot be found",
+    "a call names no account, and its holder has no account of its own to act for",
   ),
   ("no-company", 422, "an organization write with no company, named or its own"),
   ("not-in-company", 422, "a resource's keeper who stands in another company or none"),

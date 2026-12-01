@@ -185,8 +185,9 @@ pub(crate) fn caller(
   })
 }
 
-/// The account a call acts for: its key, else the account agency names as its holder's owner, else, for a
-/// holder agency names none for, the owner's; none where the call names neither.
+/// The account a call acts for: its key, else the account the receiver says the tool session's holder acts as;
+/// none where the call names neither. A holder with no account of its own is refused: the calendar acts as the
+/// holder's own account alone and never as another's.
 pub(crate) async fn account_of(app: &App, caller: &Caller) -> Answer<Option<String>> {
   if let Some(key) = &caller.key {
     return Ok(Some(key.clone()));
@@ -194,13 +195,13 @@ pub(crate) async fn account_of(app: &App, caller: &Caller) -> Answer<Option<Stri
   let Some(holder) = &caller.holder else {
     return Ok(None);
   };
-  if let Some(account) = peers::holder_account(&app.http, &app.settings, holder).await? {
-    return Ok(Some(account));
-  }
-  match peers::owner_account(&app.http, &app.settings).await {
-    Ok(Some(account)) => Ok(Some(account)),
-    Ok(None) => Err(ApiError::no_account("The owner's sender is linked to no account.")),
-    Err(fault) => Err(ApiError::no_account(format!("The holder's account could not be found: {fault}"))),
+  match peers::acting_account(&app.http, &app.settings, Some(holder)).await? {
+    Some(account) => Ok(Some(account)),
+    None => Err(
+      ApiError::no_account(format!("The supervisor {holder} has no account of its own to act for."))
+        .who_may("the service token, for a holder of an account")
+        .next("Have the supervisor's owner account registered in the console, or name the account."),
+    ),
   }
 }
 
