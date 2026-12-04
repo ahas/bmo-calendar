@@ -6,7 +6,8 @@ when due. `docs/design.md` states what it is; `docs/api.md` is the boundary cont
 
 ## Rules
 
-- **`docs/` is canonical.** A change that would make a document wrong repairs the document first.
+- **A document is optional.** Where one is written, it states concise structural facts and goals only, as
+  "feature A works through B"; an existing one that says far more may be cut down to that.
 - **The brain holds the truth.** This unit keeps only what can be rebuilt from the brain: a cache and the
   told marks. No calendar or event is written anywhere but the brain.
 - **Two realms, never one:** an account's and the organization's are different brains.
