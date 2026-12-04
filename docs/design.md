@@ -316,7 +316,9 @@ no calendar of days stands in the sidebar.
 The 조직 일정 are the reader's company's. The administrator chooses among the companies he reads, 조직 목록, every company
 and the platform's own among them, his own named as his. On the calendar screen they stand in the sidebar itself,
 under the 조직 일정 heading and searched as it is typed: each company a row choosing it, the calendars and sources of
-the one chosen standing under its row. The grid so shares the width with the one sidebar, and at a desktop's width
+the one chosen standing under its row. Each company's row in either list leads with the company's picture where
+it keeps one, and with the organization's mark at the same size where it keeps none (`docs/api.md`,
+「Companies」). The grid so shares the width with the one sidebar, and at a desktop's width
 with the console's navigation and its right panel open its day columns keep room for their words. On a phone they
 stand in the calendars' sheet, which a choice closes. The booking screen, which has no side region of its own,
 stands beside a list of the same companies (bmo-ui's `ChoiceSidebar`, its components document, 「Choosing from a

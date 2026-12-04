@@ -20,8 +20,11 @@ export const ALL_DAY = "2026-11-11";
 export const OWN_COMPANY = "10";
 export const OTHER_COMPANY = "20";
 
+/** The moment the own company's picture was set at, as its address carries it; the other companies keep none. */
+export const PICTURE_MOMENT = "1764547200000";
+
 export const COMPANIES: Company[] = [
-  { id: OWN_COMPANY, name: "Hanbit", own: true, writes: true, manages: true },
+  { id: OWN_COMPANY, name: "Hanbit", own: true, writes: true, manages: true, picture: `/units/${OWN_COMPANY}/picture?v=${PICTURE_MOMENT}` },
   { id: "platform", name: "Platform", own: false, writes: true, manages: true },
   { id: OTHER_COMPANY, name: "Nuri", own: false, writes: false, manages: false }
 ];

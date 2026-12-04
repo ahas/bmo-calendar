@@ -525,6 +525,13 @@
             "description": "Whether it is the caller's own.",
             "type": "boolean"
           },
+          "picture": {
+            "description": "The address of the company's picture on this service's own road (`GET /units/{unit}/picture`), with the\nmoment the picture was set, so the address changes as the picture does; none where the company keeps none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "writes": {
             "description": "Whether the caller writes in its organization realm: its own, and for the administrator the platform's own.",
             "type": "boolean"
@@ -3311,6 +3318,105 @@
           "end-before-start",
           "upstream-failed",
           "not-ready"
+        ]
+      }
+    },
+    "/units/{unit}/picture": {
+      "get": {
+        "operationId": "readCompanyPicture",
+        "parameters": [
+          {
+            "description": "The company's unit id.",
+            "in": "path",
+            "name": "unit",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The moment the picture was set, as the company's address carries it.",
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`bad-request`: the body or the query is not the shape the route takes"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the token is missing or wrong"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`forbidden`: the token is right but the caller may not do this"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`not-found`: nothing stands at the key the path names"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+          }
+        },
+        "summary": "A company's picture as the account service keeps it, served to the screens that list or choose companies; 404 where the company keeps none or stands in no company the reader reads.",
+        "tags": [
+          "companies"
+        ],
+        "x-codes": [
+          "bad-request",
+          "unauthorized",
+          "forbidden",
+          "not-found",
+          "upstream-failed"
         ]
       }
     },

@@ -656,11 +656,18 @@ pub async fn page_token(
     .ok_or_else(|| CallFault::Broken("the page-token service answered no token".into()))
 }
 
-/// A company as the account service names it: its unit id and its name.
+/// A company as the account service names it: its unit id, its name, and its picture's address where it keeps
+/// one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CompanyRef {
   pub id: String,
   pub name: String,
+  pub picture: Option<String>,
+}
+
+/// A non-empty trimmed string of a JSON value, or none.
+fn text_of(value: &Value) -> Option<String> {
+  value.as_str().map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned)
 }
 
 /// The company an account stands in, where it stands in one.
@@ -673,6 +680,7 @@ pub async fn company_of(
   match call::<Value>(http, &accounts(settings)?, Method::GET, &path, &[], None).await {
     Ok(answer) => Ok(key_of(&answer["company"]["id"]).map(|id| CompanyRef {
       name: answer["company"]["name"].as_str().map_or_else(|| id.clone(), str::to_owned),
+      picture: text_of(&answer["company"]["picture"]),
       id,
     })),
     Err(fault) if fault.status() == Some(404) => Ok(None),
@@ -712,9 +720,53 @@ pub async fn companies(
         let id = key_of(&unit["id"])?;
         Some(CompanyRef {
           name: unit["name"].as_str().map_or_else(|| id.clone(), str::to_owned),
+          picture: text_of(&unit["picture"]),
           id,
         })
       })
       .collect(),
   )
+}
+
+/// The company a unit stands in, as the account service places it; none where the unit does not stand.
+pub async fn unit_company(
+  http: &Http,
+  settings: &Settings,
+  unit: &str,
+) -> Result<Option<String>, CallFault> {
+  let path = format!("/units/{}", segment(unit));
+  match call::<Value>(http, &accounts(settings)?, Method::GET, &path, &[], None).await {
+    Ok(answer) => Ok(key_of(&answer["company"]["id"]).or_else(|| key_of(&answer["id"]))),
+    Err(fault) if fault.status() == Some(404) => Ok(None),
+    Err(fault) => Err(fault),
+  }
+}
+
+/// A unit's picture as the account service keeps it: its bytes and their type; none where the unit keeps none.
+pub async fn picture(
+  http: &Http,
+  settings: &Settings,
+  unit: &str,
+) -> Result<Option<(Vec<u8>, String)>, CallFault> {
+  let reach = accounts(settings)?;
+  let url = format!("{}/units/{}/picture", reach.address, segment(unit));
+  let response =
+    send(|| http.client(&reach.address).get(&url).bearer_auth(&reach.token), reach.name).await?;
+  if response.status().is_success() {
+    let kind = response
+      .headers()
+      .get(reqwest::header::CONTENT_TYPE)
+      .and_then(|value| value.to_str().ok())
+      .unwrap_or("application/octet-stream")
+      .to_owned();
+    let bytes = response
+      .bytes()
+      .await
+      .map_err(|why| CallFault::Broken(format!("the {}'s answer: {}", reach.name, why)))?;
+    return Ok(Some((bytes.to_vec(), kind)));
+  }
+  if response.status() == StatusCode::NOT_FOUND {
+    return Ok(None);
+  }
+  answered::<Value>(response, reach.name).await.map(|_| None)
 }

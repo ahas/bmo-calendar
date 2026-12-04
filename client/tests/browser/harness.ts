@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 
-import { answerOf } from "./stand-in";
+import { OWN_COMPANY, answerOf } from "./stand-in";
 
 import type { Reader } from "./stand-in";
 
@@ -20,6 +20,10 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script src="/screens-harness.js" defer></script></head><body><div id="page"></div></body></html>`;
 
 const TYPES: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2" };
+
+// A grey square PNG, wide enough that the smallest place a picture is drawn in still reads it at a width of a
+// pixel or more; the one the sibling units' unit-picture tests draw.
+const PICTURE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAKUlEQVR42u3MQREAAAwCIKMb3RD77SAA6VEEAoFAIBAIBAKBQCAQfA8G320AeXC6efoAAAAASUVORK5CYII=", "base64");
 
 export type Width = "desktop" | "console" | "phone" | "narrow";
 
@@ -93,6 +97,16 @@ export async function openScreen(browser: Browser, built: Built, width: Width, a
 
       if (path.startsWith(`${RELAY}/`)) {
         if (path === `${RELAY}/organization/companies`) await reading.companiesHeld;
+
+        // A company's picture: the bytes for the company that keeps one, none for any other, as the service
+        // answers it.
+        const picture = /^\/units\/([^/]+)\/picture$/.exec(path.slice(RELAY.length));
+
+        if (picture !== null) {
+          return decodeURIComponent(picture[1]!) === OWN_COMPANY
+            ? route.fulfill({ status: 200, contentType: "image/png", body: PICTURE })
+            : route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ code: "not-found", error: "Not found." }) });
+        }
 
         const answer = answerOf(route.request().method(), path.slice(RELAY.length), url.searchParams, reading.reader);
 

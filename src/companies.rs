@@ -6,14 +6,17 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use axum::Router;
+use axum::body::Body;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, header};
 use axum::response::Json;
+use axum::response::Response;
 use axum::routing::get;
+use serde::Deserialize;
 use serde_json::json;
 
-use crate::api::{Answer, Named, Served, asked_organization, query};
+use crate::api::{Answer, Named, Served, asked_organization, caller, query};
 use crate::app::App;
 use crate::cache::RealmKey;
 use crate::chain;
@@ -29,9 +32,11 @@ pub const MOVE_KEY: &str = "migration:company-realms";
 /// The name the move writes under.
 const ACTOR: &str = "calendar";
 
-/// The route of the companies, under the same guard as the screens' others.
+/// The routes of the companies and of a company's picture, under the same guard as the screens' others.
 pub fn routes() -> Router<Served> {
-  Router::new().route("/{realm}/companies", get(list_companies))
+  Router::new()
+    .route("/{realm}/companies", get(list_companies))
+    .route("/units/{unit}/picture", get(unit_picture))
 }
 
 async fn list_companies(
@@ -58,6 +63,7 @@ async fn list_companies(
     items.push(Company {
       id: own.id.clone(),
       name: own.name.clone(),
+      picture: own.picture.clone(),
       own: true,
       writes: true,
       manages,
@@ -66,7 +72,7 @@ async fn list_companies(
   if !asked.caller.administrator {
     return Ok(Json(Page { items, more: false }));
   }
-  let mut others: BTreeMap<String, String> = BTreeMap::new();
+  let mut others: BTreeMap<String, (String, Option<String>)> = BTreeMap::new();
   let asker = match &asked.account {
     Some(account) => Some(account.clone()),
     // A call naming no account is the service token's own, the deployment's hand, whose account the receiver
@@ -75,13 +81,13 @@ async fn list_companies(
   };
   if let Some(asker) = asker {
     for company in peers::companies(&app.http, &app.settings, &asker).await? {
-      others.insert(company.id, company.name);
+      others.insert(company.id, (company.name, company.picture));
     }
   }
   if let Ok(cache) = app.cache.lock() {
     for realm in cache.realms.keys() {
       if let RealmKey::Company(company) = realm {
-        others.entry(company.clone()).or_insert_with(|| company.clone());
+        others.entry(company.clone()).or_insert_with(|| (company.clone(), None));
       }
     }
   }
@@ -90,9 +96,10 @@ async fn list_companies(
   let mut rest: Vec<Company> = others
     .into_iter()
     .filter(|(id, _)| own.as_ref().is_none_or(|own| own.id != *id))
-    .map(|(id, name)| Company {
+    .map(|(id, (name, picture))| Company {
       id,
       name,
+      picture,
       own: false,
       writes: elsewhere,
       manages: elsewhere,
@@ -103,11 +110,67 @@ async fn list_companies(
   items.push(Company {
     id: PLATFORM.to_owned(),
     name: app.settings.calendars.platform_name.clone(),
+    // The platform's own realm is the calendar's, no company's unit; it keeps no picture.
+    picture: None,
     own: false,
     writes: true,
     manages: false,
   });
   Ok(Json(Page { items, more: false }))
+}
+
+/// The moment a picture's address names, where the address carries one.
+#[derive(Deserialize)]
+struct PictureQuery {
+  v: Option<String>,
+}
+
+/// A company's picture as the account service keeps it, served to the screens that list or choose companies
+/// through the console's relay (`docs/api.md`, 「Companies」): the bytes as they came, kept under the moment the
+/// address names. 404 where the company does not stand, keeps no picture, or stands in no company the reader
+/// reads; the reading is the companies list's own rule — a member its own company alone, the administrator and
+/// the service token every one.
+async fn unit_picture(
+  State(served): State<Served>,
+  headers: HeaderMap,
+  Path(unit): Path<String>,
+  given: Result<Query<PictureQuery>, QueryRejection>,
+) -> Answer<Response> {
+  let app = &served.app;
+  let given = query(given)?;
+  let caller = caller(app, &headers, None, None)?;
+  let company = peers::unit_company(&app.http, &app.settings, &unit)
+    .await?
+    .ok_or_else(|| ApiError::not_found("company"))?;
+  let reads = if caller.administrator {
+    true
+  } else {
+    let own = match caller.key.as_deref() {
+      Some(key) => peers::company_of(&app.http, &app.settings, key).await?,
+      None => None,
+    };
+    own.is_some_and(|own| own.id == company)
+  };
+  if !reads {
+    return Err(ApiError::not_found("company"));
+  }
+  let Some((bytes, kind)) = peers::picture(&app.http, &app.settings, &unit).await? else {
+    return Err(ApiError::not_found("picture"));
+  };
+  // The address changes as the picture does, so what the moment names is kept for good; what carries no moment
+  // is asked of the service every time.
+  let cache = if given.v.is_some() {
+    "private, max-age=604800, immutable"
+  } else {
+    "private, no-cache"
+  };
+  Ok(
+    Response::builder()
+      .header(header::CONTENT_TYPE, kind)
+      .header(header::CACHE_CONTROL, cache)
+      .body(Body::from(bytes))
+      .expect("a picture response always builds"),
+  )
 }
 
 // ---------------------------------------------------------------------------------------------------------

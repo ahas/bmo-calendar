@@ -100,7 +100,8 @@
       </ToolBar>
 
       <!-- For the administrator the companies stand beside the part shown; a member reads one company and is
-           shown the part alone. -->
+           shown the part alone. Each company's row leads with its picture where it keeps one, the
+           organization's mark where it keeps none; the list's own search is the rows' narrowing. -->
       <ChoiceSidebar
         :label="$t('calendar.label.organizations')"
         :entries="companyEntries"
@@ -108,8 +109,29 @@
         :listed="companiesListed"
         save-id="calendar-bookings-companies"
         :no-match-text="$t('calendar.status.no_organization_match')"
+        leading-icons
+        v-model:words="companyWords"
         @choose="chooseCompany"
       >
+        <template #list="{ choose }">
+          <div class="flex flex-col">
+            <UButton
+              v-for="entry in shownCompanies"
+              :key="entry.value"
+              color="neutral"
+              :variant="entry.value === chosenCompany ? 'soft' : 'ghost'"
+              class="w-full justify-start px-3 text-start"
+              :aria-current="entry.value === chosenCompany ? 'page' : undefined"
+              :data-choice-sidebar-row="entry.value"
+              @click="choose(entry.value)"
+            >
+              <span class="flex min-w-0 items-center gap-2">
+                <CompanyFace :lead="leadOf(String(entry.value))" size="3xs" />
+                <SearchText class="min-w-0 text-sm break-keep text-highlighted [overflow-wrap:anywhere]" :text="entry.label" :query="companyWords" />
+              </span>
+            </UButton>
+          </div>
+        </template>
         <template v-if="tab === 'all'">
           <p v-if="bookingsFailed" role="alert" class="badge-ink shrink-0 border-b border-default px-4 py-2 text-sm text-error">{{ $t("calendar.error.bookings_failed") }}</p>
 
@@ -171,10 +193,13 @@ import { navigateTo, useRouter } from "nuxt/app";
 import { useI18n } from "vue-i18n";
 import ChoiceSidebar from "bmo-ui/app/components/ChoiceSidebar.vue";
 import CreateButton from "bmo-ui/app/components/CreateButton.vue";
+import SearchText from "bmo-ui/app/components/SearchText.vue";
 import ToolBar from "bmo-ui/app/components/ToolBar.vue";
 import { useIsland } from "bmo-ui/app/domain/island";
-import { COUNT_BADGE, countText } from "bmo-ui/app/domain/numbers";
+import { COUNT_BADGE, countLocale, countText } from "bmo-ui/app/domain/numbers";
+import { relayAddress } from "bmo-ui/app/domain/relay";
 import { useNarrow } from "bmo-ui/app/domain/screen";
+import { isSideHeading, sideEntriesMatching } from "bmo-ui/app/domain/side-parts";
 import { TAB_ROW_LINE, TAB_ROW_UI } from "bmo-ui/app/domain/tabs";
 
 import BookingDialog from "../../components/bookings/BookingDialog.vue";
@@ -184,8 +209,10 @@ import BookingRefuseDialog from "../../components/bookings/BookingRefuseDialog.v
 import BookingTimeline from "../../components/bookings/BookingTimeline.vue";
 import BookingWeek from "../../components/bookings/BookingWeek.vue";
 import ResourceList from "../../components/bookings/ResourceList.vue";
+import CompanyFace from "../../components/calendar/CompanyFace.vue";
 import { BOOKING_ICON, bookingKey, kindsOf, placesOf } from "../../domain/bookings";
 import { companyQuery } from "../../domain/companies";
+import { companyLead } from "../../domain/company-face";
 import { WEEK_STARTS_ON, eachDay, toCalendarDate, toDate, todayDate } from "../../domain/dates";
 import { refusalText } from "../../domain/store";
 import { useCalendarStream } from "../../domain/stream";
@@ -202,6 +229,8 @@ import type { TabsItem } from "@nuxt/ui";
 import type { BookingDraft } from "../../components/bookings/BookingForm.vue";
 import type { BookingTab, BookingView } from "../../composables/useBookingScreen";
 import type { CalendarStreamEvent } from "../../domain/stream";
+import type { CompanyLead } from "../../domain/company-face";
+import type { SideChoice } from "bmo-ui/app/domain/side-parts";
 import type { Booking } from "../../../shared/types";
 
 const VIEW_LABELS: Record<BookingView, string> = {
@@ -232,7 +261,21 @@ const narrow = useNarrow();
 const consoleBar = inject<object | null>("bmo-console-title-bar", null) !== null;
 
 const { tab, view, kind, company, date, range, title, shortTitle, prevDate, nextDate, pathFor, go } = useBookingScreen();
-const { books, manages, loadCompanies } = useCompanies();
+const { books, manages, companies, loadCompanies } = useCompanies();
+
+// The list's own search words, held here because the rows are drawn in the list's place; the narrowing of
+// the entries by them, and what each row leads with.
+const companyWords = ref("");
+const shownCompanies = computed(() =>
+  sideEntriesMatching(companyEntries.value ?? [], companyWords.value, countLocale()).filter((entry): entry is SideChoice => !isSideHeading(entry))
+);
+
+/** What a company's row leads with: its picture where it keeps one, the organization's mark where it keeps none. */
+function leadOf(id: string): CompanyLead | undefined {
+  const company = companies.value.find((one) => one.id === id);
+
+  return company === undefined ? undefined : companyLead(company, (path) => relayAddress(SERVICE, path));
+}
 const { loadMe } = usePeople();
 const {
   resources,

@@ -615,6 +615,10 @@ pub struct Company {
   /// The company's unit id, or `platform`.
   pub id: String,
   pub name: String,
+  /// The address of the company's picture on this service's own road (`GET /units/{unit}/picture`), with the
+  /// moment the picture was set, so the address changes as the picture does; none where the company keeps none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub picture: Option<String>,
   /// Whether it is the caller's own.
   pub own: bool,
   /// Whether the caller writes in its organization realm: its own, and for the administrator the platform's own.

@@ -11,10 +11,11 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::sse::{Event as Sent, KeepAlive, Sse};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, patch, post};
+use base64::Engine as _;
 use bmo_calendar::settings::Settings;
 use chrono::{Duration as Span, Local, NaiveDateTime};
 use futures_util::{StreamExt, stream};
@@ -408,16 +409,21 @@ async fn user(Path(user): Path<String>) -> Response {
     .into_response()
 }
 
+/// The moment Company A's picture was set at, as its address carries it; Company B keeps none.
+pub const COMPANY_A_PICTURE: &str = "/units/10/picture?v=12345";
+
 /// The unit and company an account stands in: the owner and the first members in one company, member 4 in
 /// another, member 5 in none.
 async fn user_unit(Path(user): Path<String>) -> Response {
   let (unit, company) = match user.as_str() {
-    OWNER_ACCOUNT | MEMBER_WITH_ROOM => {
-      (json!({ "id": 10, "name": "Company A" }), json!({ "id": 10, "name": "Company A" }))
-    }
-    MEMBER_WITHOUT_ROOM => {
-      (json!({ "id": 11, "name": "Team A" }), json!({ "id": 10, "name": "Company A" }))
-    }
+    OWNER_ACCOUNT | MEMBER_WITH_ROOM => (
+      json!({ "id": 10, "name": "Company A" }),
+      json!({ "id": 10, "name": "Company A", "picture": COMPANY_A_PICTURE }),
+    ),
+    MEMBER_WITHOUT_ROOM => (
+      json!({ "id": 11, "name": "Team A" }),
+      json!({ "id": 10, "name": "Company A", "picture": COMPANY_A_PICTURE }),
+    ),
     OTHER_MEMBER => (json!({ "id": 20, "name": "Company B" }), json!({ "id": 20, "name": "Company B" })),
     _ => return refused(StatusCode::NOT_FOUND, "not-found"),
   };
@@ -429,11 +435,46 @@ async fn units(headers: axum::http::HeaderMap) -> Response {
     return refused(StatusCode::FORBIDDEN, "forbidden");
   }
   Json(json!({ "units": [
-    { "id": 10, "name": "Company A", "heads": [], "members": [] },
+    { "id": 10, "name": "Company A", "picture": COMPANY_A_PICTURE, "heads": [], "members": [] },
     { "id": 20, "name": "Company B", "heads": [], "members": [] },
     { "id": 11, "name": "Team A", "parent": 10, "heads": [], "members": [] },
   ] }))
   .into_response()
+}
+
+/// One unit, as the account service answers it: where it stands and the company it stands in.
+async fn unit(Path(unit): Path<String>) -> Response {
+  let (name, parent, company) = match unit.as_str() {
+    "10" => ("Company A", Value::Null, json!({ "id": 10, "name": "Company A" })),
+    "20" => ("Company B", Value::Null, json!({ "id": 20, "name": "Company B" })),
+    "11" => ("Team A", json!(10), json!({ "id": 10, "name": "Company A" })),
+    _ => return refused(StatusCode::NOT_FOUND, "not-found"),
+  };
+  Json(json!({ "id": unit.parse::<i64>().unwrap_or_default(), "name": name, "parent": parent, "company": company, "children": [], "heads": [], "members": [] }))
+    .into_response()
+}
+
+/// A grey square PNG, wide enough that the smallest place a picture is drawn in still reads it.
+const PICTURE_BASE64: &str = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAKUlEQVR42u3MQREAAAwCIKMb3RD77SAA6VEEAoFAIBAIBAKBQCAQfA8G320AeXC6efoAAAAASUVORK5CYII=";
+
+/// A unit's picture: the bytes for the company that keeps one, none for any other, as the account service
+/// answers it.
+async fn unit_picture(Path(unit): Path<String>) -> Response {
+  if unit != "10" {
+    return refused(StatusCode::NOT_FOUND, "not-found");
+  }
+  let mut headers = header::HeaderMap::new();
+  headers.insert(header::CONTENT_TYPE, header::HeaderValue::from_static("image/png"));
+  headers.insert(
+    header::CACHE_CONTROL,
+    header::HeaderValue::from_static("private, max-age=604800, immutable"),
+  );
+  (
+    StatusCode::OK,
+    headers,
+    base64::engine::general_purpose::STANDARD.decode(PICTURE_BASE64).unwrap(),
+  )
+    .into_response()
 }
 
 /// The calendar's kind taken on the chain; a kind declared by another unit is refused 409 as the account service
@@ -506,7 +547,6 @@ async fn node_run(
   headers: axum::http::HeaderMap,
   Json(body): Json<Value>,
 ) -> Response {
-  use base64::Engine;
   let mut peers = stand.peers.lock().unwrap();
   peers.runs.push((node, body, bearer_of(&headers)));
   let Some(day) = peers.node_day.clone() else {
@@ -585,6 +625,8 @@ pub async fn stand() -> Stand {
     .route("/users/{user}", get(user))
     .route("/users/{user}/unit", get(user_unit))
     .route("/units", get(units))
+    .route("/units/{unit}", get(unit))
+    .route("/units/{unit}/picture", get(unit_picture))
     .route("/chain/kinds/{key}", axum::routing::put(declare_kind))
     .route("/chain/kinds/{key}/links/{link}", get(link_entry))
     .route("/acting-account", get(acting_account))

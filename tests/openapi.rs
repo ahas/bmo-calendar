@@ -8,7 +8,7 @@ use bmo_calendar::openapi::{openapi, openapi_json};
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
 /// The routes docs/api.md states, by method and path.
-const ROUTES: [&str; 40] = [
+const ROUTES: [&str; 41] = [
   "get /health",
   "get /accounts/{account}/removal",
   "delete /accounts/{account}",
@@ -31,6 +31,7 @@ const ROUTES: [&str; 40] = [
   "patch /{realm}/events/{eventId}",
   "delete /{realm}/events/{eventId}",
   "get /{realm}/companies",
+  "get /units/{unit}/picture",
   "get /{realm}/resources",
   "post /{realm}/resources",
   "get /{realm}/resources/free",

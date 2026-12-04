@@ -187,6 +187,76 @@ async fn the_companies_a_caller_reads() {
   assert_eq!(status, 404, "the companies stand in the organization realm");
 }
 
+/// One read of a company's picture through the console, as its bytes and type came.
+async fn picture_of(
+  service: &Service,
+  unit: &str,
+  key: &str,
+  role: &str,
+) -> (u16, Vec<u8>, Option<String>) {
+  let response = reqwest::Client::new()
+    .get(format!("{}/units/{}/picture?v=12345", service.address, unit))
+    .bearer_auth(crate::support::CONSOLE)
+    .header("Owner-Key", key)
+    .header("Owner-Role", role)
+    .send()
+    .await
+    .unwrap();
+  let status = response.status().as_u16();
+  let kind = response
+    .headers()
+    .get("content-type")
+    .and_then(|value| value.to_str().ok())
+    .map(str::to_owned);
+  let bytes = response.bytes().await.unwrap().to_vec();
+  (status, bytes, kind)
+}
+
+#[tokio::test]
+async fn a_company_carries_its_pictures_address_and_its_bytes_are_served_to_its_readers() {
+  let service = Service::fresh().await;
+
+  // A member's one company carries the picture's address the account service named it by.
+  let (_, page) = service.console(Method::GET, "/organization/companies", "2", "member", None).await;
+  assert_eq!(page["items"][0]["picture"].as_str(), Some("/units/10/picture?v=12345"), "{page}");
+
+  // For the administrator every company stands: his own with its address, the picture-less one and the
+  // platform's own with none.
+  let (_, page) = service
+    .console(Method::GET, "/organization/companies", "1", "administrator", None)
+    .await;
+  let items = page["items"].as_array().unwrap();
+  assert_eq!(items[0]["picture"].as_str(), Some("/units/10/picture?v=12345"), "{page}");
+  assert!(items[1].get("picture").is_none(), "Company B keeps none: {page}");
+  assert!(items[2].get("picture").is_none(), "the platform's own keeps none: {page}");
+
+  // The bytes of a company the reader reads, under the moment the address names.
+  let (status, bytes, kind) = picture_of(&service, "10", "2", "member").await;
+  assert_eq!((status, kind.as_deref()), (200, Some("image/png")));
+  assert!(bytes.starts_with(&[0x89, b'P', b'N', b'G']), "the bytes as they came");
+
+  // A unit under the company reads its company's picture; the unit itself keeps none.
+  assert_eq!(picture_of(&service, "10", "3", "member").await.0, 200);
+  assert_eq!(picture_of(&service, "11", "3", "member").await.0, 404);
+
+  // Another company's picture is answered as if nothing stood there, and so is a picture-less company's.
+  assert_eq!(picture_of(&service, "10", "4", "member").await.0, 404);
+  assert_eq!(picture_of(&service, "20", "4", "member").await.0, 404);
+
+  // The administrator and the service token read every company's.
+  assert_eq!(picture_of(&service, "10", "1", "administrator").await.0, 200);
+  let response = reqwest::Client::new()
+    .get(format!("{}/units/10/picture", service.address))
+    .bearer_auth(crate::support::TOKEN)
+    .send()
+    .await
+    .unwrap();
+  assert_eq!(response.status().as_u16(), 200, "the service token reads every company");
+
+  // A unit that does not stand is answered as nothing standing.
+  assert_eq!(picture_of(&service, "99", "1", "administrator").await.0, 404);
+}
+
 #[tokio::test]
 async fn a_tool_sessions_holder_acts_for_its_own_account_alone() {
   let service = Service::fresh().await;

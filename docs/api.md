@@ -56,7 +56,8 @@ the company from the query's `company`: a company's unit id as the account servi
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/organization/companies` | The companies the caller reads, each `id`, `name`, `own` (the caller's own), `writes` (whether the caller writes in its organization realm: every reader in its own company, the administrator also in `platform`, the service token in every one) and `manages` (whether the caller makes, changes and retires its resources: the administrator and a head of the company for their own company, the service token for every company but `platform`), the caller's own first, then by name, `platform` (named by the setting `[calendars] platform_name`) last for the administrator — `{items, more}` |
+| GET | `/organization/companies` | The companies the caller reads, each `id`, `name`, `picture` (the address of the company's picture on this service's own road, `GET /units/{unit}/picture?v={moment}`, none where the company keeps none), `own` (the caller's own), `writes` (whether the caller writes in its organization realm: every reader in its own company, the administrator also in `platform`, the service token in every one) and `manages` (whether the caller makes, changes and retires its resources: the administrator and a head of the company for their own company, the service token for every company but `platform`), the caller's own first, then by name, `platform` (named by the setting `[calendars] platform_name`) last for the administrator — `{items, more}` |
+| GET | `/units/{unit}/picture` | A company's picture as the account service keeps it, the bytes as they came with their type, kept under the moment the address names (`v`); 404 where the company does not stand, keeps no picture, or stands in no company the reader reads — the reading the companies list's own rule: a member its own company alone, the administrator and the service token every one |
 
 The administrator's companies are the account service's every company (`GET /units`, asked with the
 caller's owner key and role, and for a service-token call naming no account with the platform
@@ -446,6 +447,8 @@ deployment writes before the flip with `bmo-calendar tool-env`.
 | whose account is whose | the account service `GET /senders/{sender}/user` (the owner's account), `GET /users/{user}` (a member's name and senders) |
 | an account's company | the account service `GET /users/{user}/unit` (its `company`; a 404 is no company) |
 | the companies the administrator reads | the account service `GET /units`, with the caller's owner key and role, the platform administrator's own for a service-token call naming no account |
+| the company a unit stands in | the account service `GET /units/{unit}` (its `company`, the unit's own where it names none) |
+| a company's picture | the account service `GET /units/{unit}/picture`, the bytes as they came with their type, a 404 reading as no picture kept |
 | whether an account keeps its company's resources | the account service's delegation chain: the kind `calendar.resources` declared by `PUT /chain/kinds/calendar.resources` (`levels` `unit`, `unitPermission` `manage`, `declaredBy` `bmo-calendar`) the first time a keeper is judged, then `GET /chain/kinds/calendar.resources/links/unit:{company}` with the account in `Owner-Key`, its `writable` saying whether the account writes the company's link, as a head of the company or of a unit above it does |
 | which node an account chose | agency `GET /person-nodes` (each `ownerAccount`, `node`, `own`, `default`) |
 | a person's Outlook day read on their node | the node service `POST /nodes/{nodeName}/runs` (`account`, `command`, `shell` `powershell`, `env`), as the caller its own token names |

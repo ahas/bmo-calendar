@@ -569,6 +569,29 @@ fn routes(g: &mut SchemaGenerator) -> Vec<Route> {
     },
     Route {
       method: "get",
+      path: "/units/{unit}/picture",
+      id: "readCompanyPicture",
+      tag: "companies",
+      summary: "A company's picture as the account service keeps it, served to the screens that list or choose companies; 404 where the company keeps none or stands in no company the reader reads.",
+      parameters: with(
+        vec![path_parameter(g, "unit", "The company's unit id.")],
+        vec![json!({
+          "name": "v",
+          "in": "query",
+          "required": false,
+          "description": "The moment the picture was set, as the company's address carries it.",
+          "schema": g.subschema_for::<String>(),
+        })],
+      ),
+      body: None,
+      answers: vec![(
+        200,
+        Some(json!({ "image/*": { "schema": { "type": "string", "format": "binary" } } })),
+      )],
+      codes: vec!["bad-request", "not-found", "upstream-failed"],
+    },
+    Route {
+      method: "get",
       path: "/{realm}/resources",
       id: "listResources",
       tag: "bookings",

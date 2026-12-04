@@ -12,6 +12,8 @@ export interface Company {
   /** The company's unit id as the account service names it, or `platform`. */
   id: string;
   name: string;
+  /** The address of the company's picture on this service's own road, none where the company keeps none. */
+  picture?: string | null;
   /** The reader's own company. */
   own: boolean;
   /** Whether the reader writes in the company's organization realm: the administrator reads another's alone. */
