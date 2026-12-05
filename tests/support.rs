@@ -84,6 +84,12 @@ pub struct Peers {
   pub graph_asks: Vec<(BTreeMap<String, String>, String, String)>,
   /// The kinds the calendar has declared on the chain.
   pub kinds: BTreeSet<String>,
+  /// The node each account chose for Outlook in its settings, as the receiver's chat account route answers it.
+  pub outlook_nodes: BTreeMap<String, String>,
+  /// The chat accounts the receiver was asked: the account and the service.
+  pub chosen_asks: Vec<(String, String)>,
+  /// The node services declared to the account service: the key, the body and the bearer.
+  pub node_services: Vec<(String, Value, String)>,
 }
 
 /// The stand-ins and the address they answer at.
@@ -536,6 +542,35 @@ fn bearer_of(headers: &axum::http::HeaderMap) -> String {
     .to_owned()
 }
 
+/// The receiver's chat account route: the node an account chose for Outlook, 404 where it chose none.
+async fn chat_account(
+  State(stand): State<Stand>,
+  Path(account): Path<String>,
+  Query(asked): Query<BTreeMap<String, String>>,
+) -> Response {
+  let via = asked.get("via").cloned().unwrap_or_default();
+  let mut peers = stand.peers.lock().unwrap();
+  peers.chosen_asks.push((account.clone(), via.clone()));
+  match peers.outlook_nodes.get(&account).filter(|_| via == "outlook") {
+    Some(node) => {
+      Json(json!({ "accountId": account, "mode": "node", "handle": "", "node": node, "rooms": [] }))
+        .into_response()
+    }
+    None => refused(StatusCode::NOT_FOUND, "not-found"),
+  }
+}
+
+/// The account service's node-service declaration, kept as it came.
+async fn declare_node_service(
+  State(stand): State<Stand>,
+  Path(key): Path<String>,
+  headers: axum::http::HeaderMap,
+  Json(body): Json<Value>,
+) -> Json<Value> {
+  stand.peers.lock().unwrap().node_services.push((key, body.clone(), bearer_of(&headers)));
+  Json(body)
+}
+
 async fn person_nodes(State(stand): State<Stand>) -> Json<Value> {
   page(stand.peers.lock().unwrap().person_nodes.clone())
 }
@@ -631,6 +666,8 @@ pub async fn stand() -> Stand {
     .route("/chain/kinds/{key}/links/{link}", get(link_entry))
     .route("/acting-account", get(acting_account))
     .route("/person-nodes", get(person_nodes))
+    .route("/chat/accounts/{account}", get(chat_account))
+    .route("/node-services/{key}", axum::routing::put(declare_node_service))
     .route("/nodes/{node}/runs", post(node_run))
     .route("/page-tokens", post(page_tokens))
     .route("/me/calendarView", get(calendar_view))

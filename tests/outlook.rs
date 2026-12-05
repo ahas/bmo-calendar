@@ -168,15 +168,16 @@ async fn a_day_with_no_road_or_no_node_of_its_own_is_refused() {
 }
 
 #[tokio::test]
-async fn the_owners_day_is_read_on_the_co_owned_node_he_chose_under_his_own_account() {
+async fn the_owners_day_is_read_on_the_node_he_chose_for_outlook_not_his_run_default() {
   let service = service_for_member(node_day(None)).await;
   {
     let mut peers = service.stand.peers.lock().unwrap();
     peers.person_nodes = vec![
       record(OWNER_ACCOUNT, "host", true, false),
-      record(OWNER_ACCOUNT, OWNER_NODE, false, true),
+      record(OWNER_ACCOUNT, "runner", false, true),
       record("2", OWNER_NODE, false, false),
     ];
+    peers.outlook_nodes.insert(OWNER_ACCOUNT.to_owned(), OWNER_NODE.to_owned());
     peers.page_token = true;
   }
   let (status, day) = service.get(&format!("/outlook/day?holderName={OWNER_SUPERVISOR}")).await;
@@ -184,6 +185,8 @@ async fn the_owners_day_is_read_on_the_co_owned_node_he_chose_under_his_own_acco
   assert_eq!((day["node"].as_str(), day["road"].as_str()), (Some(OWNER_NODE), Some("graph")));
   {
     let peers = service.stand.peers.lock().unwrap();
+    assert_eq!(peers.chosen_asks, [(OWNER_ACCOUNT.to_owned(), "outlook".to_owned())]);
+    assert_eq!(peers.runs[0].0, OWNER_NODE, "the node he chose for Outlook, not his run default");
     assert_eq!(peers.runs[0].1["account"], OWNER_ACCOUNT, "his own account");
     assert_eq!(peers.page_token_asks[0].0["account"].to_string(), OWNER_ACCOUNT, "a number");
     assert!(peers.runs[0].1.get("env").is_none(), "no day named is the PC's today");
@@ -196,6 +199,43 @@ async fn the_owners_day_is_read_on_the_co_owned_node_he_chose_under_his_own_acco
     "another account co-owning the node he chose, which it did not choose"
   );
   assert_eq!(service.stand.peers.lock().unwrap().runs.len(), 1);
+}
+
+#[tokio::test]
+async fn with_no_outlook_choice_the_day_is_read_on_the_persons_own_node_not_the_run_default() {
+  let service = service_for_member(node_day(None)).await;
+  {
+    let mut peers = service.stand.peers.lock().unwrap();
+    peers.person_nodes = vec![record("2", "runner", false, true), record("2", "member-pc", true, false)];
+    peers.page_token = true;
+  }
+  let (status, day) = service.get(DAY).await;
+  assert_eq!(status, 200, "{day}");
+  assert_eq!(day["node"], "member-pc");
+  assert_eq!(service.stand.peers.lock().unwrap().runs[0].0, "member-pc");
+}
+
+#[tokio::test]
+async fn outlook_is_declared_to_the_account_service_as_a_service_read_on_a_node() {
+  let service = service_for_member(node_day(None)).await;
+  let mut declared = Vec::new();
+  for _ in 0..500 {
+    declared = service.stand.peers.lock().unwrap().node_services.clone();
+    if !declared.is_empty() {
+      break;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+  }
+  let (key, body, bearer) = declared.first().expect("Outlook is declared as the service starts");
+  assert_eq!((key.as_str(), bearer.as_str()), ("outlook", crate::support::PEER_TOKEN));
+  assert_eq!((&body["key"], &body["label"]), (&json!("outlook"), &json!("Outlook")));
+  assert!(
+    body["nodeProbe"]["powershell"]
+      .as_str()
+      .is_some_and(|probe| probe.contains("Outlook.Application"))
+      && body["nodeProbe"]["missing"] == "classic Outlook",
+    "{body}"
+  );
 }
 
 #[test]

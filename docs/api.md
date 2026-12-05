@@ -329,10 +329,10 @@ One day of the Outlook calendar of the person a tool session serves, read on tha
   whose account cannot be found, is 422 `no-account`.
 - **The day.** `date`, `YYYY-MM-DD`, a date of the PC's own wall clock; today on the PC where none is given. A
   date of another shape is 400 `bad-request`.
-- **The node.** The node the account chose among its records in agency's `GET /person-nodes`: the record it
-  marks `default`, else the record of its `own` machine, whether or not the node is co-owned. The account the
-  holder acts for, whoever it is, reads on its records as any other. An account with neither is 422 `no-node`
-  (`docs/design.md`, 「A person's Outlook day」).
+- **The node.** The node the account chose for Outlook, which the receiver's `GET /chat/accounts/{account}`
+  answers for `via=outlook`; where it chose none, its record marked `own` in agency's `GET /person-nodes`. The
+  record marked `default` plays no part. The account the holder acts for, whoever it is, reads as any other. An
+  account with neither is 422 `no-node` (`docs/design.md`, 「A person's Outlook day」).
 - **The account the run and the page token name.** The account itself.
 - **The answer:** `date`; `zone`, the PC's time zone as Windows names it; `road`, `outlook` where the running
   Outlook was read and `graph` where Microsoft Graph was; `node`; and `items`, each `title`, `start` and `end`
@@ -450,7 +450,9 @@ deployment writes before the flip with `bmo-calendar tool-env`.
 | the company a unit stands in | the account service `GET /units/{unit}` (its `company`, the unit's own where it names none) |
 | a company's picture | the account service `GET /units/{unit}/picture`, the bytes as they came with their type, a 404 reading as no picture kept |
 | whether an account keeps its company's resources | the account service's delegation chain: the kind `calendar.resources` declared by `PUT /chain/kinds/calendar.resources` (`levels` `unit`, `unitPermission` `manage`, `declaredBy` `bmo-calendar`) the first time a keeper is judged, then `GET /chain/kinds/calendar.resources/links/unit:{company}` with the account in `Owner-Key`, its `writable` saying whether the account writes the company's link, as a head of the company or of a unit above it does |
-| which node an account chose | agency `GET /person-nodes` (each `ownerAccount`, `node`, `own`, `default`) |
+| Outlook offered as a service read on a node | the account service `PUT /node-services/outlook` (`key`, `label` `Outlook`, `nodeProbe`), as the calendar starts and again after a growing wait while it is not taken |
+| which node an account chose for Outlook | receiver `GET /chat/accounts/{account}?via=outlook` (its `node` where `mode` is `node`; a 404 is no choice) |
+| an account's own machine, where it chose no node for Outlook | agency `GET /person-nodes` (each `ownerAccount`, `node`, `own`) |
 | a person's Outlook day read on their node | the node service `POST /nodes/{nodeName}/runs` (`account`, `command`, `shell` `powershell`, `env`), as the caller its own token names |
 | a person's page token | the optional page-token service `POST /page-tokens` (`account` as a number, `scopes` `Calendars.Read`, `Calendars.ReadWrite`, `Calendars.Read.Shared`, `Calendars.ReadWrite.Shared`), as the caller its own token names |
 | a person's day from Microsoft Graph | Graph `GET /me/calendarView` (`startDateTime`, `endDateTime`, the fields read alone, `Prefer: outlook.timezone`), with the person's page token, following `@odata.nextLink` |

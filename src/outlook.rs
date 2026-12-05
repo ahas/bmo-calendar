@@ -22,6 +22,42 @@ use crate::peers;
 use crate::title;
 use crate::wire::{OutlookDay, OutlookDayQuery, OutlookEvent, OutlookRoad};
 
+/// Outlook's key as a node service, which names a person's choice of the node it is read on,
+/// `chat.outlook.account`.
+pub const KEY: &str = "outlook";
+
+/// Outlook as the account service knows it: a service read on a person's node, and the probe that asks a node
+/// whether classic Outlook is registered there.
+pub fn declaration() -> Value {
+  json!({
+    "key": KEY,
+    "label": "Outlook",
+    "nodeProbe": {
+      "powershell": "if (Test-Path 'Registry::HKEY_CLASSES_ROOT\\Outlook.Application') { exit 0 } else { exit 1 }",
+      "missing": "classic Outlook",
+    },
+  })
+}
+
+/// Declares Outlook to the account service, again after a growing wait while it is not taken; nothing where the
+/// settings reach no account service.
+pub async fn declare(app: &App) {
+  if peers::accounts(&app.settings).is_err() {
+    return;
+  }
+  let mut wait = std::time::Duration::from_secs(5);
+  for _ in 0..8 {
+    match peers::declare_node_service(&app.http, &app.settings, &declaration()).await {
+      Ok(()) => return,
+      Err(why) => {
+        eprintln!("bmo-calendar: the account service did not take Outlook as a node service: {why}")
+      }
+    }
+    tokio::time::sleep(wait).await;
+    wait = (wait * 2).min(std::time::Duration::from_secs(300));
+  }
+}
+
 /// The command run on the node.
 const SCRIPT: &str = include_str!("outlook_day.ps1");
 /// The variable the command takes its day from.
@@ -159,14 +195,21 @@ struct Place {
   account: String,
 }
 
-/// The account's place: the node it chose among agency's records, the deployment's own account as any other.
+/// The account's place, the deployment's own account as any other: the node it chose for Outlook among its own
+/// nodes, else the one agency records as its own machine.
 async fn place(app: &App, account: &str) -> Answer<Place> {
-  match peers::chosen_node(&app.http, &app.settings, account).await? {
+  let chosen = match peers::chosen_node(&app.http, &app.settings, account, KEY).await? {
+    Some(node) => Some(node),
+    None => peers::own_node(&app.http, &app.settings, account).await?,
+  };
+  match chosen {
     Some(node) => Ok(Place {
       node,
       account: account.to_owned(),
     }),
-    None => Err(ApiError::no_node(format!("Account {account} has no node of its own."))),
+    None => Err(ApiError::no_node(format!(
+      "Account {account} chose no node for Outlook and has no node of its own."
+    ))),
   }
 }
 

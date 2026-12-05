@@ -603,10 +603,9 @@ pub async fn acting_account(
   }
 }
 
-/// The node an account chose among agency's records of its nodes: the record it marks `default`, else the record
-/// of its `own` machine; none where it holds neither. Whether the node is co-owned plays no part, since the
-/// choice is the account's own.
-pub async fn chosen_node(
+/// The node agency records as an account's `own` machine; none where it records none. The record marked
+/// `default`, where the account's runs are placed, plays no part.
+pub async fn own_node(
   http: &Http,
   settings: &Settings,
   account: &str,
@@ -615,14 +614,48 @@ pub async fn chosen_node(
   let Some(items) = records["items"].as_array() else {
     return Err(CallFault::Broken("agency's records of people's nodes do not read".into()));
   };
-  let marked = |mark: &str| {
+  Ok(
     items
       .iter()
       .filter(|record| key_of(&record["ownerAccount"]).as_deref() == Some(account))
-      .filter(|record| record[mark].as_bool().unwrap_or(false))
+      .filter(|record| record["own"].as_bool().unwrap_or(false))
       .find_map(|record| record["node"].as_str().filter(|node| !node.is_empty()))
-  };
-  Ok(marked("default").or_else(|| marked("own")).map(str::to_owned))
+      .map(str::to_owned),
+  )
+}
+
+/// The node an account chose to read the service `via` on, as its messenger accounts are chosen
+/// (`GET /chat/accounts/{account}?via=`); none where it chose none, which the receiver answers 404.
+pub async fn chosen_node(
+  http: &Http,
+  settings: &Settings,
+  account: &str,
+  via: &str,
+) -> Result<Option<String>, CallFault> {
+  let path = format!("/chat/accounts/{}", segment(account));
+  let query = [("via", via.to_owned())];
+  match call::<Value>(http, &receiver(settings)?, Method::GET, &path, &query, None).await {
+    Ok(set) if set["mode"] == "node" => {
+      Ok(set["node"].as_str().filter(|node| !node.is_empty()).map(str::to_owned))
+    }
+    Ok(_) => Ok(None),
+    Err(fault) if fault.status() == Some(404) => Ok(None),
+    Err(fault) => Err(fault),
+  }
+}
+
+/// A service read on a person's node, declared to the account service (`PUT /node-services/{key}`), so a person
+/// chooses among their own nodes the one it is read on.
+pub async fn declare_node_service(
+  http: &Http,
+  settings: &Settings,
+  declared: &Value,
+) -> Result<(), CallFault> {
+  let key = declared["key"].as_str().unwrap_or_default();
+  let path = format!("/node-services/{}", segment(key));
+  call::<Value>(http, &accounts(settings)?, Method::PUT, &path, &[], Some(declared))
+    .await
+    .map(|_| ())
 }
 
 /// One command run on a person's own node as the calendar, for their account, answered with its end.

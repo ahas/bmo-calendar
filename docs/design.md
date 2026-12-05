@@ -249,8 +249,8 @@ person's own BMO alone: no company-wide application, no central reader, and noth
 ```mermaid
 flowchart TD
   T[The tool, for the session's holder] --> S[Calendar service: the holder's account]
-  S --> N{The account's own node}
-  N -->|none, or one several accounts share| X[Refused: no node of its own]
+  S --> N{The node chosen for Outlook, else the account's own}
+  N -->|none| X[Refused: no node of its own]
   N --> R[One read on the node, through the node service's runs]
   R --> O{Classic Outlook running there?}
   O -->|yes| C[Its calendar read over COM, attached to the running Outlook]
@@ -261,13 +261,16 @@ flowchart TD
 
 - **Whose day.** The account the session's holder acts for, as for the tool's `mine` realm (「The tool」): a
   call reads no other person's day, and names no account of its own.
-- **Whose node.** Every account reads on the node it chose among agency's records of its nodes, the deployment's
-  own account as any other: the record it marks `default`, else the record of its `own` machine. An account with
-  neither, whatever designations it holds, has no node of its own and is refused, and no other node is tried.
-- **A node several accounts co-own** is read for an account only where that account chose it. A co-owned node
-  the account has not chosen is never read, since the Outlook signed in on a common machine is another person's
-  until the account itself names the node as its own place; the node service judges again, on every run, that
-  the account is among the node's owners.
+- **Whose node.** Outlook is a node service, declared to the account service as the calendar starts under the key
+  `outlook`, with the probe that asks a node whether classic Outlook is registered there (bmo-web's
+  `docs/accounts.md`, 「Node services」). A person chooses the node Outlook is read on among their own nodes in
+  their messenger settings, the same per-service choice a messenger account's node is. Every account reads on the
+  node it chose, the deployment's own account as any other; where it chose none, on the node agency records as
+  its `own` machine. The node its runs are placed on by default plays no part. An account with neither is
+  refused, and no other node is tried.
+- **A node several accounts co-own** is read for an account only where that account chose it for Outlook. The
+  Outlook signed in on a common machine is another person's until the account itself names the node; the node
+  service judges again, on every run, that the account is among the node's owners.
 - **Whom the node and the page token are asked for.** The account itself, the deployment's own account included.
 - **Only through the node service's runs.** The read is one PowerShell command run on the node as the calendar,
   a caller of the node service with a token of its own (the node service's `docs/api.md`, 「Runs」): the node's

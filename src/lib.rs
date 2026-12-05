@@ -88,6 +88,8 @@ pub async fn serve_on(
       }
     }
   });
+  let declaring = Arc::clone(&app);
+  let declared = tokio::spawn(async move { outlook::declare(&declaring).await });
   let stopping = Arc::clone(&app);
   let running_work = bmo_app_service::manifest!()?.running_work;
   let served =
@@ -98,5 +100,6 @@ pub async fn serve_on(
     .await
     .map_err(|why| why.to_string());
   beating.abort();
+  declared.abort();
   served
 }
