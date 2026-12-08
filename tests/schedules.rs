@@ -87,8 +87,8 @@ async fn a_unit_writes_changes_and_removes_one_schedule_by_its_source_and_item()
     .ask(
       Method::GET,
       "/events",
-      Some(crate::support::TOKEN),
-      &[("Accept", "application/json")],
+      Some(crate::support::CONSOLE),
+      &[("Owner-Key", "2"), ("Owner-Role", "member"), ("Accept", "application/json")],
       None,
     )
     .await;
@@ -176,12 +176,11 @@ async fn the_organization_reads_every_schedule_and_an_account_its_own() {
   assert_eq!(mine["items"][0]["realm"], "mine");
   assert_eq!(mine["items"][0]["own"], true);
   let (_, read_for) = service
-    .console(Method::GET, &format!("/mine/schedules?{SPAN}&account=2"), "1", "administrator", None)
+    .console(Method::GET, &format!("/mine/schedules?{SPAN}&account=2"), "1", "member", None)
     .await;
-  assert_eq!(
-    owned(&read_for),
-    [("mine".to_owned(), false)],
-    "the administrator reading another's own realm is not its assignee"
+  assert!(
+    owned(&read_for).is_empty(),
+    "a console reader naming another account reads its own realm alone"
   );
   assert_eq!(
     service.stand.peers.lock().unwrap().brains.len(),
@@ -227,8 +226,7 @@ async fn the_writes_are_the_service_tokens_and_hold_their_shape() {
   let path = "/sources/plans/schedules/a";
   let good = schedule("A", "2026-11-20T09:00:00", "2026-11-20T10:00:00", None);
 
-  let (status, refusal) =
-    service.console(Method::PUT, path, "1", "administrator", Some(good.clone())).await;
+  let (status, refusal) = service.console(Method::PUT, path, "1", "member", Some(good.clone())).await;
   assert_eq!((status, refusal["code"].as_str()), (403, Some("forbidden")));
 
   let refused = |field: &str, value: Value| {
@@ -291,7 +289,7 @@ async fn a_schedule_stands_in_its_company_alone_and_one_of_no_company_with_the_a
   );
   let platform = format!("{organization}&company=platform");
   assert_eq!(read(&platform, "2", "member").await.0, 404);
-  assert_eq!(read(&platform, "1", "administrator").await, (200, vec!["plans:nobodys".to_owned()]));
+  assert_eq!(read(&platform, "1", "member").await, (200, vec!["plans:nobodys".to_owned()]));
 
   let mut moved = schedule("Ours", "2026-11-20T09:00:00", "2026-11-20T10:00:00", None);
   moved["company"] = json!("20");
@@ -328,15 +326,10 @@ async fn a_private_schedule_stands_in_its_assignees_own_realm_alone() {
   );
   assert!(read(&organization, "3", "member").await.is_empty());
   assert!(read(&mine, "3", "member").await.is_empty());
+  assert!(read(&format!("{organization}&company={COMPANY}"), "1", "member").await.is_empty());
   assert!(
-    read(&format!("{organization}&company={COMPANY}"), "1", "administrator")
-      .await
-      .is_empty()
-  );
-  assert_eq!(
-    read(&format!("{mine}&account=2"), "1", "administrator").await,
-    ["plans:own"],
-    "the administrator reads it in its assignee's realm"
+    read(&format!("{mine}&account=2"), "1", "member").await.is_empty(),
+    "nobody but its assignee reads it, a platform administrator neither"
   );
 
   let changes = async |key: &str| {

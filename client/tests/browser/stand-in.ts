@@ -1,8 +1,8 @@
 import type { Calendar, CalendarEventRow, Company, Realm, Resource, Source } from "../../shared/types";
 
-// The calendar service as the harness page's relay answers a member of his own company and the platform administrator (`docs/api.md`, 「Companies」,
-// 「Calendars」 and 「Events」): his own company, which he writes in, the platform's own realm, and another company,
-// which he reads alone (「What the administrator writes」). Each company's organization realm holds a calendar, one
+// The calendar service as the harness page's relay answers a member of one company and a reader the account service's
+// relations give several (`docs/api.md`, 「Companies」, 「Calendars」 and 「Events」): the reader's own company, which it
+// writes in, the platform's own realm, which nobody writes in, and another company, which it reads alone. Each company's organization realm holds a calendar, one
 // event in the week the tests open and a resource (「Resources and bookings」), the other company's a source another unit
 // pushes schedules under as well (「Sources and schedules」); his own realm holds one calendar, one event in that week and
 // a busy day a week later, more events than a month cell has room for, and an all-day event a week earlier. Every other read answers an empty list, and a
@@ -25,7 +25,7 @@ export const PICTURE_MOMENT = "1764547200000";
 
 export const COMPANIES: Company[] = [
   { id: OWN_COMPANY, name: "Hanbit", own: true, writes: true, manages: true, picture: `/units/${OWN_COMPANY}/picture?v=${PICTURE_MOMENT}` },
-  { id: "platform", name: "Platform", own: false, writes: true, manages: true },
+  { id: "platform", name: "Platform", own: false, writes: false, manages: false },
   { id: OTHER_COMPANY, name: "Nuri", own: false, writes: false, manages: false }
 ];
 
@@ -91,10 +91,11 @@ const ORGANIZATION: Record<string, Held> = {
   }
 };
 
-/** Who the stand-in answers: a member reads his own company alone, whatever a call names (「Companies」). */
-export type Reader = "administrator" | "member";
+/** Who the stand-in answers: a member reads its own company alone, whatever a call names (「Companies」); a reader of
+ *  several chooses among them. */
+export type Reader = "several" | "member";
 
-/** The companies a member reads: his own alone. */
+/** The companies a member reads: its own alone. */
 export const MEMBER_COMPANIES: Company[] = [{ ...COMPANIES[0]!, manages: false }];
 
 export interface Answer {
@@ -105,7 +106,7 @@ export interface Answer {
 const items = (list: unknown[]): Answer => ({ status: 200, body: { items: list, more: false } });
 
 /** The answer the stand-in gives a call: what it holds for a read, a refusal for any write. */
-export function answerOf(method: string, path: string, query: URLSearchParams, reader: Reader = "administrator"): Answer {
+export function answerOf(method: string, path: string, query: URLSearchParams, reader: Reader = "several"): Answer {
   if (method !== "GET") return { status: 403, body: { code: "forbidden", error: "The stand-in takes no write." } };
   if (path === "/organization/companies") return items(reader === "member" ? MEMBER_COMPANIES : COMPANIES);
 

@@ -123,32 +123,67 @@ async fn hidden_is_each_accounts_own() {
 }
 
 #[tokio::test]
-async fn the_organizations_calendars_are_set_by_the_administrator_and_their_creator() {
+async fn the_organizations_calendars_are_made_by_its_governors_and_set_by_their_owners() {
   let service = Service::fresh().await;
+  // A calendar written with the old word for its owner's own reads as `owner`.
   let body = json!({ "name": "Team", "color": "success", "writers": "administrator", "tell": "everyone" });
 
   let (status, refusal) = service
-    .console(Method::POST, "/organization/calendars", "2", "member", Some(body.clone()))
+    .console(Method::POST, "/organization/calendars", "3", "member", Some(body.clone()))
     .await;
-  assert_eq!((status, refusal["code"].as_str()), (403, Some("not-a-writer")));
+  assert_eq!(
+    (status, refusal["code"].as_str()),
+    (403, Some("not-a-writer")),
+    "a member governs nothing"
+  );
 
+  // Member 2 heads company 10, which owns its realm, so the relations let it govern the realm.
   let (status, made) = service
-    .console(Method::POST, "/organization/calendars", "1", "administrator", Some(body))
+    .console(Method::POST, "/organization/calendars", "2", "member", Some(body))
     .await;
   assert_eq!(status, 201, "{made}");
-  assert_eq!(made["writers"], "administrator");
+  assert_eq!(made["writers"], "owner");
   assert_eq!(made["tell"], "everyone");
-  assert_eq!(made["creator"], "1");
-  let path = format!("/organization/calendars/{}", made["id"].as_str().unwrap());
+  assert_eq!(made["creator"], "2");
+  let id = made["id"].as_str().unwrap();
+  let object = format!("calendar/calendar:10/{id}");
+  assert!(service.stand.related("user:2", "owner", &object), "its creator owns it");
+  assert!(
+    !service.stand.related("unit:10", "editor", &object)
+      && !service.stand.related("unit:10", "member", &object)
+  );
+  let path = format!("/organization/calendars/{id}");
 
   let (status, refusal) = service
-    .console(Method::PATCH, &path, "2", "member", Some(json!({ "name": "Ours" })))
+    .console(Method::PATCH, &path, "3", "member", Some(json!({ "name": "Ours" })))
     .await;
   assert_eq!((status, refusal["code"].as_str()), (403, Some("not-a-writer")));
   let (status, changed) = service
-    .console(Method::PATCH, &path, "1", "administrator", Some(json!({ "name": "Ours" })))
+    .console(
+      Method::PATCH,
+      &path,
+      "2",
+      "member",
+      Some(json!({ "name": "Ours", "writers": "everyone" })),
+    )
     .await;
-  assert_eq!((status, changed["name"].as_str()), (200, Some("Ours")));
+  assert_eq!(
+    (status, changed["name"].as_str(), changed["writers"].as_str()),
+    (200, Some("Ours"), Some("everyone"))
+  );
+  assert!(
+    service.stand.related("unit:10", "editor", &object),
+    "every writer of the company now writes under it"
+  );
+  // The platform administrator governs every object the relations name.
+  let (status, changed) = service
+    .console(Method::PATCH, &path, "1", "member", Some(json!({ "writers": "creator" })))
+    .await;
+  assert_eq!((status, changed["writers"].as_str()), (200, Some("creator")));
+  assert!(
+    !service.stand.related("unit:10", "editor", &object)
+      && service.stand.related("unit:10", "member", &object)
+  );
 
   let (status, refusal) = service
     .console(

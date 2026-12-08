@@ -2,7 +2,7 @@
   <!-- The calendar screen (docs/design.md, 「The console」): the calendars of both realms beside one grid. Where
        there is room the calendars stand beside the grid behind a splitter; on a phone the grid is the body,
        the calendars rise from the bottom edge, the way to today stands in a bar at its foot and a new event
-       floats over that bar. For the administrator the calendars' list holds the companies he chooses from. The
+       floats over that bar. For a reader of several companies the calendars' list holds the ones to choose from. The
        view, the day and the company are the address. -->
   <UDashboardPanel id="calendar" :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0 overflow-y-hidden [&>*]:max-w-none' }">
     <!-- Beside the title stands only the screen's name and mark; what acts on the screen stands in its toolbar. -->
@@ -81,7 +81,7 @@
       <!-- The span a step lands on, said once it has landed. -->
       <p class="sr-only" aria-live="polite" aria-atomic="true">{{ announced }}</p>
 
-      <!-- For the administrator the companies stand in the calendars' list, under the organization's heading, so
+      <!-- For a reader of several companies they stand in the calendars' list, under the organization's heading, so
            the grid shares the width with one side region alone. -->
       <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-calendar-body>
         <p v-if="failed" role="alert" class="badge-ink flex shrink-0 items-center gap-3 border-b border-default px-4 py-2 text-sm text-error">

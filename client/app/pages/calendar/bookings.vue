@@ -4,8 +4,8 @@
        bookings from today on, the requests waiting on what the reader keeps, and the resources themselves.
        The way back, the parts of the screen and the toolbar acting on the part shown stand in the screen's
        own rows; the one create button makes a new booking, and a resource while the resources stand. On a
-       phone the row keeps one line: the title takes its short form and the kind is cut to its room. For the
-       administrator the part shown stands beside the list of companies under those rows. Where it stands, the
+       phone the row keeps one line: the title takes its short form and the kind is cut to its room. For a
+       reader of several companies the part shown stands beside the list of companies under those rows. Where it stands, the
        company with it, is the address. -->
   <UDashboardPanel id="calendar-bookings" :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0 overflow-y-hidden [&>*]:max-w-none' }">
     <template v-if="!consoleBar" #header>
@@ -99,7 +99,7 @@
         <CreateButton v-else :key="tab" :label="$t('calendar.action.new_booking')" :disabled="!resources.length || !books" @click="bookAnew" />
       </ToolBar>
 
-      <!-- For the administrator the companies stand beside the part shown; a member reads one company and is
+      <!-- For a reader of several companies they stand beside the part shown; a reader of one company is
            shown the part alone. Each company's row leads with its picture where it keeps one, the
            organization's mark where it keeps none; the list's own search is the rows' narrowing. -->
       <ChoiceSidebar

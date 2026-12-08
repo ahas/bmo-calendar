@@ -33,7 +33,8 @@ pub enum Scope {
   Everyone,
   /// One account alone: its `mine` realm's events, and the decisions of its bookings.
   Account(String),
-  /// The readers of one company, by its id or `platform`, and the administrator.
+  /// The readers of one company's organization realm, by its id or `platform`, as the relation store answers
+  /// `viewer` on it.
   Company(String),
 }
 

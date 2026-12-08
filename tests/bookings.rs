@@ -1,4 +1,4 @@
-//! Resources and bookings: resources kept by the administrator and the company's heads, two bookings of one
+//! Resources and bookings: resources kept by those the relations let govern the company, two bookings of one
 //! resource never meeting, a booking that waits for a keeper's approval and the tellings around it, a repeating
 //! booking with one occurrence cancelled, another company reading none of it, and a decision told in the voice
 //! of the supervisor that booked it.
@@ -8,9 +8,17 @@ use serde_json::{Value, json};
 
 use crate::support::{MEMBER_SUPERVISOR, Service};
 
+/// The private room kept for member 3, the keeper of room B.
+const KEEPER_ROOM: i64 = 300;
+
 /// Room A, eight seats, booked at once; Room B, twenty seats, kept by member 3 and booked on approval.
 async fn with_rooms() -> Service {
   let service = Service::fresh().await;
+  {
+    let mut peers = service.stand.peers.lock().unwrap();
+    peers.account_rooms.insert("3".to_owned(), vec![KEEPER_ROOM]);
+    peers.private_rooms.insert(KEEPER_ROOM, 3);
+  }
   let rooms = [
     json!({ "id": "room-a", "name": "Room A", "kind": "meeting room", "place": "Floor 2", "seats": 8 }),
     json!({ "id": "room-b", "name": "Room B", "kind": "meeting room", "place": "Floor 3", "seats": 20,
@@ -18,7 +26,7 @@ async fn with_rooms() -> Service {
   ];
   for room in rooms {
     let (status, made) = service
-      .console(Method::POST, "/organization/resources", "1", "administrator", Some(room))
+      .console(Method::POST, "/organization/resources", "1", "member", Some(room))
       .await;
     assert_eq!(status, 201, "{made}");
   }
@@ -44,32 +52,32 @@ fn told(service: &Service) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn resources_are_kept_by_the_administrator_and_the_companys_heads() {
+async fn resources_are_kept_by_those_who_govern_the_company() {
   let service = with_rooms().await;
   let room = json!({ "name": "Room C", "kind": "reception room", "seats": 6 });
   let (status, refusal) = service
     .console(Method::POST, "/organization/resources", "3", "member", Some(room.clone()))
     .await;
   assert_eq!((status, refusal["code"].as_str()), (403, Some("not-a-writer")));
-  assert_eq!(
-    refusal["whoMay"],
-    "the heads of the company 10 and of the units above it, and the administrator in his own company"
-  );
-  assert_eq!(refusal["next"], "Ask one of them to make the change.");
+  assert_eq!(refusal["whoMay"], "those the account service's relations let govern the company 10");
   let (status, made) = service
     .console(Method::POST, "/organization/resources", "2", "member", Some(room))
     .await;
   assert_eq!((status, made["company"].as_str()), (201, Some("10")), "{made}");
+  assert!(
+    service.stand.related("user:3", "editor", "calendar/resource:10/room-b"),
+    "a keeper edits its resource"
+  );
 
   let outsider =
     json!({ "name": "Room D", "kind": "meeting room", "seats": 4, "approval": true, "keepers": ["4"] });
   let (status, refusal) = service
-    .console(Method::POST, "/organization/resources", "1", "administrator", Some(outsider))
+    .console(Method::POST, "/organization/resources", "1", "member", Some(outsider))
     .await;
   assert_eq!((status, refusal["code"].as_str()), (422, Some("not-in-company")));
   let keeperless = json!({ "name": "Room D", "kind": "meeting room", "seats": 4, "approval": true });
   let (status, _) = service
-    .console(Method::POST, "/organization/resources", "1", "administrator", Some(keeperless))
+    .console(Method::POST, "/organization/resources", "1", "member", Some(keeperless))
     .await;
   assert_eq!(status, 400, "a resource that waits for approval has a keeper");
 
@@ -387,16 +395,15 @@ async fn another_company_reads_no_resource_or_booking_of_the_first() {
     (422, Some("unknown-resource")),
     "its own company holds no such room"
   );
-  let (status, read) = service
-    .console(Method::GET, &format!("{path}?company=10"), "1", "administrator", None)
-    .await;
+  let (status, read) =
+    service.console(Method::GET, &format!("{path}?company=10"), "1", "member", None).await;
   assert_eq!((status, read["booker"].as_str()), (200, Some("2")));
   let elsewhere = booking("room-a", "2026-03-04T10:00:00", "2026-03-04T11:00:00");
   let (status, refusal) = service.post("/organization/bookings?account=2&company=20", elsewhere).await;
   assert_eq!(
     (status, refusal["code"].as_str()),
-    (403, Some("not-a-writer")),
-    "a booking is made in its booker's own company"
+    (404, Some("not-found")),
+    "another company's realm is not the booker's to read, nor to book in"
   );
 }
 

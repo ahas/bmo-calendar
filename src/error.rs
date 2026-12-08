@@ -54,7 +54,7 @@ pub const CODES: [(&str, u16, &str); 24] = [
   (
     "access-unchecked",
     503,
-    "the account service did not answer who heads a company, so nothing was allowed",
+    "the account service did not answer a relation check, so nothing was allowed",
   ),
 ];
 
@@ -185,6 +185,10 @@ impl ApiError {
 
   pub fn upstream(error: impl Into<String>) -> Self {
     Self::of("upstream-failed", error)
+  }
+
+  pub fn access_unchecked(error: impl Into<String>) -> Self {
+    Self::of("access-unchecked", error)
   }
 
   pub fn not_ready(error: impl Into<String>) -> Self {

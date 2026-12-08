@@ -29,14 +29,14 @@ pub const TOKEN: &str = "service-token";
 /// The console's credential.
 pub const CONSOLE: &str = "console-token";
 
-/// The owner as the receiver and the account service know it.
-pub const OWNER_SENDER: i64 = 100;
-pub const OWNER_ROOM: i64 = 500;
+/// A platform administrator, as the relation store answers `admin` on the platform's root, standing in
+/// company 10; the private room the receiver keeps for them.
 pub const OWNER_ACCOUNT: &str = "1";
-/// A member with a registered room of their own.
+pub const OWNER_ROOM: i64 = 500;
+/// A member of company 10 who heads it, with a private room of their own.
 pub const MEMBER_WITH_ROOM: &str = "2";
 pub const MEMBER_ROOM: i64 = 200;
-/// A member with no room the receiver holds.
+/// A member of company 10, in its unit 11, with no room the receiver holds.
 pub const MEMBER_WITHOUT_ROOM: &str = "3";
 /// A member of another company.
 pub const OTHER_MEMBER: &str = "4";
@@ -82,8 +82,10 @@ pub struct Peers {
   pub graph_events: Vec<Value>,
   /// Graph's pages asked: the query, the `Prefer` header and the bearer.
   pub graph_asks: Vec<(BTreeMap<String, String>, String, String)>,
-  /// The kinds the calendar has declared on the chain.
-  pub kinds: BTreeSet<String>,
+  /// The relation store's tuples: subject, relation and object.
+  pub relations: BTreeSet<(String, String, String)>,
+  /// Whether the relation store answers no check.
+  pub relations_down: bool,
   /// The node each account chose for Outlook in its settings, as the receiver's chat account route answers it.
   pub outlook_nodes: BTreeMap<String, String>,
   /// The chat accounts the receiver was asked: the account and the service.
@@ -372,15 +374,9 @@ async fn brain_events(State(stand): State<Stand>, Query(query): Query<EventsQuer
   Sse::new(events).keep_alive(KeepAlive::default()).into_response()
 }
 
-async fn owner() -> Json<Value> {
-  Json(json!({ "senderId": OWNER_SENDER, "room": OWNER_ROOM }))
-}
-
 async fn room(State(stand): State<Stand>, Path(room): Path<i64>) -> Json<Value> {
   let private_of = stand.peers.lock().unwrap().private_rooms.get(&room).copied();
-  Json(
-    json!({ "id": room, "registered": room == MEMBER_ROOM || room == OWNER_ROOM, "privateOf": private_of }),
-  )
+  Json(json!({ "id": room, "registered": true, "privateOf": private_of }))
 }
 
 async fn account_rooms(State(stand): State<Stand>, Path(account): Path<String>) -> Json<Value> {
@@ -395,24 +391,16 @@ async fn instruct(State(stand): State<Stand>, Json(body): Json<Value>) -> Respon
   (StatusCode::CREATED, Json(json!({ "id": id }))).into_response()
 }
 
-async fn sender_user(Path(sender): Path<i64>) -> Response {
-  match sender {
-    OWNER_SENDER => Json(json!({ "user": 1 })).into_response(),
-    _ => refused(StatusCode::NOT_FOUND, "not-found"),
-  }
-}
-
 async fn user(Path(user): Path<String>) -> Response {
-  let (name, senders) = match user.as_str() {
-    OWNER_ACCOUNT => ("owner", vec![OWNER_SENDER]),
-    MEMBER_WITH_ROOM => ("member-a", vec![MEMBER_ROOM]),
-    MEMBER_WITHOUT_ROOM => ("member-b", vec![300]),
-    OTHER_MEMBER => ("member-c", vec![400]),
-    NO_COMPANY => ("member-d", vec![600]),
+  let name = match user.as_str() {
+    OWNER_ACCOUNT => "admin-a",
+    MEMBER_WITH_ROOM => "member-a",
+    MEMBER_WITHOUT_ROOM => "member-b",
+    OTHER_MEMBER => "member-c",
+    NO_COMPANY => "member-d",
     _ => return refused(StatusCode::NOT_FOUND, "not-found"),
   };
-  Json(json!({ "user": user, "name": name, "administrator": user == OWNER_ACCOUNT, "senders": senders }))
-    .into_response()
+  Json(json!({ "user": user, "name": name })).into_response()
 }
 
 /// The moment Company A's picture was set at, as its address carries it; Company B keeps none.
@@ -436,18 +424,6 @@ async fn user_unit(Path(user): Path<String>) -> Response {
   Json(json!({ "user": user, "unit": unit, "company": company, "path": [company, unit] })).into_response()
 }
 
-async fn units(headers: axum::http::HeaderMap) -> Response {
-  if headers.get("owner-role").and_then(|role| role.to_str().ok()) != Some("administrator") {
-    return refused(StatusCode::FORBIDDEN, "forbidden");
-  }
-  Json(json!({ "units": [
-    { "id": 10, "name": "Company A", "picture": COMPANY_A_PICTURE, "heads": [], "members": [] },
-    { "id": 20, "name": "Company B", "heads": [], "members": [] },
-    { "id": 11, "name": "Team A", "parent": 10, "heads": [], "members": [] },
-  ] }))
-  .into_response()
-}
-
 /// One unit, as the account service answers it: where it stands and the company it stands in.
 async fn unit(Path(unit): Path<String>) -> Response {
   let (name, parent, company) = match unit.as_str() {
@@ -456,7 +432,8 @@ async fn unit(Path(unit): Path<String>) -> Response {
     "11" => ("Team A", json!(10), json!({ "id": 10, "name": "Company A" })),
     _ => return refused(StatusCode::NOT_FOUND, "not-found"),
   };
-  Json(json!({ "id": unit.parse::<i64>().unwrap_or_default(), "name": name, "parent": parent, "company": company, "children": [], "heads": [], "members": [] }))
+  let picture = if unit == "10" { json!(COMPANY_A_PICTURE) } else { Value::Null };
+  Json(json!({ "id": unit.parse::<i64>().unwrap_or_default(), "name": name, "picture": picture, "parent": parent, "company": company, "children": [], "heads": [], "members": [] }))
     .into_response()
 }
 
@@ -483,53 +460,177 @@ async fn unit_picture(Path(unit): Path<String>) -> Response {
     .into_response()
 }
 
-/// The calendar's kind taken on the chain; a kind declared by another unit is refused 409 as the account service
-/// refuses it.
-async fn declare_kind(
-  State(stand): State<Stand>,
-  Path(key): Path<String>,
-  Json(body): Json<Value>,
-) -> Response {
-  if body["declaredBy"] != "bmo-calendar" || body["levels"] != json!(["unit"]) {
-    return refused(StatusCode::CONFLICT, "kind-declared-elsewhere");
+/// The unit an account stands in, as the relation store places it.
+fn unit_of(account: &str) -> Option<&'static str> {
+  match account {
+    OWNER_ACCOUNT | MEMBER_WITH_ROOM => Some("10"),
+    MEMBER_WITHOUT_ROOM => Some("11"),
+    OTHER_MEMBER => Some("20"),
+    _ => None,
   }
-  stand.peers.lock().unwrap().kinds.insert(key);
-  Json(body).into_response()
 }
 
-/// A link's entry as the chain answers it in the caller's name: member 2 writes company 10's link of a declared
-/// kind, and anyone else is refused 403 as one who does not write it.
-async fn link_entry(
-  State(stand): State<Stand>,
-  headers: axum::http::HeaderMap,
-  Path((key, link)): Path<(String, String)>,
-) -> Response {
-  if !stand.peers.lock().unwrap().kinds.contains(&key) {
-    return refused(StatusCode::NOT_FOUND, "no-such-kind");
+/// The units from one up to its company, itself first; empty where the unit does not stand.
+fn units_up(unit: &str) -> Vec<&'static str> {
+  match unit {
+    "10" => vec!["10"],
+    "11" => vec!["11", "10"],
+    "20" => vec!["20"],
+    _ => Vec::new(),
   }
-  let caller = headers.get("owner-key").and_then(|key| key.to_str().ok()).unwrap_or_default();
-  if link != "unit:10" || caller != "2" {
-    return refused(StatusCode::FORBIDDEN, "forbidden");
+}
+
+/// Who heads which unit: member 2 heads company 10, and so every unit below it.
+fn heads(account: &str, unit: &str) -> bool {
+  account == MEMBER_WITH_ROOM && units_up(unit).contains(&"10")
+}
+
+/// What a subject is checked as, as the account service checks it: a person as themselves and every unit from
+/// their own up; a unit as itself and every unit above it. Nobody where the subject does not stand.
+fn subject_set(subject: &str) -> Vec<String> {
+  if let Some(account) = subject.strip_prefix("user:") {
+    if unit_of(account).is_none() && account != NO_COMPANY {
+      return Vec::new();
+    }
+    let mut set = vec![subject.to_owned()];
+    set.extend(
+      unit_of(account)
+        .map(units_up)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|unit| format!("unit:{unit}")),
+    );
+    return set;
   }
-  Json(json!({ "kind": key, "link": link, "delegation": "inherit", "rules": [], "writable": true }))
-    .into_response()
+  if let Some(unit) = subject.strip_prefix("unit:") {
+    return units_up(unit).into_iter().map(|unit| format!("unit:{unit}")).collect();
+  }
+  Vec::new()
+}
+
+/// The relations whose holder holds `relation`, as the account service's rules read.
+fn implying(relation: &str) -> &'static [&'static str] {
+  match relation {
+    "viewer" => &["viewer", "editor", "owner", "admin"],
+    "editor" => &["editor", "owner", "admin"],
+    "owner" => &["owner"],
+    "member" => &["member"],
+    _ => &["admin"],
+  }
+}
+
+/// Whether one relation holds, as the account service answers it: a tuple of the subject's set implying it; on
+/// `admin`, `editor` and `viewer` also the platform administrator and every head of a unit an owner stands in.
+fn holds(tuples: &BTreeSet<(String, String, String)>, subject: &str, relation: &str, object: &str) -> bool {
+  let set = subject_set(subject);
+  if set.is_empty() {
+    return false;
+  }
+  let administrator = subject == format!("user:{OWNER_ACCOUNT}");
+  if object == "platform:root" {
+    return administrator;
+  }
+  let tupled = tuples.iter().any(|(holder, held, on)| {
+    on == object && set.contains(holder) && implying(relation).contains(&held.as_str())
+  });
+  if tupled {
+    return true;
+  }
+  let Some(account) = subject.strip_prefix("user:") else {
+    return false;
+  };
+  if !matches!(relation, "admin" | "editor" | "viewer") {
+    return false;
+  }
+  administrator
+    || tuples
+      .iter()
+      .filter(|(_, held, on)| on == object && held == "owner")
+      .any(|(owner, _, _)| {
+        let unit = owner.strip_prefix("user:").and_then(unit_of).or_else(|| owner.strip_prefix("unit:"));
+        unit.is_some_and(|unit| heads(account, unit))
+      })
+}
+
+fn tuple_of(body: &Value) -> (String, String, String) {
+  let text = |field: &str| body[field].as_str().unwrap_or_default().to_owned();
+  (text("subject"), text("relation"), text("object"))
+}
+
+/// One relation checked.
+async fn relation_check(State(stand): State<Stand>, Json(body): Json<Value>) -> Response {
+  let peers = stand.peers.lock().unwrap();
+  if peers.relations_down {
+    return refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable");
+  }
+  let (subject, relation, object) = tuple_of(&body);
+  Json(json!({ "allowed": holds(&peers.relations, &subject, &relation, &object) })).into_response()
+}
+
+/// Relations checked together, answered in the order asked.
+async fn relation_checks(State(stand): State<Stand>, Json(body): Json<Value>) -> Response {
+  let peers = stand.peers.lock().unwrap();
+  if peers.relations_down {
+    return refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable");
+  }
+  let allowed: Vec<bool> = body["checks"]
+    .as_array()
+    .cloned()
+    .unwrap_or_default()
+    .iter()
+    .map(|check| {
+      let (subject, relation, object) = tuple_of(check);
+      holds(&peers.relations, &subject, &relation, &object)
+    })
+    .collect();
+  Json(json!({ "allowed": allowed })).into_response()
+}
+
+/// A relation written: 204, or 404 where its user or unit does not stand.
+async fn relation_write(State(stand): State<Stand>, Json(body): Json<Value>) -> Response {
+  let mut peers = stand.peers.lock().unwrap();
+  if peers.relations_down {
+    return refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable");
+  }
+  let tuple = tuple_of(&body);
+  if subject_set(&tuple.0).is_empty() {
+    return refused(StatusCode::NOT_FOUND, "not-found");
+  }
+  peers.relations.insert(tuple);
+  StatusCode::NO_CONTENT.into_response()
+}
+
+/// A relation removed: 204 whether or not it stood.
+async fn relation_remove(State(stand): State<Stand>, Json(body): Json<Value>) -> Response {
+  let mut peers = stand.peers.lock().unwrap();
+  if peers.relations_down {
+    return refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable");
+  }
+  peers.relations.remove(&tuple_of(&body));
+  StatusCode::NO_CONTENT.into_response()
+}
+
+impl Stand {
+  /// Whether the relation store holds this tuple as written.
+  pub fn related(&self, subject: &str, relation: &str, object: &str) -> bool {
+    let peers = self.peers.lock().unwrap();
+    peers.relations.contains(&(subject.to_owned(), relation.to_owned(), object.to_owned()))
+  }
 }
 
 /// The account a supervisor's verbs act as: its own registered owner account and never another's, refused
-/// where the agency files it under a unit or registers it with no owner at all. A call naming no supervisor is
-/// the deployment's own hand, answered with the platform administrator.
+/// where the agency files it under a unit or registers it with no owner at all.
 async fn acting_account(Query(asked): Query<BTreeMap<String, String>>) -> Response {
-  let named = |account: i64, administrator: bool, supervisor: &str| {
-    Json(json!({ "supervisor": supervisor, "account": account, "administrator": administrator }))
-      .into_response()
+  let named = |account: i64, supervisor: &str| {
+    Json(json!({ "supervisor": supervisor, "account": account })).into_response()
   };
   match asked.get("supervisor").map(String::as_str) {
-    Some(MEMBER_SUPERVISOR) => named(2, false, MEMBER_SUPERVISOR),
-    Some(OWNER_SUPERVISOR) => named(1, true, OWNER_SUPERVISOR),
+    Some(MEMBER_SUPERVISOR) => named(2, MEMBER_SUPERVISOR),
+    Some(OWNER_SUPERVISOR) => named(1, OWNER_SUPERVISOR),
     Some(UNIT_SUPERVISOR) => refused(StatusCode::CONFLICT, "units-supervisor"),
     Some(NO_ACCOUNT_SUPERVISOR) => refused(StatusCode::CONFLICT, "no-owner-account"),
     Some(_) => refused(StatusCode::NOT_FOUND, "unknown-supervisor"),
-    None => named(1, true, ""),
+    None => refused(StatusCode::BAD_REQUEST, "bad-request"),
   }
 }
 
@@ -640,8 +741,17 @@ async fn calendar_view(
 pub async fn stand() -> Stand {
   let (live, _) = broadcast::channel(1000);
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  // The platform administrator and member 2 each have a private room the receiver keeps for them.
+  let peers = Peers {
+    account_rooms: BTreeMap::from([
+      (OWNER_ACCOUNT.to_owned(), vec![OWNER_ROOM]),
+      (MEMBER_WITH_ROOM.to_owned(), vec![MEMBER_ROOM]),
+    ]),
+    private_rooms: BTreeMap::from([(OWNER_ROOM, 1), (MEMBER_ROOM, 2)]),
+    ..Peers::default()
+  };
   let stand = Stand {
-    peers: Arc::new(Mutex::new(Peers::default())),
+    peers: Arc::new(Mutex::new(peers)),
     live,
     address: format!("http://{}", listener.local_addr().unwrap()),
   };
@@ -652,18 +762,16 @@ pub async fn stand() -> Stand {
     .route("/brains/{brain}/memories/{id}", patch(move_memory))
     .route("/brains/{brain}/memories/{id}/versions", post(write_version))
     .route("/events", get(brain_events))
-    .route("/owner", get(owner))
     .route("/rooms/{room}", get(room))
     .route("/accounts/{account}/rooms", get(account_rooms))
     .route("/instructions", post(instruct))
-    .route("/senders/{sender}/user", get(sender_user))
     .route("/users/{user}", get(user))
     .route("/users/{user}/unit", get(user_unit))
-    .route("/units", get(units))
     .route("/units/{unit}", get(unit))
     .route("/units/{unit}/picture", get(unit_picture))
-    .route("/chain/kinds/{key}", axum::routing::put(declare_kind))
-    .route("/chain/kinds/{key}/links/{link}", get(link_entry))
+    .route("/relations", axum::routing::put(relation_write).delete(relation_remove))
+    .route("/relations/check", post(relation_check))
+    .route("/relations/checks", post(relation_checks))
     .route("/acting-account", get(acting_account))
     .route("/person-nodes", get(person_nodes))
     .route("/chat/accounts/{account}", get(chat_account))

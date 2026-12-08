@@ -196,7 +196,10 @@ async fn a_reader_is_given_the_organizations_events_and_its_own() {
   let (_, all) = service
     .ask(Method::GET, "/events", Some(TOKEN), &[("accept", "application/json")], None)
     .await;
-  assert_eq!(all["items"].as_array().unwrap().len(), 3);
+  assert!(
+    all["items"].as_array().unwrap().is_empty(),
+    "the service token naming no account is given no account's or company's events: {all}"
+  );
 
   let (status, refusal) = service
     .ask(Method::GET, "/events?after=1", Some(TOKEN), &[("accept", "application/json")], None)

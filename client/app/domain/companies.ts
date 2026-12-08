@@ -1,14 +1,11 @@
-import { PLATFORM_COMPANY } from "../../shared/types";
-
 import type { Company } from "../../shared/types";
 
-// The companies the reader reads (`docs/api.md`, 「Companies」). A member reads its own company alone; the
-// platform administrator reads every company and the platform's own realm, which the service lists for
-// the administrator alone, and so is what tells the administrator's list apart.
+// The companies the reader reads (`docs/api.md`, 「Companies」): those the account service's relations let it
+// view, its own among them. Most read their own company alone; a reader given more chooses among them.
 
-/** Whether the list is the administrator's: it names the platform's own realm. */
-export function administers(companies: readonly Company[]): boolean {
-  return companies.some((company) => company.id === PLATFORM_COMPANY);
+/** Whether the reader chooses a company: it reads more than one. */
+export function choosesAmong(companies: readonly Company[]): boolean {
+  return companies.length > 1;
 }
 
 /** The company first chosen: the reader's own, else the first listed; none where none is listed. */
@@ -24,7 +21,7 @@ export function currentCompany(companies: readonly Company[], chosen: string | n
 
 /**
  * Whether the reader books in the company read: only in the reader's own (`docs/api.md`, 「Resources and
- * bookings」), so not while the administrator reads another. Where the companies could not be read and none
+ * bookings」), so not while the reader reads another. Where the companies could not be read and none
  * is chosen, the reads naming none are the reader's own company's, and the service refuses the rest.
  */
 export function booksIn(companies: readonly Company[], chosen: string | null): boolean {
@@ -34,8 +31,8 @@ export function booksIn(companies: readonly Company[], chosen: string | null): b
 }
 
 /**
- * Whether the reader writes in the organization realm of the company read (`docs/api.md`, 「What the
- * administrator writes」): the administrator reads another company's and writes nothing in it. Where the
+ * Whether the reader writes in the organization realm of the company read (`docs/api.md`, 「Companies」), as
+ * the relations grant it; nobody writes in the platform's own. Where the
  * companies could not be read and none is chosen, the reads naming none are the reader's own company's.
  */
 export function writesIn(companies: readonly Company[], chosen: string | null): boolean {

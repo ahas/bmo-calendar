@@ -30,12 +30,11 @@ async fn an_accounts_own_realm_goes_whole_and_nothing_else_does() {
     assert_eq!(status, 201);
   }
 
-  let (status, counted) =
-    service.console(Method::GET, "/accounts/2/removal", "1", "administrator", None).await;
+  let (status, counted) = service.console(Method::GET, "/accounts/2/removal", "1", "member", None).await;
   assert_eq!((status, &counted), (200, &json!({ "counts": { "calendars": 1, "events": 1 } })));
   assert!(brain_keys(&service).contains(&"account:2".to_owned()), "a count changes nothing");
 
-  let (status, removed) = service.console(Method::DELETE, "/accounts/2", "1", "administrator", None).await;
+  let (status, removed) = service.console(Method::DELETE, "/accounts/2", "1", "member", None).await;
   assert_eq!((status, &removed["removed"]), (200, &counted["counts"]));
   let keys = brain_keys(&service);
   assert!(!keys.contains(&"account:2".to_owned()), "the account's realm is gone: {keys:?}");

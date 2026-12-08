@@ -1,5 +1,4 @@
-//! The routes (`docs/api.md`): who calls (the service token or the console's credential with the reader's key
-//! and role), the realms, the calendars, the events, the alarms, the beat, the event stream, the console face
+//! The routes (`docs/api.md`): who calls (the service token or the console's credential with the reader's key), the realms, the calendars, the events, the alarms, the beat, the event stream, the console face
 //! and the health; the sources and schedules other units push stand in their own module.
 
 mod source;
@@ -33,6 +32,8 @@ use crate::model::{
   parse_local, skipped, starts_between, valid_id,
 };
 use crate::peers;
+use crate::realm::PLATFORM;
+use crate::relations;
 use crate::schedules;
 use crate::wire::{
   AccountQuery, Alarm, AlarmMoment, AlarmsQuery, Calendar, CalendarChange, CancelQuery, Color, Event,
@@ -95,8 +96,6 @@ pub(crate) struct Caller {
   pub(crate) key: Option<String>,
   /// The tool session's holder a service-token call names.
   pub(crate) holder: Option<String>,
-  /// Whether it acts as the administrator.
-  pub(crate) administrator: bool,
 }
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {
@@ -108,7 +107,7 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
     .map(str::trim)
 }
 
-fn header_text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+pub(crate) fn header_text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
   headers.get(name)?.to_str().ok().map(str::trim).filter(|value| !value.is_empty())
 }
 
@@ -133,8 +132,18 @@ pub(crate) fn credential(app: &App, headers: &HeaderMap) -> Answer<Credential> {
   }
 }
 
-/// The reader a console call names: its owner key, and whether its role is the administrator's.
-fn reader(headers: &HeaderMap) -> Answer<(String, bool)> {
+/// The reader a console call names: its owner key. No role a caller sets grants anything; what the reader
+/// reaches is the relation store's to say.
+pub(crate) fn reader(headers: &HeaderMap) -> Answer<String> {
+  // The role says only that a person is signed in, in one of the console contract's two roles (bmo-ui's
+  // `docs/console-bundles.md`, 「Roles and the owner key」); what they reach is the relation store's to say.
+  if !matches!(header_text(headers, "owner-role"), Some("member" | "administrator")) {
+    return Err(
+      ApiError::forbidden("The call carries no Owner-Role of the console's.")
+        .who_may("the console, for the person signed in")
+        .next("Call through the console, which names the signed-in person's role in Owner-Role."),
+    );
+  }
   let key = header_text(headers, "owner-key").ok_or_else(|| {
     ApiError::forbidden("The call carries no Owner-Key.")
       .who_may("the console, for the person signed in")
@@ -147,21 +156,11 @@ fn reader(headers: &HeaderMap) -> Answer<(String, bool)> {
         .next("Call with the signed-in person's account key in Owner-Key."),
     );
   }
-  let administrator = match header_text(headers, "owner-role") {
-    Some("administrator") => true,
-    Some("member") => false,
-    _ => {
-      return Err(
-        ApiError::forbidden("The call carries no Owner-Role of administrator or member.")
-          .who_may("the console, for the person signed in")
-          .next("Call with Owner-Role administrator or member."),
-      );
-    }
-  };
-  Ok((key.to_owned(), administrator))
+  Ok(key.to_owned())
 }
 
-/// The caller of a route the screens use: the service, or the console with a reader's key and role.
+/// The caller of a route the screens use: the service, naming the account it acts for, or the console with a
+/// reader's key.
 pub(crate) fn caller(
   app: &App,
   headers: &HeaderMap,
@@ -173,21 +172,18 @@ pub(crate) fn caller(
       service: true,
       key: account.filter(|account| !account.is_empty()),
       holder: holder.filter(|holder| !holder.is_empty()),
-      administrator: true,
     });
   }
-  let (key, administrator) = reader(headers)?;
   Ok(Caller {
     service: false,
-    key: Some(key),
+    key: Some(reader(headers)?),
     holder: None,
-    administrator,
   })
 }
 
 /// The account a call acts for: its key, else the account the receiver says the tool session's holder acts as;
-/// none where the call names neither. A holder with no account of its own is refused: the calendar acts as the
-/// holder's own account alone and never as another's.
+/// none where the call names neither, and such a call owns nothing. A holder with no account of its own is
+/// refused: the calendar acts as the holder's own account alone and never as another's.
 pub(crate) async fn account_of(app: &App, caller: &Caller) -> Answer<Option<String>> {
   if let Some(key) = &caller.key {
     return Ok(Some(key.clone()));
@@ -195,7 +191,7 @@ pub(crate) async fn account_of(app: &App, caller: &Caller) -> Answer<Option<Stri
   let Some(holder) = &caller.holder else {
     return Ok(None);
   };
-  match peers::acting_account(&app.http, &app.settings, Some(holder)).await? {
+  match peers::acting_account(&app.http, &app.settings, holder).await? {
     Some(account) => Ok(Some(account)),
     None => Err(
       ApiError::no_account(format!("The supervisor {holder} has no account of its own to act for."))
@@ -210,8 +206,9 @@ pub(crate) struct Asked {
   pub(crate) realm: RealmKey,
   pub(crate) account: Option<String>,
   pub(crate) caller: Caller,
-  /// Whether the realm is one the caller writes in (`docs/api.md`, 「What the administrator writes」): every
-  /// realm a member or the service token reaches, and of the administrator's only his own.
+  /// Whether the caller writes in the realm (`docs/api.md`, 「Realms」): its own account's always; a company's
+  /// where the relation store gives it `editor` on the company's realm; the platform's own never, since
+  /// nobody owns it.
   pub(crate) writes: bool,
 }
 
@@ -222,12 +219,18 @@ impl Asked {
       Ok(self)
     } else {
       Err(
-        ApiError::forbidden("The administrator writes nothing in a realm not his own.")
-          .who_may("the people of the realm's own company, and the service token")
-          .next(
-            "Write in your own company's realm or the platform's, or ask one of them to make the change.",
-          ),
+        ApiError::forbidden("This caller writes nothing in this realm.")
+          .who_may("those the account service's relations let write in the company's realm")
+          .next("Write in your own company's realm, or ask one of its people to make the change."),
       )
+    }
+  }
+
+  /// The company of an organization realm the asked realm is, for a relation object; none elsewhere.
+  pub(crate) fn company(&self) -> Option<&str> {
+    match &self.realm {
+      RealmKey::Company(company) => Some(company),
+      _ => None,
     }
   }
 }
@@ -260,43 +263,61 @@ pub(crate) async fn own_company(app: &App, account: Option<&str>) -> Answer<Opti
   }
 }
 
+/// A company's organization realm recorded as its unit's own; the platform's own is nobody's.
+pub(crate) async fn own_realm(app: &App, company: &str) -> Answer<()> {
+  if company != PLATFORM {
+    let object = relations::company_object(company);
+    relations::write(app, &relations::Tuple::new(relations::unit(company), relations::OWNER, object))
+      .await?;
+  }
+  Ok(())
+}
+
+/// Whether an account reads and writes a company's organization realm, `platform` among them, as the relation
+/// store answers `viewer` and `editor` on it. A company's realm is its unit's: that relation is written before
+/// it is asked, so its people reach it from their first call. The platform's own realm has no owner, so nobody
+/// writes in it.
+pub(crate) async fn company_reach(app: &App, account: Option<&str>, company: &str) -> Answer<(bool, bool)> {
+  let object = relations::company_object(company);
+  own_realm(app, company).await?;
+  let Some(subject) = account.and_then(relations::user) else {
+    return Ok((false, false));
+  };
+  let asked = [
+    relations::Tuple::new(subject.clone(), relations::VIEWER, object.clone()),
+    relations::Tuple::new(subject, relations::EDITOR, object),
+  ];
+  let answers = relations::checks(app, &asked).await?;
+  let reads = answers.first().copied().unwrap_or(false);
+  let writes = reads && company != PLATFORM && answers.get(1).copied().unwrap_or(false);
+  Ok((reads, writes))
+}
+
 /// The organization realm a call reads (`docs/api.md`, 「Companies」), and whether the caller writes in it: the
 /// company it names where the caller reads it, else the caller's own; a company the caller does not read is
-/// answered as if nothing stood there. The administrator writes in his own company's and the platform's own
-/// alone, the service token in every one.
+/// answered as if nothing stood there.
 async fn organization_realm(
   app: &App,
-  caller: &Caller,
   account: Option<&str>,
   named: Option<&str>,
 ) -> Answer<(RealmKey, bool)> {
   let named = named.map(str::trim).filter(|company| !company.is_empty());
   let own = own_company(app, account).await?;
-  let Some(named) = named else {
-    return Ok((own.map_or(RealmKey::NoCompany, RealmKey::Company), true));
+  let company = match (named, &own) {
+    (Some(named), _) => {
+      if !valid_id(named) {
+        return Err(ApiError::bad_request("A company is 1 to 64 letters, digits, '-' and '_'."));
+      }
+      named.to_owned()
+    }
+    (None, Some(own)) => own.clone(),
+    (None, None) => return Ok((RealmKey::NoCompany, true)),
   };
-  if !valid_id(named) {
-    return Err(ApiError::bad_request("A company is 1 to 64 letters, digits, '-' and '_'."));
+  let (reads, writes) = company_reach(app, account, &company).await?;
+  if !reads {
+    return Err(ApiError::not_found(format!("No company {company} is read by this caller.")));
   }
-  let realm = RealmKey::of_company(named);
-  if own.as_deref() == Some(named) {
-    return Ok((realm, true));
-  }
-  if caller.administrator {
-    let writes = caller.service || realm == RealmKey::Platform;
-    return Ok((realm, writes));
-  }
-  Err(ApiError::not_found(format!("No company {named} is read by this caller.")))
-}
-
-/// The account whose own realm the platform administrator's console call reads in place of his own
-/// (`docs/api.md`, 「Realms」): the `account` it names. None for any other caller: a member's `account` is not
-/// read, and a service-token call's names the account it acts for.
-fn read_for(caller: &Caller, named: Option<&str>) -> Option<String> {
-  if caller.service || !caller.administrator {
-    return None;
-  }
-  named.map(str::trim).filter(|account| !account.is_empty()).map(str::to_owned)
+  Ok((RealmKey::of_company(&company), writes))
 }
 
 pub(crate) async fn asked(app: &App, headers: &HeaderMap, realm: &str, named: Named) -> Answer<Asked> {
@@ -305,24 +326,32 @@ pub(crate) async fn asked(app: &App, headers: &HeaderMap, realm: &str, named: Na
     holder,
     company,
   } = named;
-  let caller = caller(app, headers, named_account.clone(), holder)?;
+  let caller = caller(app, headers, named_account, holder)?;
   let realm =
     Realm::of(realm).ok_or_else(|| ApiError::not_found(format!("No realm is called {realm}.")))?;
   let account = account_of(app, &caller).await?;
   match realm {
     Realm::Mine => {
       let own = account.ok_or_else(|| ApiError::no_account("The call names no account."))?;
-      let read = read_for(&caller, named_account.as_deref()).unwrap_or_else(|| own.clone());
+      // The account owns its own realm; the relation records it, and no call reaches another's.
+      if let Some(subject) = relations::user(&own) {
+        let tuple = relations::Tuple::new(subject, relations::OWNER, relations::account_object(&own));
+        if let Err(why) = relations::write(app, &tuple).await {
+          eprintln!(
+            "bmo-calendar: the realm of account {own} is not recorded as its own yet: {}",
+            why.error
+          );
+        }
+      }
       Ok(Asked {
-        writes: read == own,
-        realm: RealmKey::Mine(read.clone()),
-        account: Some(read),
+        writes: true,
+        realm: RealmKey::Mine(own.clone()),
+        account: Some(own),
         caller,
       })
     }
     Realm::Organization => {
-      let (realm, writes) =
-        organization_realm(app, &caller, account.as_deref(), company.as_deref()).await?;
+      let (realm, writes) = organization_realm(app, account.as_deref(), company.as_deref()).await?;
       Ok(Asked {
         realm,
         account,
@@ -420,17 +449,33 @@ fn event_answer(app: &App, brain: i64, realm: &RealmKey, memory: &Memory) -> Ans
 // ---------------------------------------------------------------------------------------------------------
 // Calendars
 
-/// Whether the caller changes an organization calendar's settings: the administrator and its creator.
-fn may_set(asked: &Asked, calendar: &Calendar) -> Answer<()> {
-  if asked.realm.organization()
-    && !asked.caller.administrator
-    && asked.account.as_deref() != Some(calendar.creator.as_str())
+/// Whether the caller changes or retires an organization calendar: the relation store's `owner` or `admin` on it.
+async fn may_set(app: &App, asked: &Asked, calendar: &str) -> Answer<()> {
+  let Some(company) = asked.company() else {
+    return Ok(());
+  };
+  let object = relations::calendar_object(company, calendar);
+  if relations::holds_any(app, asked.account.as_deref(), &[relations::OWNER, relations::ADMIN], &object)
+    .await?
   {
-    return Err(
-      ApiError::not_a_writer("Only the administrator and its creator change this calendar.")
-        .who_may("the administrator and the calendar's creator")
-        .next("Ask its creator or the administrator to change it."),
-    );
+    return Ok(());
+  }
+  Err(
+    ApiError::not_a_writer("This caller does not own or govern this calendar.")
+      .who_may("the calendar's owner, and those the account service's relations let govern it")
+      .next("Ask the calendar's owner to change it."),
+  )
+}
+
+/// The relations an organization calendar stands in, written: its creator owns it and its company holds what
+/// its `writers` gives.
+async fn record_calendar(app: &App, asked: &Asked, calendar: &Calendar) -> Answer<()> {
+  if let Some(company) = asked.company() {
+    relations::write_all(
+      app,
+      &relations::calendar_tuples(company, &calendar.id, &calendar.creator, calendar.writers),
+    )
+    .await?;
   }
   Ok(())
 }
@@ -443,6 +488,7 @@ async fn write_calendar(app: &Arc<App>, asked: &Asked, brain: i64, calendar: &Ca
     "actorName": actor(asked),
     "labels": calendar_labels(calendar, &[]),
   });
+  record_calendar(app, asked, calendar).await?;
   let written = app.brain()?.write(brain, &body).await?;
   app.take_in(&asked.realm, &written);
   Ok(written)
@@ -540,11 +586,19 @@ async fn create_calendar(
   let asked = asked(app, &headers, &realm, named).await?.for_writing()?;
   let new: NewCalendar = body(&bytes)?;
   let organization = asked.realm.organization();
-  if organization && !asked.caller.administrator {
+  if let Some(company) = asked.company()
+    && !relations::holds_any(
+      app,
+      asked.account.as_deref(),
+      &[relations::ADMIN],
+      &relations::company_object(company),
+    )
+    .await?
+  {
     return Err(
-      ApiError::not_a_writer("Only the administrator makes an organization calendar.")
-        .who_may("the administrator")
-        .next("Make the calendar in your own realm, or ask the administrator to make it."),
+      ApiError::not_a_writer("Only those who govern the company make an organization calendar.")
+        .who_may("those the account service's relations let govern the company")
+        .next("Make the calendar in your own realm, or ask the company's head to make it."),
     );
   }
   let calendar = Calendar {
@@ -588,7 +642,7 @@ async fn change_calendar(
     .ok_or_else(|| ApiError::failed("a calendar without a key"))?;
   let mut next = standing.clone();
   if change.name.is_some() || change.color.is_some() || change.writers.is_some() || change.tell.is_some() {
-    may_set(&asked, &standing)?;
+    may_set(app, &asked, &standing.id).await?;
   }
   if let Some(name) = &change.name {
     next.name = one_line(name, "name")?;
@@ -615,6 +669,18 @@ async fn change_calendar(
   if labels == memory.labels && next.name == memory.text {
     return Ok(Json(standing));
   }
+  if let Some(company) = asked.company()
+    && next.writers != standing.writers
+  {
+    let object = relations::calendar_object(company, &standing.id);
+    if let Some(relation) = standing.writers.and_then(relations::writers_relation) {
+      relations::remove(app, &relations::Tuple::new(relations::unit(company), relation, object.clone()))
+        .await?;
+    }
+    if let Some(relation) = next.writers.and_then(relations::writers_relation) {
+      relations::write(app, &relations::Tuple::new(relations::unit(company), relation, object)).await?;
+    }
+  }
   let body = json!({ "actorName": actor(&asked), "text": next.name, "labels": labels });
   let written = app.brain()?.version(brain, memory.id, &body).await?;
   app.take_in(&asked.realm, &written);
@@ -639,7 +705,7 @@ async fn retire_calendar(
   };
   let standing = calendar_of(&memory, asked.realm.realm(), asked.realm.company(), None)
     .ok_or_else(|| ApiError::failed("no key"))?;
-  may_set(&asked, &standing)?;
+  may_set(app, &asked, &standing.id).await?;
   let calls = app.brain()?;
   let actor = actor(&asked);
   let moved = calls.done(brain, memory.id, &actor, "retired").await?;
@@ -728,23 +794,40 @@ async fn read_event(
   event_answer(app, brain, &asked.realm, &memory).map(Json)
 }
 
-/// Whether the caller writes an event under a calendar: always in its own realm; in the organization's by the
-/// calendar's `writers`, a change of a standing event also by its creator.
-fn may_write(asked: &Asked, calendar: &Memory, creator: Option<&str>) -> Answer<()> {
-  if !asked.realm.organization() || asked.caller.administrator {
+/// Whether the caller writes an event under a calendar: always in its own realm; in an organization's as the
+/// relation store answers, a new event by `editor` or `member` on the calendar, a standing one by `editor` on
+/// the calendar or `owner` of the event.
+async fn may_write(app: &App, asked: &Asked, calendar: &Memory, event: Option<&str>) -> Answer<()> {
+  let Some(company) = asked.company() else {
+    return Ok(());
+  };
+  let object = relations::calendar_object(company, calendar.own_id().unwrap_or_default());
+  let asking: Vec<(&'static str, String)> = match event {
+    None => vec![(relations::EDITOR, object.clone()), (relations::MEMBER, object)],
+    Some(event) => {
+      vec![(relations::EDITOR, object), (relations::OWNER, relations::event_object(company, event))]
+    }
+  };
+  if relations::any_of(app, asked.account.as_deref(), &asking).await? {
     return Ok(());
   }
-  let writers =
-    calendar_of(calendar, Realm::Organization, None, None).and_then(|calendar| calendar.writers);
-  match (writers, creator) {
-    (Some(Writers::Everyone), _) | (Some(Writers::Creator), None) => Ok(()),
-    (Some(Writers::Creator), Some(creator)) if asked.account.as_deref() == Some(creator) => Ok(()),
-    _ => Err(
-      ApiError::not_a_writer("This calendar does not take this caller's writes.")
-        .who_may("the administrator, and the writers the calendar's settings name")
-        .next("Ask the administrator or the calendar's creator to open it to your writes, or write in a calendar of your own."),
-    ),
+  Err(
+    ApiError::not_a_writer("This calendar does not take this caller's writes.")
+      .who_may("the writers the calendar's settings name, and an event's owner for its own")
+      .next("Ask the calendar's owner to open it to your writes, or write in a calendar of your own."),
+  )
+}
+
+/// The event's owner recorded where an organization event is first written: its creator.
+async fn record_event(app: &App, asked: &Asked, event: &Event) -> Answer<()> {
+  if let (Some(company), Some(subject)) = (asked.company(), relations::user(&event.creator)) {
+    relations::write(
+      app,
+      &relations::Tuple::new(subject, relations::OWNER, relations::event_object(company, &event.id)),
+    )
+    .await?;
   }
+  Ok(())
 }
 
 /// The live calendar an event is written under, or `unknown-calendar`.
@@ -826,12 +909,12 @@ async fn create_event(
   let standing_event = standing
     .as_ref()
     .and_then(|memory| event_of(memory, asked.realm.realm(), asked.realm.company(), None));
-  may_write(&asked, &calendar, standing_event.as_ref().map(|event| event.creator.as_str()))?;
+  may_write(app, &asked, &calendar, standing_event.as_ref().map(|event| event.id.as_str())).await?;
   if let Some(event) = &standing_event
     && event.calendar_id != new.calendar_id
   {
     let from = live_calendar(app, &asked, &event.calendar_id)?;
-    may_write(&asked, &from, Some(&event.creator))?;
+    may_write(app, &asked, &from, Some(&event.id)).await?;
   }
   let now = now_ms();
   let event = Event {
@@ -862,6 +945,9 @@ async fn create_event(
     changed_at: now,
     told: None,
   };
+  if standing.is_none() {
+    record_event(app, &asked, &event).await?;
+  }
   let skip = standing.as_ref().map(skipped).unwrap_or_default();
   let written = put_event(app, &asked, brain, &event, &skip, standing.as_ref()).await?;
   let status = if standing.is_some() { StatusCode::OK } else { StatusCode::CREATED };
@@ -887,11 +973,11 @@ async fn change_event(
   let standing = event_of(&memory, asked.realm.realm(), asked.realm.company(), None)
     .ok_or_else(|| ApiError::failed("no key"))?;
   let from = live_calendar(app, &asked, &standing.calendar_id)?;
-  may_write(&asked, &from, Some(&standing.creator))?;
+  may_write(app, &asked, &from, Some(&standing.id)).await?;
   if let Some(calendar) = change.calendar_id.as_deref().filter(|calendar| *calendar != standing.calendar_id)
   {
     let to = live_calendar(app, &asked, calendar)?;
-    may_write(&asked, &to, None)?;
+    may_write(app, &asked, &to, None).await?;
   }
   let mut next = standing.clone();
   if let Some(calendar) = &change.calendar_id {
@@ -927,6 +1013,7 @@ async fn change_event(
   times(&next.start, &next.end)?;
   let mut series_skip = skip.clone();
   series_skip.push(occurrence);
+  record_event(app, &asked, &next).await?;
   put_event(app, &asked, brain, &standing, &series_skip, Some(&memory)).await?;
   let written = put_event(app, &asked, brain, &next, &[], None).await?;
   event_answer(app, brain, &asked.realm, &written).map(Json)
@@ -949,12 +1036,22 @@ async fn cancel_event(
   let standing = event_of(&memory, asked.realm.realm(), asked.realm.company(), None)
     .ok_or_else(|| ApiError::failed("no key"))?;
   if let Some(calendar) = calendar_memory(app, &asked.realm, &standing.calendar_id)? {
-    may_write(&asked, &calendar, Some(&standing.creator))?;
-  } else if asked.realm.organization() && !asked.caller.administrator {
+    may_write(app, &asked, &calendar, Some(&standing.id)).await?;
+  } else if let Some(company) = asked.company()
+    && !relations::any_of(
+      app,
+      asked.account.as_deref(),
+      &[
+        (relations::OWNER, relations::event_object(company, &standing.id)),
+        (relations::ADMIN, relations::company_object(company)),
+      ],
+    )
+    .await?
+  {
     return Err(
       ApiError::not_a_writer("The event's calendar is retired.")
-        .who_may("the administrator")
-        .next("Ask the administrator to change the event."),
+        .who_may("the event's owner, and those the account service's relations let govern the company")
+        .next("Ask the event's owner to cancel it."),
     );
   }
   match given.occurrence {
@@ -1042,6 +1139,45 @@ fn sent(event: &crate::wire::StreamEvent) -> Sent {
     .unwrap_or_else(|_| Sent::default().comment("an event that did not render"))
 }
 
+/// What one reader of the event stream is given: the kinds it asks for, of every reader's events, its own
+/// account's, and a company's where the relation store gives it `viewer` on the company's realm, asked once
+/// for each company the stream meets. A check the store does not answer gives nothing.
+struct Sight {
+  app: Arc<App>,
+  reader: Option<String>,
+  kinds: Option<Vec<String>>,
+  companies: std::collections::HashMap<String, bool>,
+}
+
+impl Sight {
+  async fn sees(&mut self, record: &Record) -> bool {
+    if self.kinds.as_ref().is_some_and(|kinds| !kinds.contains(&record.event.kind)) {
+      return false;
+    }
+    match &record.scope {
+      Scope::Everyone => true,
+      Scope::Account(account) => self.reader.as_deref() == Some(account.as_str()),
+      Scope::Company(company) => {
+        if let Some(seen) = self.companies.get(company) {
+          return *seen;
+        }
+        // The realm's own relation is written before it is asked, as every other read of a company does.
+        if own_realm(&self.app, company).await.is_err() {
+          return false;
+        }
+        let object = relations::company_object(company);
+        match relations::holds_any(&self.app, self.reader.as_deref(), &[relations::VIEWER], &object).await {
+          Ok(seen) => {
+            self.companies.insert(company.clone(), seen);
+            seen
+          }
+          Err(_) => false,
+        }
+      }
+    }
+  }
+}
+
 async fn events(
   State(served): State<Served>,
   headers: HeaderMap,
@@ -1050,30 +1186,18 @@ async fn events(
   let app = Arc::clone(&served.app);
   let given = query(given)?;
   let caller = caller(&app, &headers, None, None)?;
-  // A reader is given its own company's organization events, read as the stream opens.
-  let reader_company = if caller.service || caller.administrator {
-    None
-  } else {
-    own_company(&app, caller.key.as_deref()).await?
-  };
   let resumed = header_text(&headers, "last-event-id").and_then(|id| id.parse::<i64>().ok());
   let after = resumed.or(given.after);
   let kinds: Option<Vec<String>> = given
     .kinds
     .as_deref()
     .map(|kinds| kinds.split(',').map(str::trim).map(str::to_owned).collect());
-  let visible = move |record: &Record| {
-    let kind_wanted = kinds.as_ref().is_none_or(|kinds| kinds.contains(&record.event.kind));
-    let reader_may = caller.service
-      || match &record.scope {
-        Scope::Everyone => true,
-        Scope::Account(account) => caller.key.as_deref() == Some(account.as_str()),
-        Scope::Company(company) => {
-          caller.administrator || reader_company.as_deref() == Some(company.as_str())
-        }
-      };
-    kind_wanted && reader_may
-  };
+  let sight = Arc::new(tokio::sync::Mutex::new(Sight {
+    app: Arc::clone(&app),
+    reader: caller.key.clone(),
+    kinds,
+    companies: std::collections::HashMap::new(),
+  }));
   let paged = header_text(&headers, "accept").is_some_and(|accepted| accepted.contains("application/json"));
   if paged {
     let limit = given.limit.unwrap_or(50);
@@ -1086,7 +1210,14 @@ async fn events(
         "The events after that number are no longer kept; read the collections again.",
       ));
     }
-    let records: Vec<_> = records.into_iter().filter(|record| visible(record)).collect();
+    let mut seen = Vec::new();
+    let mut sight = sight.lock().await;
+    for record in records {
+      if sight.sees(&record).await {
+        seen.push(record);
+      }
+    }
+    let records = seen;
     let more = records.len() > limit as usize;
     let items = records.into_iter().take(limit as usize).map(|record| record.event).collect();
     return Ok(Json(json!(Page::<crate::wire::StreamEvent> { items, more })).into_response());
@@ -1124,7 +1255,11 @@ async fn events(
   });
   let stream = backlog
     .chain(live)
-    .filter(move |record| std::future::ready(visible(record)))
+    .filter(move |record| {
+      let sight = Arc::clone(&sight);
+      let record = record.clone();
+      async move { sight.lock().await.sees(&record).await }
+    })
     .map(|record| Ok::<_, Infallible>(sent(&record.event)))
     .take_until(app.events.stopped());
   Ok(Sse::new(stream).keep_alive(KeepAlive::new().interval(KEEP_OPEN)).into_response())

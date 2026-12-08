@@ -58,7 +58,7 @@ const _useBookings = () => {
   }
 
   /** The resources a booking of a company is written on: the chosen company's, or for the reader's own
-   *  booking of another company — the administrator's own, read with another chosen — its own company's. */
+   *  booking of another company — the reader's own, read with another chosen — its own company's. */
   function resourcesFor(company: string | null): Resource[] {
     if (company === null || resources.value.some((resource) => resource.company === company)) return resources.value;
 

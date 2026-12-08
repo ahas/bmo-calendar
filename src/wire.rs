@@ -51,9 +51,12 @@ pub enum Color {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Writers {
-  /// The administrator alone.
-  Administrator,
-  /// Every account adds; the administrator and the event's creator change and cancel.
+  /// The calendar's owner and those the relation store lets govern it alone. A calendar written before
+  /// the word changed reads `administrator` as this.
+  #[serde(alias = "administrator")]
+  Owner,
+  /// Every writer of the company adds; an event's creator, the calendar's owner and those governing it change
+  /// and cancel.
   Creator,
   /// Every account.
   Everyone,
@@ -65,7 +68,7 @@ pub enum Writers {
 pub enum Tell {
   /// The event's creator.
   Creator,
-  /// Every account of the calendar's company holding a `mine` realm; the owner in the platform's own realm.
+  /// Every account of the calendar's company holding a `mine` realm; nobody in the platform's own realm.
   Everyone,
   /// Nobody.
   Nobody,
@@ -260,8 +263,7 @@ pub struct Page<T> {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountQuery {
-  /// The account, by its key: the one a service-token call acts for, or the one whose mine realm the
-  /// administrator's console call reads; a member's is not read.
+  /// The account a service-token call acts for, by its key; a console call acts for its reader alone.
   #[serde(default)]
   pub account: Option<String>,
   /// The holder of a tool session, which acts for its own account alone, as the receiver names it.
@@ -515,7 +517,8 @@ pub struct ScheduleWrite {
   #[serde(default)]
   pub assignee: Option<String>,
   /// The id of the company the item belongs to, as the account service names its unit; null, empty or absent
-  /// where it belongs to none, which the platform administrator alone reads.
+  /// where it belongs to none: then it is read in its assignee's `mine` realm, and in the platform's own
+  /// organization realm by those the relation store lets read that.
   #[serde(default)]
   pub company: Option<String>,
   /// Whether it is its assignee's alone: read in the assignee's `mine` realm and in no `organization` realm.
@@ -574,8 +577,8 @@ pub struct Schedule {
   pub assignee: Option<String>,
   /// Whether it is its assignee's alone.
   pub private: bool,
-  /// Whether its assignee is the reader's account: the account the call acts for, never one the administrator
-  /// reads in place of his own; false in the answer to a unit's write.
+  /// Whether its assignee is the reader's account, the account the call acts for; false in the answer to a
+  /// unit's write.
   pub own: bool,
   pub created_at: i64,
   pub changed_at: i64,
@@ -621,10 +624,11 @@ pub struct Company {
   pub picture: Option<String>,
   /// Whether it is the caller's own.
   pub own: bool,
-  /// Whether the caller writes in its organization realm: its own, and for the administrator the platform's own.
+  /// Whether the caller writes in its organization realm: the relation store's `editor` on it; never in the
+  /// platform's own, which nobody owns.
   pub writes: bool,
-  /// Whether the caller makes, changes and retires its resources: the administrator and a head of the company,
-  /// each in their own company.
+  /// Whether the caller makes, changes and retires its resources: the relation store's `admin` on its
+  /// organization realm; never in the platform's own.
   pub manages: bool,
 }
 

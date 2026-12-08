@@ -14,17 +14,14 @@ convention `127.0.0.1:13127`), under `Authorization: Bearer <token>` with the se
 (`[server] token`). The console reaches it with the console credential (`[console] token`) and the
 signed-in reader's owner key and role, carried as bmo-ui's console plugin contract states (「Console」). A
 call with no credential or a wrong one is 401 `unauthorized`; a console call the contract's guard refuses
-for its owner key or its role, or whose `Owner-Key` is longer than 200 characters, is 403 `forbidden`. A
-service-token call acts as the administrator.
+for its owner key or its role, or whose `Owner-Key` is longer than 200 characters, is 403 `forbidden`. The role
+grants nothing: who reaches what is the account service's relation store's to say (「Who reaches what」).
 
 ## Realms
 
 A realm is `mine` or `organization`; any other word in its place is 404 `not-found`. A route that takes a
 realm reads it from the path. In the `mine` realm the account is the caller's `Owner-Key`. The `account` a
-console call names is not read, but for the platform administrator (a console reader whose role is
-`administrator`) in the `mine` realm: there it names the account whose realm he reads, as that account reads
-it, its `hidden` marks among it, and a write naming another account than his own is 403 `forbidden`
-(「What the administrator writes」). A service-token call names the account with `account=<key>`, or with
+console call names is not read: a console reader reads its own `mine` realm alone. A service-token call names the account with `account=<key>`, or with
 `holderName=<name>`, the holder of a tool session, the agent the session's record is held by. A holder acts for
 its own account alone: the account the receiver names for it, which is the account agency registers as that
 supervisor's owner (`GET /acting-account` with `supervisor=<name>`), so a supervisor of a person's account acts
@@ -45,9 +42,8 @@ the company from the query's `company`: a company's unit id as the account servi
 - **Where none is named,** the company is the caller's own: the company of the account the call acts for,
   asked of the account service (`GET /users/{user}/unit`) at every call. A service-token call that names no
   account and no holder has no company of its own.
-- **Who reads which.** An account reads its own company alone; the platform administrator (a console
-  reader whose role is `administrator`, and every service-token call) reads every company and `platform`,
-  and writes in his own alone (「What the administrator writes」).
+- **Who reads which.** An account reads a company where the relation store gives it `viewer` on
+  `calendar/company:<company>` and writes in it where it gives `editor`; nobody writes in `platform`.
   A `company` the caller does not read is answered as if nothing stood there: 404 `not-found`.
 - **No company.** A call with no company, named or its own, reads nothing: its lists are empty; its writes
   are 422 `no-company`.
@@ -56,30 +52,27 @@ the company from the query's `company`: a company's unit id as the account servi
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/organization/companies` | The companies the caller reads, each `id`, `name`, `picture` (the address of the company's picture on this service's own road, `GET /units/{unit}/picture?v={moment}`, none where the company keeps none), `own` (the caller's own), `writes` (whether the caller writes in its organization realm: every reader in its own company, the administrator also in `platform`, the service token in every one) and `manages` (whether the caller makes, changes and retires its resources: the administrator and a head of the company for their own company, the service token for every company but `platform`), the caller's own first, then by name, `platform` (named by the setting `[calendars] platform_name`) last for the administrator — `{items, more}` |
-| GET | `/units/{unit}/picture` | A company's picture as the account service keeps it, the bytes as they came with their type, kept under the moment the address names (`v`); 404 where the company does not stand, keeps no picture, or stands in no company the reader reads — the reading the companies list's own rule: a member its own company alone, the administrator and the service token every one |
+| GET | `/organization/companies` | The companies the caller reads, each `id`, `name`, `picture` (the address of the company's picture on this service's own road, `GET /units/{unit}/picture?v={moment}`, none where the company keeps none), `own` (the caller's own), `writes` (`editor` on the company; never in `platform`) and `manages` (whether the caller makes, changes and retires its resources: `admin` on the company; never in `platform`), the caller's own first, then by name, `platform` (named by the setting `[calendars] platform_name`) last where the caller reads it; empty for a call that names no account — `{items, more}` |
+| GET | `/units/{unit}/picture` | A company's picture as the account service keeps it, the bytes as they came with their type, kept under the moment the address names (`v`); 404 where the company does not stand, keeps no picture, or stands in no company the reader reads, as the companies list reads them; a call naming no account reads none |
 
-The administrator's companies are the account service's every company (`GET /units`, asked with the
-caller's owner key and role, and for a service-token call naming no account with the platform
-administrator's, which the receiver's `GET /acting-account` names for a call naming no supervisor) and
-every company whose brain the calendar holds; an id the account service no longer names is listed by its id.
+The companies listed are the caller's own and every company whose brain the calendar holds, each kept where
+the relation store gives the caller `viewer` on it; an id the account service no longer names is listed by
+its id. A read of a realm the caller does not write in makes nothing in it: no brain, no first calendar
+(「Calendars」) and no mark; a write in it is 403 `forbidden`.
 
-### What the administrator writes
+### Who reaches what
 
-The platform administrator reads everything and changes nothing of another's (`docs/design.md`, 「Two
-realms, kept apart」). He reads every company's `organization` realm (「Companies」) and every account's
-`mine` realm (`account=<key>`), and writes in his own realms alone: his own `mine` realm, his own company's
-`organization` realm and the platform's own. Any write in another realm is 403 `forbidden`: a calendar, an
-event, a `hidden` mark on a calendar or a source, a resource, a booking and a decision alike. His read of a
-realm not his own makes nothing in it: no brain, no first calendar (「Calendars」) and no mark. The service
-token, the units' own credential, writes in whichever realm its call names.
+Every decision is a check of the account service's relation store (`POST /relations/check` and
+`/relations/checks`), asked for `user:<account>`; the calendar keeps no rule, role or list of people of its
+own (`docs/design.md`, 「Who reaches what」). A service-token call acts as the account it names and owns
+nothing where it names none. A check the store does not answer is 503 `access-unchecked`.
 
 ## Removing an account or a company
 
-The platform administrator deleting an account or an organisation unit for good takes the realm the calendar keeps
-of it (`docs/design.md`, 「Two realms, kept apart」). These routes stand outside the console face's guard: the service
-token reaches them, and the console credential only with `Owner-Role` `administrator`; any other caller is 403
-`forbidden`. An account, a unit and a company are their ids as the account service names them, positive decimal
+Deleting an account or an organisation unit for good takes the realm the calendar keeps of it
+(`docs/design.md`, 「Two realms, kept apart」). These routes stand outside the console face's guard: the service
+token reaches them, and the console credential only for a reader the relation store gives `admin` on
+`platform:root`; any other caller is 403 `forbidden`. An account, a unit and a company are their ids as the account service names them, positive decimal
 digits; any other is 400 `bad-request`.
 
 | Method | Path | Does |
@@ -114,12 +107,12 @@ A calendar is `id`, `realm`, `company` (null in the `mine` realm), `name`, `colo
 `hidden`, `creator`, `createdAt`; `writers` and `tell` are null in the `mine` realm. A realm whose brain holds
 no live calendar answers one made on the read: `mine` → 「내 일정」 `primary`, id `mine`; `organization` →
 「조직 일정」 `info`, id `organization`, in each company (the names are settings, 「Settings」, which the
-deployment sets to these words; the repository's defaults are English). The administrator's read of a realm
-not his own makes none, and answers the calendars that stand there, none where none does (「What the
-administrator writes」). `hidden` is the caller's own: a PATCH of it hides or
+deployment sets to these words; the repository's defaults are English). A read by a caller who does not
+write in the realm makes none, and answers the calendars that stand there, none where none does. `hidden` is the caller's own: a PATCH of it hides or
 shows the calendar for the caller's account alone and is open to every account that writes in the realm. In
-the `organization` realm, making a calendar is the administrator's, and changing its `name`, `color`, `writers` or
-`tell` or retiring it the administrator's and its creator's; anyone else is 403 `not-a-writer`. A `color`,
+the `organization` realm, making a calendar takes `admin` on the company, and changing its `name`, `color`,
+`writers` or `tell` or retiring it `owner` or `admin` on the calendar, its creator owning it; anyone else is 403
+`not-a-writer`. `writers` is `owner`, `creator` or `everyone`; `administrator` is read as `owner`. A `color`,
 `writers` or `tell` outside its words, or a blank name, is 400 `bad-request`; a calendar the realm does not
 hold live is 404 `not-found`.
 
@@ -145,10 +138,10 @@ is given); a title is one line. A write under a calendar the caller may not writ
 end not after the start is 422 `end-before-start`; an unknown calendar is 422 `unknown-calendar`; a span over
 92 days or ending before it starts is 422 `span-too-long`; an `occurrence` that is not one of the event's is
 422 `not-an-occurrence`; an event the realm does not hold live is 404 `not-found`; a field outside its shape
-or its words is 400 `bad-request`. In the `organization` realm a calendar whose `writers` is `administrator`
-is written by the administrator alone, one whose `writers` is `creator` takes new events from every account
-and a change or a cancellation from the administrator and the event's creator, and one whose `writers` is
-`everyone` from every account.
+or its words is 400 `bad-request`. In the `organization` realm a calendar whose `writers` is `owner`
+is written by those holding `editor` on it alone, its owner and those who govern it; one whose `writers` is
+`creator` takes new events from every account of the company and a change or a cancellation from those and
+the event's creator; and one whose `writers` is `everyone` from every account of the company.
 
 Every write is idempotent on `id`: a POST that names an `id` the realm already holds answers 200 with the
 event as it stands after the write (the console's offline replay sends the same write twice).
@@ -179,15 +172,14 @@ calendar's code names no unit, and treats every source alike.
   characters; null, empty or absent where it has none. `company` is the id of the company the item belongs
   to, as the account service names its unit (1 to 64 letters, digits, `-` and `_`); null, empty or absent
   where it belongs to none. A unit sends the company of every item it has one for: a schedule with none is
-  read by the platform administrator alone, in the `platform` company. The calendar does not ask whether a
+  read in the `platform` company alone, by those the relation store gives `viewer` on it. The calendar does not ask whether a
   company stands. `private` (default `false`) says the schedule is its assignee's alone: it stands in the
   assignee's `mine` realm and in no `organization` realm, so no other reader of the company, nor of the
   `platform` company, is answered it. A private schedule names both its `assignee` and its `company`.
 - **A schedule read** is `sourceId`, `itemId`, `realm` (the realm it is read in), `company` (`platform`
   where it was sent with none), `title`, `start`, `end`, `allDay`, `link`, `assignee` (null where none),
   `private`, `own`, `createdAt`, `changedAt`. `own` says the schedule's `assignee` is the reader's account: the
-  account the call acts for in either realm, never one the administrator reads in place of his own, so his read
-  of another account's `mine` realm marks none; a unit's write is answered with `own` false.
+  account the call acts for in either realm; a unit's write is answered with `own` false.
 - **The ids.** A `sourceId` and an `itemId` are each 1 to 64 letters, digits, `-` and `_`; a unit writes
   under its own source and keeps its own item ids, so a schedule is known by the pair alone.
 - **Writes are idempotent.** A write that names what already stands keeps it and answers 200; a delete of a
@@ -204,8 +196,8 @@ calendar's code names no unit, and treats every source alike.
   「The tool」); a console call to one is 403 `forbidden`.
 - **Who reads.** Every console reader reads every source. In the `organization` realm a read answers every
   schedule of the company but the private ones (「Companies」); in the `mine` realm only the schedules of the
-  account's own company whose `assignee` is the account, private or not (「Realms」), so the administrator reads a
-  private schedule where he reads its assignee's realm, and nowhere else. `hidden` is the caller's own for the realm in the path, as a
+  account's own company whose `assignee` is the account, private or not (「Realms」), so a private schedule is read
+  by its assignee alone. `hidden` is the caller's own for the realm in the path, as a
   calendar's is: a PATCH of it hides or shows the source's schedules in that realm for the caller's account
   alone. A read answers the hidden ones as well; the screen leaves them off the grid.
 - **Refusals.** An id, a title, a link, an assignee, a company or a colour outside its shape, a private
@@ -217,7 +209,7 @@ calendar's code names no unit, and treats every source alike.
 ## Resources and bookings
 
 A company's resources and their bookings (`docs/design.md`, 「Resources and bookings」), in its
-`organization` realm and read by its company alone (「Companies」); a booking also stands in its booker's
+`organization` realm and read by those who read the company (「Companies」); a booking also stands in its booker's
 `mine` realm.
 
 | Method | Path | Does |
@@ -238,10 +230,8 @@ A company's resources and their bookings (`docs/design.md`, 「Resources and boo
 - **A resource** is `id`, `company`, `name`, `kind`, `place`, `seats`, `approval`, `keepers`, `creator`,
   `createdAt`, `changedAt`. `name`, `kind` and `place` are one line each, `name` and `kind` not blank;
   `seats` a whole number from 1 to 10000; `keepers` the account keys of people of the company, at least one
-  where `approval` is `true`. Making, changing and retiring a resource is a head of the company's (the
-  delegation chain's reach over the company's link of the kind `calendar.resources`, which a head of the
-  company or of a unit above it writes) and, in his own company, the administrator's;
-  anyone else is 403 `not-a-writer`, and the administrator in another company 403 `forbidden`. A keeper of another company, or standing in none, is 422 `not-in-company`.
+  where `approval` is `true`. Making, changing and retiring a resource takes `admin` on the company; anyone
+  else is 403 `not-a-writer`. Its creator owns it and its keepers hold `editor` on it. A keeper of another company, or standing in none, is 422 `not-in-company`.
 - **A booking** is `id`, `realm`, `company`, `resourceId`, `title`, `start`, `end` (local ISO datetimes,
   `end` after `start`), `allDay`, `repeat` (as an event's), `occurrence` (as an event's), `booker`,
   `setBy` (the supervisor whose tool session booked it for the booker, whose voice tells the booker the
@@ -250,11 +240,10 @@ A company's resources and their bookings (`docs/design.md`, 「Resources and boo
   keeps it), `state` (`requested`, `booked` or `refused`), `decidedBy`, `decidedAt`, `reason` (each null
   where none), `createdAt`, `changedAt`. A write's title is one line, not blank; its `id` as an event's. An all-day
   booking holds its days whole.
-- **Who books.** Any account of the company books, as the booker; the booker and a keeper of the resource
-  change and cancel; a keeper alone decides. Anyone else is 403 `not-a-writer`, and a decision by one who
-  keeps no such resource 403 `not-a-keeper`. A booking is made in its booker's own company: one written in
-  another is 403 `not-a-writer`. The administrator reads every company's bookings, and his every write in
-  another company is 403 `forbidden` (「What the administrator writes」).
+- **Who books.** Anyone who writes in the company books, as the booker, who owns the booking; `owner` on
+  the booking or `editor` on its resource changes and cancels it; `editor` on the resource decides. Anyone
+  else is 403 `not-a-writer`, and a decision by one who keeps no such resource 403 `not-a-keeper`. A write in
+  a company the caller reads and does not write in is 403 `forbidden`.
 - **The state a write leaves.** On a resource whose `approval` is `true`, a booking made by anyone but a
   keeper stands `requested`, and a change of its `start`, `end`, `allDay`, `repeat` or `resourceId` by
   anyone but a keeper makes it `requested` again; otherwise it stands `booked`. A decision approving makes
@@ -304,14 +293,11 @@ title, `said.order` opening on the marker `CALENDAR ALARM.` and then the data al
 title, its start, its calendar and realm, how late it is where it is late, that a reminder of it was asked
 for, and whom it is for. The turn carries no instruction; how a quiet instruction is answered stands in the
 receiving session's own rules. Who is told: in the `mine` realm the account; in the `organization` realm the
-calendar's `tell`: `creator` the event's creator, `everyone` every account holding a `mine` realm that stands
-in the calendar's company (the owner alone in the `platform` company), `nobody` none. Where each is told: the
-owner's private room (the receiver's `GET /owner`) for the owner's account (the account the account service
-links to the owner's sender); for a member, the room numbered as one of the senders the account service links
-to the member's account (`GET /users/{user}`) that the receiver holds registered (`GET /rooms/{roomId}`), else
-the private room the receiver keeps for the member's own BMO (of the rooms `GET /accounts/{account}/rooms`
-lists, the lowest numbered whose `GET /rooms/{roomId}` names the account as its `privateOf`), else the owner's
-private room naming the member. One room is told once, naming every account it is told for. A
+calendar's `tell`: `creator` the event's creator, `everyone` every account holding a `mine` realm that the
+relation store gives `owner` on the company (none in the `platform` company), `nobody` none. Where each is
+told: the account's own private room, of the rooms `GET /accounts/{account}/rooms` lists the lowest numbered
+whose `GET /rooms/{roomId}` names the account as its `privateOf`; an account with none is told nowhere, and
+that is logged. One room is told once, naming every account it is told for. A
 telling the receiver refuses or does not answer keeps no mark, and the next beat tells it again.
 
 ## A person's Outlook day
@@ -371,8 +357,8 @@ the calendar chooses within it.
 
 - **The bundle.** Named `calendar`, its title the word `calendar.title` and a month icon, its screens under
   `/calendar`, relayed as the service `calendar` with the whole API under the prefix `/`.
-- **Its readers.** Every member and administrator, each with an owner key: the `mine` realm is the reader's
-  own account (「Realms」).
+- **Its readers.** Every signed-in reader, with an owner key: the `mine` realm is the reader's own account
+  (「Realms」); the role grants nothing (「Who reaches what」).
 - **What it reads.** The event stream (「Events the calendar publishes」), whose `alarm.told` and
   `booking.decided` a console raises as a notice, and the console's people directory, where a resource's
   keepers are chosen. No WebSocket, no share page, no sidebar count, no other service called and no route
@@ -396,8 +382,9 @@ the change is the whole event's), `alarm.told` (`realm`, `company`, `eventId`, `
 (`company`, `resourceId`), `booking.changed` (`company`, `bookingId`, `booker`) and `booking.decided`
 (`company`, `bookingId`, `state`, `title`), `company` null in the `mine` realm. A console reader is given every
 source's events, its own account's `mine` events, its own company's `organization` events and the
-`booking.decided` of its own bookings; the administrator every company's; the service token reads every
-one. A private schedule's `schedule.changed` is given to its assignee alone, and to the company's readers as
+`booking.decided` of its own bookings, and every company's `organization` events where the relation store gives
+it `viewer` on the company; the service token reads the events of the account it names, and every source's
+alone where it names none. A private schedule's `schedule.changed` is given to its assignee alone, and to the company's readers as
 well where the change makes it private or opens it to the company. The service keeps the events since it started, at most the last 1000, numbered upward from its start's
 moment in milliseconds times 1000; a resume from before them is 410 `gone`. The console refreshes the
 visible span on `event.changed`, `schedule.changed` and `booking.changed`, reads the calendars, sources and
@@ -441,15 +428,13 @@ deployment writes before the flip with `bmo-calendar tool-env`.
 | a realm removed for good | brain `DELETE /brains/{brainId}` |
 | calendars, events, sources, schedules, resources, bookings and the move's record read, written, versioned, retired | brain `GET /memories`, `POST /memories`, `POST /memories/{id}/versions`, `PATCH /memories/{id}` |
 | the brain's changes followed | brain `GET /events` (`memory.written`, `memory.moved`, `scope=brain:<id>`) |
-| an alarm told | receiver `POST /instructions`; the owner's sender and room from `GET /owner`; a member's room by `GET /rooms/{roomId}`, else their own BMO's by `GET /accounts/{account}/rooms` |
+| an alarm told | receiver `POST /instructions`, in the account's own private room found by `GET /accounts/{account}/rooms` and `GET /rooms/{roomId}` |
 | whose account a tool session's holder acts for | receiver `GET /acting-account?supervisor={supervisorName}` (its `account`, the account agency registers as the supervisor's owner; 404 `unknown-supervisor` and 409 `no-owner-account`·`units-supervisor` are refusals, and the call goes with them) |
-| whose account the deployment's own hand has | receiver `GET /acting-account` naming no supervisor (the platform administrator's) |
-| whose account is whose | the account service `GET /senders/{sender}/user` (the owner's account), `GET /users/{user}` (a member's name and senders) |
+| an account's name | the account service `GET /users/{user}` |
 | an account's company | the account service `GET /users/{user}/unit` (its `company`; a 404 is no company) |
-| the companies the administrator reads | the account service `GET /units`, with the caller's owner key and role, the platform administrator's own for a service-token call naming no account |
 | the company a unit stands in | the account service `GET /units/{unit}` (its `company`, the unit's own where it names none) |
 | a company's picture | the account service `GET /units/{unit}/picture`, the bytes as they came with their type, a 404 reading as no picture kept |
-| whether an account keeps its company's resources | the account service's delegation chain: the kind `calendar.resources` declared by `PUT /chain/kinds/calendar.resources` (`levels` `unit`, `unitPermission` `manage`, `declaredBy` `bmo-calendar`) the first time a keeper is judged, then `GET /chain/kinds/calendar.resources/links/unit:{company}` with the account in `Owner-Key`, its `writable` saying whether the account writes the company's link, as a head of the company or of a unit above it does |
+| who reaches what | the account service's relation store: `POST /relations/check` and `POST /relations/checks` to ask, `PUT /relations` and `DELETE /relations` to write a company's, a calendar's, an event's, a resource's or a booking's relations (「Who reaches what」) |
 | Outlook offered as a service read on a node | the account service `PUT /node-services/outlook` (`key`, `label` `Outlook`, `nodeProbe`), as the calendar starts and again after a growing wait while it is not taken |
 | which node an account chose for Outlook | receiver `GET /chat/accounts/{account}?via=outlook` (its `node` where `mode` is `node`; a 404 is no choice) |
 | an account's own machine, where it chose no node for Outlook | agency `GET /person-nodes` (each `ownerAccount`, `node`, `own`) |
@@ -498,8 +483,7 @@ Beside the common codes of bmo-chat's `docs/conventions.md` (`bad-request`, `una
 
 `upstream-failed` (502) is the brain, the receiver, the account service, agency or the node service answering a
 failure, or a node's command answering nothing that reads;
-`access-unchecked` (503) is a keeper of a company's resources judged while the account service does not answer
-the chain, so nothing was allowed;
+`access-unchecked` (503) is a relation the account service's store did not answer, so nothing was allowed;
 `not-ready` (503) is a realm asked for before the service has read the brain once and finished the move
 into companies (`docs/design.md`, 「The move into companies」).
 

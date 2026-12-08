@@ -1,15 +1,15 @@
 import { computed, ref } from "vue";
 
-import { administers, booksIn, currentCompany, firstCompany, writesIn } from "../domain/companies";
+import { choosesAmong, booksIn, currentCompany, firstCompany, writesIn } from "../domain/companies";
 import { createAppComposable } from "./shared";
 import { useCalendarApi } from "./useCalendarApi";
 
 import type { Company } from "../../shared/types";
 
-// The administrator's choice of company (`docs/design.md`, 「The console」): the company the screen's address
-// names, among the companies the reader reads, read once for both of the bundle's screens while the console
-// stands; an address naming none, or one he does not read, reads his own. A member reads one company, its own,
-// and is offered no choice and sends none, whatever the address names. Whether the reader writes in its
+// The reader's choice of company (`docs/design.md`, 「The console」): the company the screen's address names,
+// among the companies the reader reads, read once for both of the bundle's screens while the console stands;
+// an address naming none, or one the reader does not read, reads its own. A reader of one company is offered
+// no choice and sends none, whatever the address names. Whether the reader writes in its
 // organization realm, makes, changes and retires resources, and books, is the company read's.
 
 const _useCompanies = () => {
@@ -23,7 +23,7 @@ const _useCompanies = () => {
   // The company the screen's address names, none where it names none.
   const asked = ref<string | null>(null);
 
-  const administrator = computed(() => administers(companies.value));
+  const chooses = computed(() => choosesAmong(companies.value));
   const chosen = computed(() => companies.value.find((one) => one.id === company.value) ?? null);
   /** The company the organization realm is read in: the one chosen, else the reader's own. */
   const current = computed(() => currentCompany(companies.value, company.value));
@@ -46,11 +46,11 @@ const _useCompanies = () => {
   }
 
   // The company read as the address asks: before the companies are read, the one it names, which the read
-  // then settles; once they are, the one it names where the administrator reads it, else his own, and none
+  // then settles; once they are, the one it names where a reader who chooses reads it, else its own, and none
   // for anyone else, a list that did not answer among them, as a read naming none reads.
   function settle(): void {
     if (!companiesRead.value) setCompany(asked.value);
-    else if (!administers(companies.value)) setCompany(null);
+    else if (!choosesAmong(companies.value)) setCompany(null);
     else setCompany(companies.value.some((one) => one.id === asked.value) ? asked.value : firstCompany(companies.value));
   }
 
@@ -84,7 +84,7 @@ const _useCompanies = () => {
     settle();
   }
 
-  return { companies, companiesRead, administrator, company, chosen, current, manages, books, writes, switches, loadCompanies, followAddress };
+  return { companies, companiesRead, chooses, company, chosen, current, manages, books, writes, switches, loadCompanies, followAddress };
 };
 
 export const useCompanies = createAppComposable(_useCompanies);

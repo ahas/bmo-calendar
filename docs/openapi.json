@@ -515,7 +515,7 @@
             "type": "string"
           },
           "manages": {
-            "description": "Whether the caller makes, changes and retires its resources: the administrator and a head of the company,\neach in their own company.",
+            "description": "Whether the caller makes, changes and retires its resources: the relation store's `admin` on its\norganization realm; never in the platform's own.",
             "type": "boolean"
           },
           "name": {
@@ -533,7 +533,7 @@
             ]
           },
           "writes": {
-            "description": "Whether the caller writes in its organization realm: its own, and for the administrator the platform's own.",
+            "description": "Whether the caller writes in its organization realm: the relation store's `editor` on it; never in the\nplatform's own, which nobody owns.",
             "type": "boolean"
           }
         },
@@ -1576,7 +1576,7 @@
             "type": "string"
           },
           "own": {
-            "description": "Whether its assignee is the reader's account: the account the call acts for, never one the administrator\nreads in place of his own; false in the answer to a unit's write.",
+            "description": "Whether its assignee is the reader's account, the account the call acts for; false in the answer to a\nunit's write.",
             "type": "boolean"
           },
           "private": {
@@ -1656,7 +1656,7 @@
           },
           "company": {
             "default": null,
-            "description": "The id of the company the item belongs to, as the account service names its unit; null, empty or absent\nwhere it belongs to none, which the platform administrator alone reads.",
+            "description": "The id of the company the item belongs to, as the account service names its unit; null, empty or absent\nwhere it belongs to none: then it is read in its assignee's `mine` realm, and in the platform's own\norganization realm by those the relation store lets read that.",
             "type": [
               "string",
               "null"
@@ -1739,7 +1739,7 @@
           },
           "company": {
             "default": null,
-            "description": "The id of the company the item belongs to, as the account service names its unit; null, empty or absent\nwhere it belongs to none, which the platform administrator alone reads.",
+            "description": "The id of the company the item belongs to, as the account service names its unit; null, empty or absent\nwhere it belongs to none: then it is read in its assignee's `mine` realm, and in the platform's own\norganization realm by those the relation store lets read that.",
             "type": [
               "string",
               "null"
@@ -1901,7 +1901,7 @@
           },
           {
             "const": "everyone",
-            "description": "Every account of the calendar's company holding a `mine` realm; the owner in the platform's own realm.",
+            "description": "Every account of the calendar's company holding a `mine` realm; nobody in the platform's own realm.",
             "type": "string"
           },
           {
@@ -2055,13 +2055,13 @@
         "description": "Who writes an organization calendar's events.",
         "oneOf": [
           {
-            "const": "administrator",
-            "description": "The administrator alone.",
+            "const": "owner",
+            "description": "The calendar's owner and those the relation store lets govern it alone. A calendar written before\nthe word changed reads `administrator` as this.",
             "type": "string"
           },
           {
             "const": "creator",
-            "description": "Every account adds; the administrator and the event's creator change and cancel.",
+            "description": "Every writer of the company adds; an event's creator, the calendar's owner and those governing it change\nand cancel.",
             "type": "string"
           },
           {
@@ -3796,13 +3796,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -3988,13 +3988,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -4321,13 +4321,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -4485,13 +4485,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -4676,13 +4676,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -4855,13 +4855,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -5010,13 +5010,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -5188,13 +5188,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -5347,13 +5347,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -5516,13 +5516,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -5637,10 +5637,10 @@
                 }
               }
             },
-            "description": "`not-ready`: the service has not read the brain and moved it into companies yet\n`access-unchecked`: the account service did not answer who heads a company, so nothing was allowed"
+            "description": "`not-ready`: the service has not read the brain and moved it into companies yet\n`access-unchecked`: the account service did not answer a relation check, so nothing was allowed"
           }
         },
-        "summary": "The companies the caller reads, its own first; for the administrator every company and the platform's own last. The organization realm alone.",
+        "summary": "The companies the caller reads as the relation store answers it, its own first and the platform's own last. The organization realm alone.",
         "tags": [
           "companies"
         ],
@@ -5844,13 +5844,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -6201,13 +6201,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -6365,13 +6365,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -6699,13 +6699,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -6840,10 +6840,10 @@
                 }
               }
             },
-            "description": "`not-ready`: the service has not read the brain and moved it into companies yet\n`access-unchecked`: the account service did not answer who heads a company, so nothing was allowed"
+            "description": "`not-ready`: the service has not read the brain and moved it into companies yet\n`access-unchecked`: the account service did not answer a relation check, so nothing was allowed"
           }
         },
-        "summary": "Make a resource: the administrator's and a head of the company's.",
+        "summary": "Make a resource: for those the relation store gives `admin` on the company's realm.",
         "tags": [
           "bookings"
         ],
@@ -7107,13 +7107,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -7221,7 +7221,7 @@
                 }
               }
             },
-            "description": "`not-ready`: the service has not read the brain and moved it into companies yet\n`access-unchecked`: the account service did not answer who heads a company, so nothing was allowed"
+            "description": "`not-ready`: the service has not read the brain and moved it into companies yet\n`access-unchecked`: the account service did not answer a relation check, so nothing was allowed"
           }
         },
         "summary": "Retire a resource and cancel its standing bookings.",
@@ -7267,13 +7267,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -7398,7 +7398,7 @@
                 }
               }
             },
-            "description": "`not-ready`: the service has not read the brain and moved it into companies yet\n`access-unchecked`: the account service did not answer who heads a company, so nothing was allowed"
+            "description": "`not-ready`: the service has not read the brain and moved it into companies yet\n`access-unchecked`: the account service did not answer a relation check, so nothing was allowed"
           }
         },
         "summary": "Change the fields named of a resource.",
@@ -7610,13 +7610,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"
@@ -7776,13 +7776,13 @@
             }
           },
           {
-            "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
             "in": "query",
             "name": "account",
             "required": true,
             "schema": {
               "default": null,
-              "description": "The account, by its key: the one a service-token call acts for, or the one whose mine realm the\nadministrator's console call reads; a member's is not read.",
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
               "type": [
                 "string",
                 "null"

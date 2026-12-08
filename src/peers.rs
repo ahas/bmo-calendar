@@ -478,20 +478,10 @@ impl BrainCalls<'_> {
   }
 }
 
-/// The receiver's owner: the owner as a sender, and the private room. It names where to post a line for the
-/// owner; it is no identity the calendar acts as, which is `acting_account`'s to say.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Owner {
-  pub sender_id: i64,
-  pub room: i64,
-}
-
 /// A user of the account service.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct User {
   pub name: Option<String>,
-  pub senders: Vec<i64>,
 }
 
 /// A user id, which the account service may write as a number or a string.
@@ -501,11 +491,6 @@ fn key_of(value: &Value) -> Option<String> {
     Value::Number(number) => Some(number.to_string()),
     _ => None,
   }
-}
-
-/// The receiver's owner.
-pub async fn owner(http: &Http, settings: &Settings) -> Result<Owner, CallFault> {
-  call(http, &receiver(settings)?, Method::GET, "/owner", &[], None).await
 }
 
 /// What the receiver says of one room it holds: whether it is registered, and whose private room it is.
@@ -554,48 +539,28 @@ pub async fn instruct(http: &Http, settings: &Settings, body: &Value) -> Result<
   call(http, &receiver(settings)?, Method::POST, "/instructions", &[], Some(body)).await
 }
 
-/// The account a sender is linked to, where one is.
-pub async fn sender_user(
-  http: &Http,
-  settings: &Settings,
-  sender: i64,
-) -> Result<Option<String>, CallFault> {
-  let path = format!("/senders/{sender}/user");
-  match call::<Value>(http, &accounts(settings)?, Method::GET, &path, &[], None).await {
-    Ok(answer) => Ok(key_of(&answer["user"])),
-    Err(fault) if fault.status() == Some(404) => Ok(None),
-    Err(fault) => Err(fault),
-  }
-}
-
-/// A user's name and senders, where the user stands.
+/// A user's name, where the user stands.
 pub async fn user(http: &Http, settings: &Settings, user: &str) -> Result<Option<User>, CallFault> {
   let path = format!("/users/{user}");
   match call::<Value>(http, &accounts(settings)?, Method::GET, &path, &[], None).await {
     Ok(answer) => Ok(Some(User {
       name: answer["name"].as_str().map(str::to_owned),
-      senders: answer["senders"]
-        .as_array()
-        .map(|all| all.iter().filter_map(Value::as_i64).collect())
-        .unwrap_or_default(),
     })),
     Err(fault) if fault.status() == Some(404) => Ok(None),
     Err(fault) => Err(fault),
   }
 }
 
-/// The account a call acts as, as the receiver says (`GET /acting-account`): for a supervisor named, the account
-/// the agency registers as its owner and never another's; with none named, the platform administrator the account
-/// service names, which is the deployment's own hand. `None` where the receiver refuses the name for want of an
-/// account (404 `unknown-supervisor`, 409 `no-owner-account`, 409 `units-supervisor`) or names no administrator,
-/// since a supervisor of no account stands for nobody and is refused rather than handed another's.
+/// The account a supervisor's call acts as, as the receiver says (`GET /acting-account`): the account the agency
+/// registers as its owner and never another's. `None` where the receiver refuses the name for want of an account
+/// (404 `unknown-supervisor`, 409 `no-owner-account`, 409 `units-supervisor`), since a supervisor of no account
+/// stands for nobody and is refused rather than handed another's.
 pub async fn acting_account(
   http: &Http,
   settings: &Settings,
-  supervisor: Option<&str>,
+  supervisor: &str,
 ) -> Result<Option<String>, CallFault> {
-  let query: Vec<(&str, String)> =
-    supervisor.map(|name| ("supervisor", name.to_owned())).into_iter().collect();
+  let query = [("supervisor", supervisor.to_owned())];
   match call::<Value>(http, &receiver(settings)?, Method::GET, "/acting-account", &query, None).await {
     Ok(answer) => Ok(key_of(&answer["account"])),
     Err(fault) if matches!(fault.status(), Some(404) | Some(409)) => Ok(None),
@@ -721,44 +686,22 @@ pub async fn company_of(
   }
 }
 
-/// Every company the account service holds, asked as the administrator who calls.
-pub async fn companies(
+/// A company by its unit id as the account service names it: its name and picture; none where it does not stand.
+pub async fn company(
   http: &Http,
   settings: &Settings,
-  owner_key: &str,
-) -> Result<Vec<CompanyRef>, CallFault> {
-  let reach = accounts(settings)?;
-  let url = format!("{}/units", reach.address);
-  let response = send(
-    || {
-      http
-        .client(&reach.address)
-        .get(&url)
-        .bearer_auth(&reach.token)
-        .header("Owner-Key", owner_key)
-        .header("Owner-Role", "administrator")
-    },
-    reach.name,
-  )
-  .await?;
-  let answer: Value = answered(response, reach.name).await?;
-  Ok(
-    answer["units"]
-      .as_array()
-      .map(Vec::as_slice)
-      .unwrap_or_default()
-      .iter()
-      .filter(|unit| unit["parent"].is_null())
-      .filter_map(|unit| {
-        let id = key_of(&unit["id"])?;
-        Some(CompanyRef {
-          name: unit["name"].as_str().map_or_else(|| id.clone(), str::to_owned),
-          picture: text_of(&unit["picture"]),
-          id,
-        })
-      })
-      .collect(),
-  )
+  unit: &str,
+) -> Result<Option<CompanyRef>, CallFault> {
+  let path = format!("/units/{}", segment(unit));
+  match call::<Value>(http, &accounts(settings)?, Method::GET, &path, &[], None).await {
+    Ok(answer) => Ok(key_of(&answer["id"]).map(|id| CompanyRef {
+      name: answer["name"].as_str().map_or_else(|| id.clone(), str::to_owned),
+      picture: text_of(&answer["picture"]),
+      id,
+    })),
+    Err(fault) if fault.status() == Some(404) => Ok(None),
+    Err(fault) => Err(fault),
+  }
 }
 
 /// The company a unit stands in, as the account service places it; none where the unit does not stand.

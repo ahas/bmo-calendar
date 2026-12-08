@@ -15,6 +15,7 @@ use crate::model::{
   Memory, epoch_of, event_of, local_of, local_text, now_ms, parse_local, skipped, starts_between,
 };
 use crate::peers;
+use crate::relations;
 use crate::wire::{AlarmTold, Beat, Event, Realm, Tell, ToldAlarm, ToldBooking};
 
 /// How late an alarm is before it is named late: past the minute a beat stands for.
@@ -180,58 +181,70 @@ pub async fn tell_bookings(app: &Arc<App>) -> Result<Vec<ToldBooking>, ApiError>
   crate::bookings::tell_due(app).await
 }
 
-/// Whom one alarm is told: the accounts, by key, the owner as the empty key. An organization calendar that
-/// tells everyone tells the accounts of its company holding a `mine` realm; one of the platform's own realm
-/// the owner.
+/// Whom one alarm is told, by account key: the account of a `mine` realm; the event's creator, for an
+/// organization calendar that tells its creator; for one that tells everyone, the accounts holding a `mine`
+/// realm that the relation store gives `owner` on the company's realm. The platform's own realm is nobody's,
+/// so its alarms are told to nobody.
 async fn recipients(app: &App, one: &Due) -> Result<Vec<String>, String> {
   let company = match &one.realm {
     RealmKey::Mine(account) => return Ok(vec![account.clone()]),
-    RealmKey::Company(company) => Some(company),
-    RealmKey::Platform | RealmKey::NoCompany => None,
+    RealmKey::Company(company) => company,
+    RealmKey::Platform | RealmKey::NoCompany => {
+      eprintln!(
+        "bmo-calendar: the alarm of event {} stands in no one's realm and is told to nobody",
+        one.event.id
+      );
+      return Ok(Vec::new());
+    }
   };
-  match (one.tell, company) {
-    (Tell::Nobody, _) => Ok(Vec::new()),
-    (Tell::Creator, _) => Ok(vec![one.event.creator.clone()]),
-    (Tell::Everyone, None) => Ok(vec![String::new()]),
-    (Tell::Everyone, Some(company)) => {
+  match one.tell {
+    Tell::Nobody => Ok(Vec::new()),
+    Tell::Creator => Ok(
+      Some(one.event.creator.clone())
+        .filter(|creator| !creator.is_empty())
+        .into_iter()
+        .collect(),
+    ),
+    Tell::Everyone => {
       let holders: Vec<String> = match app.cache.lock() {
         Ok(cache) => cache.realms.keys().filter_map(|realm| realm.account().map(str::to_owned)).collect(),
         Err(_) => Vec::new(),
       };
-      let mut accounts = Vec::new();
-      for account in holders {
-        let own = peers::company_of(&app.http, &app.settings, &account)
-          .await
-          .map_err(|why| why.to_string())?;
-        if own.is_some_and(|own| own.id == *company) {
-          accounts.push(account);
-        }
-      }
-      Ok(accounts)
+      crate::api::own_realm(app, company).await.map_err(|why| why.error)?;
+      let object = relations::company_object(company);
+      let named: Vec<(String, relations::Tuple)> = holders
+        .into_iter()
+        .filter_map(|account| {
+          let subject = relations::user(&account)?;
+          Some((account, relations::Tuple::new(subject, relations::OWNER, object.clone())))
+        })
+        .collect();
+      let asked: Vec<relations::Tuple> = named.iter().map(|(_, tuple)| tuple.clone()).collect();
+      let held = relations::checks(app, &asked).await.map_err(|why| why.error)?;
+      Ok(
+        named
+          .into_iter()
+          .zip(held)
+          .filter(|(_, holds)| *holds)
+          .map(|((account, _), _)| account)
+          .collect(),
+      )
     }
   }
 }
 
-/// Whom a room is told an alarm for: an account, its name where known, and whether it has a room of its own.
+/// Whom a room is told something for: an account, and its name where known.
 pub struct Listener {
   account: String,
   name: Option<String>,
-  owner: bool,
-  own_room: bool,
 }
 
 impl Listener {
   /// Whom it is for, as an order names it.
   pub fn named(&self) -> String {
-    let who = match (&self.name, self.owner) {
-      (_, true) => "the owner".to_owned(),
-      (Some(name), false) => format!("{name} (account {})", self.account),
-      (None, false) => format!("the member with account {}", self.account),
-    };
-    if self.owner || self.own_room {
-      format!(" It is for {who}.")
-    } else {
-      format!(" It is for {who}, who has no room of their own here.")
+    match &self.name {
+      Some(name) => format!(" It is for {name} (account {}).", self.account),
+      None => format!(" It is for the member with account {}.", self.account),
     }
   }
 }
@@ -246,9 +259,10 @@ async fn tell_alarm(app: &App, one: &Due, occurrence: &str) -> Result<Vec<i64>, 
   .await
 }
 
-/// A telling for these accounts, the owner as the empty key, in every room it reaches, each room's order made
-/// for the listeners in it: an instruction on the receiver of sort `calendar`, in the voice of the supervisor
-/// `voice` names where one does, else of the room's default. Answers the rooms.
+/// A telling for these accounts, each in its own private room, the room's order made for the listeners in it:
+/// an instruction on the receiver of sort `calendar`, in the voice of the supervisor `voice` names where one
+/// does, else of the room's default. An account with no private room is told nowhere, and that is logged.
+/// Answers the rooms.
 pub async fn tell(
   app: &App,
   accounts: &[String],
@@ -257,44 +271,25 @@ pub async fn tell(
   kind: &str,
   order: impl Fn(&[Listener]) -> String,
 ) -> Result<Vec<i64>, String> {
-  let accounts = accounts.to_vec();
-  if accounts.is_empty() {
-    return Ok(Vec::new());
-  }
-  // The owner's sender and room are asked only to know which room a telling reaches: the receiver's `GET
-  // /owner` names where to post a line for the owner, and no account the calendar acts as.
-  let owner = peers::owner(&app.http, &app.settings).await.map_err(|why| why.to_string())?;
-  let owner_account = peers::sender_user(&app.http, &app.settings, owner.sender_id).await.ok().flatten();
   let mut rooms: BTreeMap<i64, Vec<Listener>> = BTreeMap::new();
-  for account in accounts {
-    let is_owner = account.is_empty() || owner_account.as_deref() == Some(account.as_str());
-    if is_owner {
-      let listeners = rooms.entry(owner.room).or_default();
-      if !listeners.iter().any(|listener| listener.owner) {
-        listeners.push(Listener {
-          account,
-          name: None,
-          owner: true,
-          own_room: true,
-        });
-      }
+  for account in accounts.iter().filter(|account| !account.is_empty()) {
+    let Some(room) = own_bmo_room(app, account).await else {
+      eprintln!(
+        "bmo-calendar: account {account} has no private room, so \"{summary}\" is told to it nowhere"
+      );
       continue;
-    }
-    let user = peers::user(&app.http, &app.settings, &account).await.ok().flatten();
-    let senders = user.as_ref().map(|user| user.senders.clone()).unwrap_or_default();
-    let room = match sender_room(app, &owner, &senders).await {
-      Some(room) => Some(room),
-      None => own_bmo_room(app, &owner, &account).await,
     };
-    let listener = Listener {
-      account,
-      name: user.and_then(|user| user.name),
-      owner: false,
-      own_room: room.is_some(),
-    };
-    let listeners = rooms.entry(room.unwrap_or(owner.room)).or_default();
-    if !listeners.iter().any(|standing| standing.account == listener.account) {
-      listeners.push(listener);
+    let name = peers::user(&app.http, &app.settings, account)
+      .await
+      .ok()
+      .flatten()
+      .and_then(|user| user.name);
+    let listeners = rooms.entry(room).or_default();
+    if !listeners.iter().any(|standing| standing.account == *account) {
+      listeners.push(Listener {
+        account: account.clone(),
+        name,
+      });
     }
   }
   let mut told = Vec::new();
@@ -319,23 +314,12 @@ pub async fn tell(
   Ok(told)
 }
 
-/// The first room one of a member's senders numbers that the receiver holds registered, leaving
-/// out the owner's room.
-async fn sender_room(app: &App, owner: &peers::Owner, senders: &[i64]) -> Option<i64> {
-  for &sender in senders.iter().filter(|sender| **sender != owner.room) {
-    if matches!(peers::room(&app.http, &app.settings, sender).await, Ok(Some(room)) if room.registered) {
-      return Some(sender);
-    }
-  }
-  None
-}
-
 /// The private room the receiver keeps for the account's own BMO: the lowest numbered of the account's rooms
-/// whose record names it the account's private room, leaving out the owner's room.
-async fn own_bmo_room(app: &App, owner: &peers::Owner, account: &str) -> Option<i64> {
+/// whose record names it the account's private room.
+async fn own_bmo_room(app: &App, account: &str) -> Option<i64> {
   let mut rooms = peers::account_rooms(&app.http, &app.settings, account).await.ok()?;
   rooms.sort_unstable();
-  for room in rooms.into_iter().filter(|room| *room != owner.room) {
+  for room in rooms {
     if matches!(peers::room(&app.http, &app.settings, room).await, Ok(Some(held)) if held.is_private_to(account))
     {
       return Some(room);

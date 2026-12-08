@@ -3,8 +3,8 @@
        foot. A draft's ghost follows the form as it is filled; an event changes only when it is saved.
        The date and time segments take every key but Tab, Escape among them, so Escape is caught on its
        way down and handed to whatever closes the form. Moving the start moves the end with it, so the
-       event keeps its length; the end alone changes its length. An event of a realm the reader only reads,
-       another company's for the administrator, is shown read-only: every field held, no save, no delete. -->
+       event keeps its length; the end alone changes its length. An event of a realm the reader only reads is
+       shown read-only: every field held, no save, no delete. -->
   <UForm
     ref="form"
     :state="state"

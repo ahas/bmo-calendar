@@ -2,7 +2,7 @@
   <!-- An event on the time grid: dragged by a mouse to move it, its foot dragged to stretch it, pressed to
        open its form. A received schedule opens its detail to read instead, and is never dragged or
        stretched; the reader's own booking is neither, and opens its booking's form, and an event of a realm
-       the reader only reads, another company's for the administrator, is neither and opens its form
+       the reader only reads is neither and opens its form
        read-only. Its calendar's, source's or booking's colour is its fill and stripe, its realm its mark; its
        words keep the page's own text colour. Where it stands narrow it sheds its marks and its end time
        before its title. -->

@@ -126,7 +126,7 @@ describe("visibility", () => {
 
 describe("a refused write", () => {
   test("a new event under a calendar the reader may not write is taken back with the refusal's words", async () => {
-    standIn = startStandIn({ calendars: { mine: [calendar("mine", "mine", "Mine")], organization: [calendar("organization", "board", "Board", { writers: "administrator" })] } });
+    standIn = startStandIn({ calendars: { mine: [calendar("mine", "mine", "Mine")], organization: [calendar("organization", "board", "Board", { writers: "owner" })] } });
     standIn.refused.add("organization:board");
 
     const { store, notices } = storeOver(standIn.call);
@@ -147,7 +147,7 @@ describe("a refused write", () => {
   test("a moved event the reader may not change goes back to where it stood", async () => {
     const row = eventRow("organization", "x", "board", "2026-11-03T09:00:00", "2026-11-03T10:00:00");
 
-    standIn = startStandIn({ calendars: { organization: [calendar("organization", "board", "Board", { writers: "administrator" })] }, events: { organization: [row] } });
+    standIn = startStandIn({ calendars: { organization: [calendar("organization", "board", "Board", { writers: "owner" })] }, events: { organization: [row] } });
     standIn.refused.add("organization:board");
 
     const { store, notices } = storeOver(standIn.call);
@@ -165,7 +165,7 @@ describe("a refused write", () => {
 
   test("a cancellation the reader may not make puts the event back", async () => {
     standIn = startStandIn({
-      calendars: { organization: [calendar("organization", "board", "Board", { writers: "administrator" })] },
+      calendars: { organization: [calendar("organization", "board", "Board", { writers: "owner" })] },
       events: { organization: [eventRow("organization", "x", "board", "2026-11-03T09:00:00", "2026-11-03T10:00:00")] }
     });
     standIn.refused.add("organization:board");

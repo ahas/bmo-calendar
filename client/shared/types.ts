@@ -16,7 +16,7 @@ export interface Company {
   picture?: string | null;
   /** The reader's own company. */
   own: boolean;
-  /** Whether the reader writes in the company's organization realm: the administrator reads another's alone. */
+  /** Whether the reader writes in the company's organization realm: as the account service's relations grant it. */
   writes: boolean;
   /** Whether the reader makes, changes and retires the company's resources. */
   manages: boolean;
@@ -28,7 +28,7 @@ export type CalendarColor = "primary" | "secondary" | "info" | "success" | "warn
 
 export const CALENDAR_COLORS: readonly CalendarColor[] = ["primary", "secondary", "info", "success", "warning", "error"];
 
-export type Writers = "administrator" | "creator" | "everyone";
+export type Writers = "owner" | "creator" | "everyone";
 
 export type Tell = "creator" | "everyone" | "nobody";
 

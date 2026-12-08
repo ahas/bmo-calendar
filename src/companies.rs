@@ -16,14 +16,14 @@ use axum::routing::get;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::api::{Answer, Named, Served, asked_organization, caller, query};
+use crate::api::{Answer, Named, Served, asked_organization, caller, own_realm, query};
 use crate::app::App;
 use crate::cache::RealmKey;
-use crate::chain;
 use crate::error::ApiError;
 use crate::model::{CALENDAR_TYPE, MIGRATION_TYPE, Memory};
 use crate::peers;
 use crate::realm::PLATFORM;
+use crate::relations;
 use crate::wire::{AccountQuery, Company, Page};
 
 /// The key the record of the move is kept under in the platform's brain.
@@ -49,73 +49,85 @@ async fn list_companies(
   let given = query(given)?;
   let asked =
     asked_organization(app, &headers, &realm, Named::of(given.account, given.holder_name, None)).await?;
+  let Some(subject) = asked.account.as_deref().and_then(relations::user) else {
+    return Ok(Json(Page {
+      items: Vec::new(),
+      more: false,
+    }));
+  };
   let own = match asked.account.as_deref() {
     Some(account) => peers::company_of(&app.http, &app.settings, account).await?,
     None => None,
   };
-  let mut items: Vec<Company> = Vec::new();
-  if let Some(own) = &own {
-    let manages = asked.caller.administrator
-      || match asked.account.as_deref() {
-        Some(account) => chain::keeps_resources(app, account, &own.id).await?,
-        None => false,
-      };
-    items.push(Company {
-      id: own.id.clone(),
-      name: own.name.clone(),
-      picture: own.picture.clone(),
-      own: true,
-      writes: true,
-      manages,
-    });
-  }
-  if !asked.caller.administrator {
-    return Ok(Json(Page { items, more: false }));
-  }
-  let mut others: BTreeMap<String, (String, Option<String>)> = BTreeMap::new();
-  let asker = match &asked.account {
-    Some(account) => Some(account.clone()),
-    // A call naming no account is the service token's own, the deployment's hand, whose account the receiver
-    // names for a call naming no supervisor: the platform administrator's, which reads every company.
-    None => peers::acting_account(&app.http, &app.settings, None).await?,
-  };
-  if let Some(asker) = asker {
-    for company in peers::companies(&app.http, &app.settings, &asker).await? {
-      others.insert(company.id, (company.name, company.picture));
-    }
-  }
+  // The companies the calendar keeps a realm for, the caller's own and the platform's own among them; which
+  // of them it reads, writes in and governs is the relation store's to say.
+  let mut candidates: BTreeSet<String> = BTreeSet::new();
   if let Ok(cache) = app.cache.lock() {
     for realm in cache.realms.keys() {
       if let RealmKey::Company(company) = realm {
-        others.entry(company.clone()).or_insert_with(|| (company.clone(), None));
+        candidates.insert(company.clone());
       }
     }
   }
-  // Another company's realm the administrator reads and writes nothing in; the service token writes in each.
-  let elsewhere = asked.caller.service;
-  let mut rest: Vec<Company> = others
-    .into_iter()
-    .filter(|(id, _)| own.as_ref().is_none_or(|own| own.id != *id))
-    .map(|(id, (name, picture))| Company {
-      id,
-      name,
-      picture,
-      own: false,
-      writes: elsewhere,
-      manages: elsewhere,
+  if let Some(own) = &own {
+    candidates.insert(own.id.clone());
+  }
+  candidates.insert(PLATFORM.to_owned());
+  for company in &candidates {
+    own_realm(app, company).await?;
+  }
+  let candidates: Vec<String> = candidates.into_iter().collect();
+  const ASKED: [&str; 3] = [relations::VIEWER, relations::EDITOR, relations::ADMIN];
+  let checks: Vec<relations::Tuple> = candidates
+    .iter()
+    .flat_map(|company| {
+      let object = relations::company_object(company);
+      let subject = subject.clone();
+      ASKED
+        .iter()
+        .map(move |relation| relations::Tuple::new(subject.clone(), relation, object.clone()))
     })
     .collect();
-  rest.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
-  items.extend(rest);
-  items.push(Company {
-    id: PLATFORM.to_owned(),
-    name: app.settings.calendars.platform_name.clone(),
-    // The platform's own realm is the calendar's, no company's unit; it keeps no picture.
-    picture: None,
-    own: false,
-    writes: true,
-    manages: false,
-  });
+  let answers = relations::checks(app, &checks).await?;
+  let mut items: Vec<Company> = Vec::new();
+  let mut platform = None;
+  for (company, held) in candidates.iter().zip(answers.chunks(ASKED.len())) {
+    if !held.first().copied().unwrap_or(false) {
+      continue;
+    }
+    let ours = company != PLATFORM;
+    let writes = ours && held.get(1).copied().unwrap_or(false);
+    let manages = ours && held.get(2).copied().unwrap_or(false);
+    if !ours {
+      platform = Some(Company {
+        id: PLATFORM.to_owned(),
+        name: app.settings.calendars.platform_name.clone(),
+        // The platform's own realm is the calendar's, no company's unit; it keeps no picture.
+        picture: None,
+        own: false,
+        writes,
+        manages,
+      });
+      continue;
+    }
+    let is_own = own.as_ref().is_some_and(|own| own.id == *company);
+    let named = match &own {
+      Some(own) if is_own => Some(own.clone()),
+      _ => peers::company(&app.http, &app.settings, company).await?,
+    };
+    let (name, picture) =
+      named.map_or_else(|| (company.clone(), None), |named| (named.name, named.picture));
+    items.push(Company {
+      id: company.clone(),
+      name,
+      picture,
+      own: is_own,
+      writes,
+      manages,
+    });
+  }
+  items.sort_by(|a, b| (!a.own, &a.name, &a.id).cmp(&(!b.own, &b.name, &b.id)));
+  items.extend(platform);
   Ok(Json(Page { items, more: false }))
 }
 
@@ -127,9 +139,8 @@ struct PictureQuery {
 
 /// A company's picture as the account service keeps it, served to the screens that list or choose companies
 /// through the console's relay (`docs/api.md`, 「Companies」): the bytes as they came, kept under the moment the
-/// address names. 404 where the company does not stand, keeps no picture, or stands in no company the reader
-/// reads; the reading is the companies list's own rule — a member its own company alone, the administrator and
-/// the service token every one.
+/// address names. 404 where the company does not stand, keeps no picture, or is no company the reader reads:
+/// the relation store's `viewer` on the company's realm, as the companies list asks it.
 async fn unit_picture(
   State(served): State<Served>,
   headers: HeaderMap,
@@ -142,15 +153,14 @@ async fn unit_picture(
   let company = peers::unit_company(&app.http, &app.settings, &unit)
     .await?
     .ok_or_else(|| ApiError::not_found("company"))?;
-  let reads = if caller.administrator {
-    true
-  } else {
-    let own = match caller.key.as_deref() {
-      Some(key) => peers::company_of(&app.http, &app.settings, key).await?,
-      None => None,
-    };
-    own.is_some_and(|own| own.id == company)
-  };
+  own_realm(app, &company).await?;
+  let reads = relations::holds_any(
+    app,
+    caller.key.as_deref(),
+    &[relations::VIEWER],
+    &relations::company_object(&company),
+  )
+  .await?;
   if !reads {
     return Err(ApiError::not_found("company"));
   }

@@ -1,4 +1,4 @@
-//! The platform administrator's deletion of an account or a company for good: the realm the calendar keeps of it,
+//! The deletion of an account or a company for good, by those who govern the platform: the realm the calendar keeps of it,
 //! counted and let go of (`docs/api.md`, 「Removing an account or a company」).
 
 use std::sync::Arc;
@@ -9,14 +9,12 @@ use axum::routing::{delete, get};
 use axum::{Json, Router};
 use std::collections::BTreeMap;
 
-use crate::api::{Answer, Credential, Served, credential};
+use crate::api::{Answer, Credential, Served, credential, reader};
 use crate::app::App;
 use crate::cache::RealmKey;
 use crate::error::ApiError;
+use crate::relations;
 use crate::wire::{RemovalCounts, Removed, UnitRemovalQuery as UnitQuery};
-
-/// The role a console call names to reach a removal.
-const ADMINISTRATOR: &str = "administrator";
 
 /// The removal routes, outside the screens' guard.
 pub fn routes() -> Router<Served> {
@@ -27,21 +25,21 @@ pub fn routes() -> Router<Served> {
     .route("/org-units/{unit}", delete(remove_unit))
 }
 
-// The service token, or the console credential naming the administrator's role; anyone else is refused.
-fn administrator(app: &App, headers: &HeaderMap) -> Answer<()> {
+/// The service token, or the console credential whose reader the relation store gives `admin` on the
+/// platform's root; anyone else is refused.
+async fn may_remove(app: &App, headers: &HeaderMap) -> Answer<()> {
   if credential(app, headers)? == Credential::Service {
     return Ok(());
   }
-  let role = headers.get("owner-role").and_then(|value| value.to_str().ok()).map(str::trim);
-  if role == Some(ADMINISTRATOR) {
-    Ok(())
-  } else {
-    Err(
-      ApiError::forbidden("A removal is the platform administrator's alone.")
-        .who_may("the platform administrator, and the service token")
-        .next("Ask the platform administrator to remove it."),
-    )
+  let key = reader(headers)?;
+  if relations::holds_any(app, Some(&key), &[relations::ADMIN], relations::PLATFORM_ROOT).await? {
+    return Ok(());
   }
+  Err(
+    ApiError::forbidden("A removal is for those who govern the platform.")
+      .who_may("those the account service's relations let govern the platform, and the service token")
+      .next("Ask one of the platform's administrators to remove it."),
+  )
 }
 
 // An account's, a unit's or a company's id: positive decimal digits.
@@ -115,7 +113,7 @@ async fn account_removal(
   headers: HeaderMap,
   Path(account): Path<String>,
 ) -> Answer<Json<RemovalCounts>> {
-  administrator(&served.app, &headers)?;
+  may_remove(&served.app, &headers).await?;
   let realm = RealmKey::Mine(key(&account)?.to_owned());
   Ok(Json(RemovalCounts {
     counts: held(&served.app, Some(&realm), false).await?,
@@ -127,7 +125,7 @@ async fn remove_account(
   headers: HeaderMap,
   Path(account): Path<String>,
 ) -> Answer<Json<Removed>> {
-  administrator(&served.app, &headers)?;
+  may_remove(&served.app, &headers).await?;
   let realm = RealmKey::Mine(key(&account)?.to_owned());
   Ok(Json(Removed {
     removed: let_go(&served.app, Some(&realm), false).await?,
@@ -140,7 +138,7 @@ async fn unit_removal(
   Path(unit): Path<String>,
   Query(query): Query<UnitQuery>,
 ) -> Answer<Json<RemovalCounts>> {
-  administrator(&served.app, &headers)?;
+  may_remove(&served.app, &headers).await?;
   let realm = unit_realm(&unit, &query)?;
   Ok(Json(RemovalCounts {
     counts: held(&served.app, realm.as_ref(), true).await?,
@@ -153,7 +151,7 @@ async fn remove_unit(
   Path(unit): Path<String>,
   Query(query): Query<UnitQuery>,
 ) -> Answer<Json<Removed>> {
-  administrator(&served.app, &headers)?;
+  may_remove(&served.app, &headers).await?;
   let realm = unit_realm(&unit, &query)?;
   Ok(Json(Removed {
     removed: let_go(&served.app, realm.as_ref(), true).await?,

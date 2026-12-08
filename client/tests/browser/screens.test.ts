@@ -12,7 +12,7 @@ import type { Built, Width } from "./harness";
 
 // The bundle's screens drawn by a real browser (`docs/design.md`, 「The console」). The month grid at a desktop's width
 // with the console's navigation and right panel open, and at the narrowest phone's, standing inside the screen with no
-// word of its own cut and every event's title showing at least its first characters. For the platform administrator the
+// word of its own cut and every event's title showing at least its first characters. For a reader of several companies the
 // calendar screen holds the companies in its calendars' list, under the organization's heading: their skeleton until
 // they are read, the grid standing where it stays as they arrive, searched as it is typed, and at the narrowest phone's
 // in the calendars' sheet, which a choice closes. The booking screen stands beside the list of companies, its skeleton

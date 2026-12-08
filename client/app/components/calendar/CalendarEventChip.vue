@@ -3,7 +3,7 @@
        timed one, its words in the page's own text colour. Dragged a day at a time by a mouse; pressed to
        open its form. A received schedule opens its detail to read instead, and is never moved; the reader's
        own booking is never moved either, and opens its booking's form, nor is an event of a realm the reader
-       only reads, another company's for the administrator, which opens its form read-only.
+       only reads, which opens its form read-only.
        In a month cell its marks go by the cell's width, the screen's width elsewhere. Named whole for a reader who
        does not see it, however much of it is cut. -->
   <CalendarEventPopover v-slot="{ open }" :event="event" :disabled="suppressed" :anchored="anchored">

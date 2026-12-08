@@ -25,7 +25,7 @@ import type {
 // console's relay in the browser, to a stand-in in a test — so this module names no address and no fetcher.
 //
 // Every call in the organization realm reads the company the caller chose (`docs/api.md`, 「Companies」):
-// the administrator's choice, named in the query, and for every other reader none, so a member's call is
+// the choice of a reader of several companies, named in the query, and for every other reader none, so a member's call is
 // always its own company's. A call on a row the screen already holds — a calendar, an event, a booking, a
 // resource — names the row's own company instead, so a change goes to the company the row stands in
 // whichever company is chosen by the time it is sent.
@@ -66,7 +66,7 @@ function segment(value: string): string {
   return encodeURIComponent(value);
 }
 
-/** The company a call in the organization realm names: the administrator's choice, or null for none. */
+/** The company a call in the organization realm names: the reader's choice, or null for none. */
 export type CompanyChoice = () => string | null;
 
 /** What the free resources of a span are asked for (`docs/api.md`, 「Resources and bookings」). */

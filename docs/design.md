@@ -13,33 +13,53 @@ The owner's words: 「일정은 조직 공유가 가능했으면 함」 and 「�
 the unit of isolation (`STRUCTURE.md`, 「Accounts, companies and units」): nothing of one company is read
 from another.
 
-- **Mine (`mine`):** each console account's own calendars. Only that account writes them, and none but it
-  and the platform administrator reads them; its alarms reach that person.
+- **Mine (`mine`):** each console account's own calendars. Only that account reads and writes them; its
+  alarms reach that person.
 - **Organization (`organization`):** one for each company: its calendars, the schedules received for it,
-  its resources and their bookings. Every account standing in the company reads it, and an account of
-  another company reads nothing of it; who may write and who is told are settings of each calendar (by
-  default the administrator and the event's creator write; the creator is told).
+  its resources and their bookings. Who reads and writes it is the relation store's to say (「Who reaches
+  what」); who may write a calendar and who is told are settings of each calendar (by default its owner and
+  the event's creator write; the creator is told).
 - **A reader's company** is the company of the unit the account service places the account in
   (`GET /users/{user}/unit`), asked at every call that reaches the organization realm, so a person moved
   to another company reads the new one at once. An account standing in no company reads no company's
   realm and writes none.
 - **The platform's own organization realm** holds what belongs to no company: the sources, the schedules
   received with no company, and what the move into companies found no company for (「The move into
-  companies」). The platform administrator alone reads it.
-- **The platform administrator reads every company's realm,** naming the company; a read that names none is
-  the administrator's own company's, as anyone's is. He reads an account's own realm the same way, naming
-  the account.
-- **The administrator changes nothing of another's** (`STRUCTURE.md`, 「Accounts, companies and units」).
-  He writes in his own realms alone: his own account's, his own company's and the platform's own, which
-  belongs to no company and no person. A write of his in another account's realm or another company's is
-  refused, and his read of one makes nothing in it — no brain, no first calendar, no mark — so the person
-  or the company is shown nothing of having been read.
+  companies」). It belongs to no company and no person: those the relation store gives `viewer` on it read
+  it, and nobody writes in it.
+- **A call naming no account owns nothing.** The service token with no account reads no realm's rows and
+  writes in none; a read of a realm the caller does not own makes nothing in it — no brain, no first
+  calendar, no mark.
+
+## Who reaches what
+
+Every decision of who reads, writes, governs or keeps something is a check of the account service's relation
+store (`POST /relations/check`, `/relations/checks`); the calendar keeps no rule of its own, no role and no
+list of people. Its objects are `calendar/company:<company>`, `calendar/calendar:<company>/<id>`,
+`calendar/event:<company>/<id>`, `calendar/resource:<company>/<id>` and `calendar/booking:<company>/<id>`.
+
+- **What the calendar writes.** A company's realm is owned by its unit (`unit:<company> owner`), written
+  before its first check, so every person of the company reads and writes it and the heads above govern it.
+  A calendar, event, resource or booking is owned by the account that made it; a calendar's `writers` is a
+  relation of the company's unit on it (`everyone` → `editor`, `creator` → `member`, `owner` → none); a
+  resource's keepers hold `editor` on it.
+- **What it asks.** Reading a realm is `viewer`, writing in it `editor`, governing it (making an
+  organization calendar, keeping resources) `admin`. Setting or retiring a calendar is `owner` or `admin` on
+  it; adding an event is `editor` or `member` on its calendar, changing one `editor` on the calendar or
+  `owner` on the event; deciding a booking is `editor` on its resource, changing one `owner` on it or
+  `editor` on its resource. Removing an account or a company is the service token's, or `admin` on
+  `platform:root`. The store gives `admin` to the platform's administrators and to the heads of the units
+  above an owner; the calendar asks nothing about them.
+- **Unanswered is refused.** A check the store does not answer refuses the call (`access-unchecked`).
+- **Once at start** every calendar, event, resource and booking standing in the brain has its relations
+  written, recorded once as the memory `migration:relations` in the platform brain; one whose creator no
+  longer stands is logged and left ownerless.
 
 The realms are kinds of brain in the brain service, never one, each with `agentKey = calendar`: an
 account's realm is the brain keyed `accountKey = account:<Owner-Key>`; a company's organization realm the
 brain keyed `accountKey = company:<company id>`, the company's unit id as the account service names it; the
 platform's own the brain keyed `accountKey = organization`. The calendar unit makes a brain the first time a
-realm is written, and lets it go whole when the platform administrator deletes the account or the company for good
+realm is written, and lets it go whole when the account or the company is deleted for good
 (`docs/api.md`, 「Removing an account or a company」). A screen shows both realms on one grid and tells them apart by colour and a mark; a tool
 call names the realm it reads or writes.
 
@@ -64,7 +84,7 @@ flowchart TD
   `tell` and hidden marks, so every event stands under its calendar. A calendar leaves the platform brain
   once none of its events stays there.
 - **What stays.** An event or a calendar whose creator stands in no company, or whose creator is empty,
-  stays in the platform's own realm, read by the administrator alone. The received schedules are not
+  stays in the platform's own realm. The received schedules are not
   moved: each unit's next whole set places its schedules in their companies (「Received schedules」).
 - **Nothing is lost or told twice.** A moved memory is a first version in the company's brain carrying
   every label and the `validFrom` it had, then the platform's is moved to `done` naming the company it
@@ -81,7 +101,7 @@ flowchart TD
 
 - **A calendar** is a memory of type `calendar`: `key` `calendar:<id>`, `text` its name, labels `color`
   (one of the console's six: `primary`, `secondary`, `info`, `success`, `warning`, `error`), `realm`,
-  `writers` (organization only: `administrator`, `creator` or `everyone`), `tell` (organization only:
+  `writers` (organization only: `owner`, `creator` or `everyone`; `administrator` read as `owner`), `tell` (organization only:
   `creator`, `everyone` or `nobody`), `hidden` (the accounts that hid it from their grid, their Owner-Keys
   joined by commas, empty where none did), `creator` (the account that made it) and `createdAt` (epoch ms,
   the moment its first version was written).
@@ -135,7 +155,7 @@ flowchart TD
   A -->|names none| N[Platform brain: the schedule]
   B --> O[The company's organization realm: every schedule of it but the private ones]
   B --> M[Mine realm: the schedules assigned to the account, of its own company]
-  N --> X[The administrator alone]
+  N --> X[Its viewers alone]
 ```
 
 - **A source is data.** A unit pushes its dated items under a source id of its own choosing, each item by
@@ -151,12 +171,11 @@ flowchart TD
   copied into the account's brain, so the realms' brains stay apart.
 - **Private, the assignee's alone.** A unit may send a schedule as private, naming its assignee and its
   company: it is kept in that company's brain as any schedule is, but stands in the assignee's own realm alone,
-  left out of the company's organization realm, so neither the company's readers nor the administrator reading
-  the company see it. The administrator reads it only as he reads any account's own realm, naming the account,
-  and a change of it is announced to its assignee alone.
-- **No company, no reader but the administrator.** A schedule sent with no company stands in the platform's
-  own realm alone: no company reads it and no account's own realm shows it, until its unit sends it again
-  naming its company.
+  left out of the company's organization realm, so none of the company's readers see it, and a change of it
+  is announced to its assignee alone.
+- **No company, no company's reader.** A schedule sent with no company stands in the platform's own realm
+  alone: no company reads it and no account's own realm shows it, until its unit sends it again naming its
+  company.
 - **Read-only.** A schedule is changed only by its unit: the screen never moves, stretches, edits or
   cancels one, and a schedule is never told as an alarm.
 
@@ -166,8 +185,8 @@ A company books what it shares by the hour or the day: meeting rooms, reception 
 week or month, all day or repeating, some of them only once a keeper approves.
 
 - **A resource is the company's.** It has a name, a kind, a place, its seats, whether a booking of it needs
-  approval, and its keepers, accounts of the company. A head of the company and, in his own company, the
-  administrator make, change and retire resources; retiring one cancels its standing bookings with it.
+  approval, and its keepers, accounts of the company. Those who govern the company make, change and retire
+  resources; retiring one cancels its standing bookings with it.
 - **A booking is an event on a resource:** a title, a start, an end, all day or not, a repeat as an event
   repeats with its skipped occurrences, and its booker. Anyone of the company books, in that company alone;
   the booker and a keeper of the resource change or cancel it, a whole booking or one occurrence of a
@@ -204,16 +223,9 @@ unit beats once a minute and reads the due alarms from its cache; the moment it 
 due while it was down, once each, naming how late. Beside the marks the store keeps the moment of the last
 beat, which is how far back a beat looks; an event written after its alarm's moment and before its start is
 told at the next beat. The telling is the receiver's instruction route: an order for the
-supervisor in the recipient's room, the first of these that stands:
-
-1. the owner's private room, for the owner;
-2. for a member, the room numbered as one of the senders the account service links to the member's account,
-   where the receiver holds it registered;
-3. else the private room the receiver keeps for the member's own BMO: of the rooms the receiver lists for
-   their account, the lowest numbered whose record names it that account's private room. A member who stands
-   in the console alone is told here, since their one linked sender is their record identity, which numbers
-   no room;
-4. else the owner's private room, naming the member.
+supervisor in each recipient's own private room, the lowest numbered of the rooms the receiver lists for the
+account whose record names it that account's private room. An account with no private room is told nowhere,
+and that is logged; no other room or person is told in its place.
 
 The instruction names the supervisor whose tool session set the event, its `setBy`, as its `agentName`, so the
 supervisor that took the request tells it in its own voice; an event set from a screen names none, and the
@@ -224,8 +236,8 @@ The order opens on the marker `CALENDAR ALARM.` and carries the alarm's data alo
 its calendar and realm, how late it is and whom it is for — never an instruction; how a quiet instruction is
 answered stands in the receiving session's own rules, so the supervisor says it in its own words
 (「비모가 알려준다」). A repeating event's next occurrence is told when its moment comes; a cancelled event's
-pending alarm is told no more. An organization calendar that tells everyone tells the accounts of its own company; one in the
-platform's own realm tells the owner.
+pending alarm is told no more. An organization calendar that tells everyone tells the accounts the relation store gives `owner` on its
+company's realm, the people of the company; one in the platform's own realm tells nobody.
 
 ## The tool
 
@@ -316,8 +328,8 @@ does not see it. The sidebar holds the calendars, the companies and the
 layers alone, its last row reached by scrolling; a day is picked from the title in the toolbar, at every width, so
 no calendar of days stands in the sidebar.
 
-The 조직 일정 are the reader's company's. The administrator chooses among the companies he reads, 조직 목록, every company
-and the platform's own among them, his own named as his. On the calendar screen they stand in the sidebar itself,
+The 조직 일정 are the reader's company's. A reader the relation store lets read more than one company chooses among
+them, 조직 목록, the reader's own named as its own. On the calendar screen they stand in the sidebar itself,
 under the 조직 일정 heading and searched as it is typed: each company a row choosing it, the calendars and sources of
 the one chosen standing under its row. Each company's row in either list leads with the company's picture where
 it keeps one, and with the organization's mark at the same size where it keeps none (`docs/api.md`,
@@ -332,16 +344,16 @@ line under the list's head; the calendar screen's views, with no list's head bes
 On a phone the rest of the booking screen fills it and the list opens as a bottom drawer from a button at its head
 carrying the company chosen. The company chosen is the address's `company` (`?company=<id>`), kept as either
 screen moves through its views, days and parts and from one screen to the other, so a choice is a step of the
-history and a kept link opens the same company; an address naming none, or one he does not read, reads his own
-company. The grid, the layers and the bookings read the company chosen. A member reads his own company alone and
-is shown no company. Until the companies are read they stand as their skeleton: rows under the 조직 일정 heading on
+history and a kept link opens the same company; an address naming none, or one the reader does not read, reads its
+own company. The grid, the layers and the bookings read the company chosen. A reader of one company is shown no
+company. Until the companies are read they stand as their skeleton: rows under the 조직 일정 heading on
 the calendar screen, and on the booking screen the list beside the rest of the screen on a wide one and the
 skeleton of the button on a phone, so the rest of the screen stands at its final width from the first frame; they
-are laid aside once the read finds a member or answers nothing. With another company than his own chosen, its 조직
-일정 are read-only, its row marked so by a lock at its trailing edge, named 읽기 전용 in its tooltip, as a list marks a
+are laid aside once the read finds one company or answers nothing. With a company chosen the reader does not
+write in, its 조직 일정 are read-only, its row marked so by a lock at its trailing edge, named 읽기 전용 in its tooltip, as a list marks a
 state by a compact icon: its calendars are neither added, set nor hidden, nor its sources hidden, its events are
 neither drawn, moved nor changed, an event's form shows it with no save and no delete, and a new event goes into
-his own calendars alone. The platform's own stays his to write.
+the reader's own calendars alone. Nobody writes in the platform's own.
 
 Booking stands on its own screen in the same bundle, 예약, reached from the calendar screen's sidebar and
 back again. Its way back leaves the screen at once, to the calendar address it was entered from with the company
@@ -360,7 +372,7 @@ steps through them:
   whether it waits for approval. A span that meets a standing booking is not offered; a refusal of the write
   names the booking it met, by the title the service's refusal gives. On a phone a held finger stands for the
   press, as on the grid. A booking is made in the reader's own company alone: with another company chosen, the
-  administrator reads its bookings and is offered no span to book.
+  reader reads its bookings and is offered no span to book.
 - **My bookings.** The reader's own bookings standing from today over the coming year, one row each, by its
   next occurrence: a repeating booking stands once, naming how it repeats and its next date, so its
   occurrences never bury the rest. Each row carries its resource, its state and the way to change or cancel it
@@ -369,10 +381,9 @@ steps through them:
   year as four spans, and a booking further ahead is listed once it comes within the year.
 - **Requests.** For a keeper, the bookings waiting on the resources they keep, oldest first, each with its
   booker, its span and its resource, approved with one press or refused with a reason.
-- **Resources.** The company's heads and the administrator make, change and retire the resources of their own
-  company from the same screen, the screen's one create button adding a resource while this part is shown,
+- **Resources.** Those who govern the company make, change and retire its resources from the same screen, the screen's one create button adding a resource while this part is shown,
   choosing the keepers among the company's people through the console's people directory. With another
-  company chosen, the administrator reads its resources and is offered no change to them.
+  company chosen that the reader does not govern, it reads its resources and is offered no change to them.
 
 Received schedules stand on the same grid as layers, one for each source in each realm:
 

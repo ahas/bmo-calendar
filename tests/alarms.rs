@@ -1,5 +1,5 @@
 //! Alarms: a due one told once through the receiver, none twice across a restart, a late one with its
-//! lateness, a cancelled one never, and each told in the room its account reaches.
+//! lateness, a cancelled one never, and each told in its account's own private room alone.
 
 use bmo_calendar::model::{epoch_of, now_ms, parse_local};
 use serde_json::{Value, json};
@@ -52,7 +52,7 @@ async fn a_due_alarm_is_told_once_and_none_twice_across_a_restart() {
   );
   assert!(order.contains("a personal calendar"), "its realm: {order}");
   assert!(order.contains("It was asked to be reminded of."), "{order}");
-  assert!(order.contains("It is for the owner."), "whom it is for: {order}");
+  assert!(order.contains("It is for admin-a (account 1)."), "whom it is for: {order}");
   assert!(!order.contains("late"), "{order}");
   for sentence in ["Remind", "in your own words", "tell the owner", "so it reaches them"] {
     assert!(!order.contains(sentence), "the turn holds no instruction ({sentence}): {order}");
@@ -127,45 +127,36 @@ async fn a_cancelled_event_is_told_nothing() {
 }
 
 #[tokio::test]
-async fn each_account_is_told_in_the_room_it_reaches() {
+async fn each_account_is_told_in_its_own_private_room_and_none_without_one() {
   let service = Service::fresh().await;
   due_event(&service, "2", "Member with a room").await;
   due_event(&service, "3", "Member without one").await;
 
   let (_, beat) = service.post("/beats", json!({})).await;
-  assert_eq!(beat["told"].as_array().unwrap().len(), 2, "{beat}");
+  let told = beat["told"].as_array().unwrap();
+  assert_eq!(told.len(), 2, "{beat}");
+  let rooms: Vec<Value> = told.iter().map(|one| one["rooms"].clone()).collect();
+  assert!(rooms.contains(&json!([MEMBER_ROOM])) && rooms.contains(&json!([])), "{beat}");
   let instructions = service.stand.instructions();
-  let in_room = |room: i64| instructions.iter().find(|one| one["room"] == room).cloned().unwrap();
-
-  let member = in_room(MEMBER_ROOM);
-  assert_eq!(member["summary"], "Member with a room");
+  assert_eq!(instructions.len(), 1, "an account with no private room is told nowhere");
+  let member = &instructions[0];
+  assert_eq!(
+    (member["room"].as_i64(), member["summary"].as_str()),
+    (Some(MEMBER_ROOM), Some("Member with a room"))
+  );
   let order = member["said"]["order"].as_str().unwrap();
   assert!(order.starts_with("CALENDAR ALARM."), "the turn opens on its marker: {order}");
-  assert!(order.contains("Member with a room"), "the event's title: {order}");
   assert!(order.contains("It is for member-a (account 2)."), "whom it is for: {order}");
-  assert!(!order.contains("Remind"), "the turn holds no instruction: {order}");
-  let relayed = in_room(OWNER_ROOM);
-  assert_eq!(relayed["summary"], "Member without one");
-  let order = relayed["said"]["order"].as_str().unwrap();
-  assert!(order.starts_with("CALENDAR ALARM."), "the turn opens on its marker: {order}");
-  assert!(order.contains("Member without one"), "the event's title: {order}");
-  assert!(
-    order.contains("It is for member-b (account 3), who has no room of their own here."),
-    "whom it is for, as data: {order}"
-  );
   for sentence in ["Remind", "in your own words", "tell the owner", "so it reaches them"] {
     assert!(!order.contains(sentence), "the turn holds no instruction ({sentence}): {order}");
   }
 }
 
 #[tokio::test]
-async fn a_member_with_no_registered_room_is_told_in_their_own_bmo_room() {
+async fn a_member_is_told_in_the_lowest_private_room_kept_for_them() {
   let service = Service::fresh().await;
   {
     let mut peers = service.stand.peers.lock().unwrap();
-    // Member 2's registered sender room comes before the BMO room kept for them.
-    peers.account_rooms.insert("2".to_owned(), vec![210]);
-    peers.private_rooms.insert(210, 2);
     // Member 3's rooms: another account's private room, a shared room and two of their own BMO's.
     peers.account_rooms.insert("3".to_owned(), vec![730, 720, 710, 705]);
     peers.private_rooms.extend([(720, 3), (710, 3), (705, 2)]);
@@ -182,6 +173,7 @@ async fn a_member_with_no_registered_room_is_told_in_their_own_bmo_room() {
     .map(|one| (one["room"].as_i64().unwrap(), one["summary"].as_str().unwrap().to_owned()))
     .collect();
   assert!(rooms.contains(&(MEMBER_ROOM, "Member with a room".to_owned())), "{rooms:?}");
+  assert_eq!(rooms.len(), 2, "{rooms:?}");
   assert!(rooms.contains(&(710, "Member with a BMO".to_owned())), "{rooms:?}");
   let own = service.stand.instructions().into_iter().find(|one| one["room"] == 710).unwrap();
   let order = own["said"]["order"].as_str().unwrap();
@@ -194,7 +186,9 @@ async fn a_member_with_no_registered_room_is_told_in_their_own_bmo_room() {
 #[tokio::test]
 async fn the_organizations_tell_reaches_everyone_it_names() {
   let service = Service::fresh().await;
-  for account in ["2", "3"] {
+  // Every account of company 10 holding a realm of its own is told, in its private room where it has one;
+  // member 4, of another company, is not.
+  for account in ["1", "2", "3", "4"] {
     service.get(&format!("/mine/calendars?account={account}")).await;
   }
   service.get("/organization/calendars?account=1").await;
@@ -224,9 +218,9 @@ async fn an_alarm_is_told_in_the_voice_of_the_supervisor_that_set_it() {
     "end": local_in(32),
     "alarm": "5",
   });
-  let (status, set) = service.post("/mine/events?account=1&holderName=kakia-chat", body).await;
+  let (status, set) = service.post("/mine/events?account=1&holderName=tester-chat", body).await;
   assert_eq!(status, 201, "{set}");
-  assert_eq!(set["setBy"], "kakia-chat");
+  assert_eq!(set["setBy"], "tester-chat");
   due_event(&service, "1", "Dentist").await;
 
   service.post("/beats", json!({})).await;
@@ -239,6 +233,6 @@ async fn an_alarm_is_told_in_the_voice_of_the_supervisor_that_set_it() {
       .map(|one| one["agentName"].clone())
       .unwrap()
   };
-  assert_eq!(voice("Call the bank"), json!("kakia-chat"));
+  assert_eq!(voice("Call the bank"), json!("tester-chat"));
   assert_eq!(voice("Dentist"), Value::Null, "one set from a screen is the room's default's to tell");
 }

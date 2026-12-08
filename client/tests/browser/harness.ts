@@ -10,7 +10,7 @@ import type { Browser, BrowserContext, Page, Route } from "playwright-core";
 
 // The harness page (`screens-harness.ts`) built and opened in a real browser: the build written into a scratch
 // folder, and a page at a desktop's width or a phone's whose calls to the calendar service the stand-in answers as it
-// answers the administrator. Nothing outside the page is reached; every address is answered here, the service's
+// answers a reader of several companies. Nothing outside the page is reached; every address is answered here, the service's
 // event stream by a stream that tells nothing.
 
 const ROOT = new URL("../../", import.meta.url).pathname;

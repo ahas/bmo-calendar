@@ -25,7 +25,6 @@ use crate::booking::{
   resource_key, resource_labels, resource_of,
 };
 use crate::cache::RealmKey;
-use crate::chain;
 use crate::error::ApiError;
 use crate::events::Scope;
 use crate::model::{
@@ -33,6 +32,7 @@ use crate::model::{
   skipped, spans_between, valid_id,
 };
 use crate::peers;
+use crate::relations;
 use crate::wire::{
   AccountQuery, Booking, BookingChange, BookingDecided, BookingState, BookingsQuery, CancelQuery, Decision,
   FreeQuery, NewBooking, NewResource, Page, Realm, Repeat, Resource, ResourceChange, ResourcesQuery,
@@ -143,26 +143,53 @@ fn tell_soon(app: &Arc<App>) {
 // ---------------------------------------------------------------------------------------------------------
 // Resources
 
-/// Whether the caller makes, changes and retires a company's resources: the administrator, whose write reaches
-/// his own company alone, and a head of the company. Resources stand in a company's realm alone.
+/// Whether the caller makes, changes and retires a company's resources: the relation store's `admin` on the
+/// company's realm. Resources stand in a company's realm alone.
 async fn may_keep_resources(app: &App, asked: &Asked) -> Answer<String> {
   let RealmKey::Company(company) = &asked.realm else {
     return Err(ApiError::no_company());
   };
-  if asked.caller.administrator {
-    return Ok(company.clone());
-  }
-  let account = account(asked)?;
-  if chain::keeps_resources(app, &account, company).await? {
+  let object = relations::company_object(company);
+  if relations::holds_any(app, asked.account.as_deref(), &[relations::ADMIN], &object).await? {
     return Ok(company.clone());
   }
   Err(
-    ApiError::not_a_writer("Only the administrator and the company's heads keep its resources.")
-      .who_may(format!(
-        "the heads of the company {company} and of the units above it, and the administrator in his own company"
-      ))
-      .next("Ask one of them to make the change."),
+    ApiError::not_a_writer("Only those who govern the company keep its resources.")
+      .who_may(format!("those the account service's relations let govern the company {company}"))
+      .next("Ask the company's head to make the change."),
   )
+}
+
+/// A resource's keepers recorded as its editors: those it names now hold `editor` on it, those it no longer
+/// names hold it no more.
+async fn record_keepers(
+  app: &App,
+  company: &str,
+  id: &str,
+  before: &[String],
+  after: &[String],
+) -> Answer<()> {
+  let object = relations::resource_object(company, id);
+  for gone in before.iter().filter(|keeper| !after.contains(keeper)) {
+    if let Some(subject) = relations::user(gone) {
+      relations::remove(app, &relations::Tuple::new(subject, relations::EDITOR, object.clone())).await?;
+    }
+  }
+  for keeper in after {
+    if let Some(subject) = relations::user(keeper) {
+      relations::write(app, &relations::Tuple::new(subject, relations::EDITOR, object.clone())).await?;
+    }
+  }
+  Ok(())
+}
+
+/// Whether the account keeps a resource: the relation store's `editor` on it.
+async fn keeps(app: &App, asked: &Asked, resource: &str, account: &str) -> Answer<bool> {
+  let Some(company) = asked.company() else {
+    return Ok(false);
+  };
+  let object = relations::resource_object(company, resource);
+  relations::holds_any(app, Some(account), &[relations::EDITOR], &object).await
 }
 
 /// A resource's fields in their shape, its keepers each of the company.
@@ -272,6 +299,8 @@ async fn create_resource(
     changed_at: now,
   };
   checked_resource(app, &company, &mut resource).await?;
+  let before = known.as_ref().map(|known| known.keepers.clone()).unwrap_or_default();
+  record_keepers(app, &company, &resource.id, &before, &resource.keepers).await?;
   let written = write_resource(app, &asked, &resource, standing.as_ref()).await?;
   let status = if standing.is_some() { StatusCode::OK } else { StatusCode::CREATED };
   Ok(json_answer(status, resource_answer(&asked.realm, &written)?))
@@ -295,6 +324,7 @@ async fn change_resource(
   };
   let company = may_keep_resources(app, &asked).await?;
   let mut resource = resource_answer(&asked.realm, &memory)?;
+  let before = resource.keepers.clone();
   resource.name = change.name.unwrap_or(resource.name);
   resource.kind = change.kind.unwrap_or(resource.kind);
   resource.place = change.place.unwrap_or(resource.place);
@@ -302,6 +332,7 @@ async fn change_resource(
   resource.approval = change.approval.unwrap_or(resource.approval);
   resource.keepers = change.keepers.unwrap_or(resource.keepers);
   checked_resource(app, &company, &mut resource).await?;
+  record_keepers(app, &company, &resource.id, &before, &resource.keepers).await?;
   let written = write_resource(app, &asked, &resource, Some(&memory)).await?;
   resource_answer(&asked.realm, &written).map(Json)
 }
@@ -440,17 +471,13 @@ fn refuse_meeting(bookings: &[Memory], booking: &Booking, skip: &[String], excep
 
 /// The state a written booking stands in: requested on a resource that waits for approval where the writer
 /// keeps it not, else booked.
-fn arriving_state(resource: &Resource, account: &str) -> BookingState {
-  if resource.approval && !resource.keepers.iter().any(|keeper| keeper == account) {
-    BookingState::Requested
-  } else {
-    BookingState::Booked
-  }
+fn arriving_state(resource: &Resource, keeps: bool) -> BookingState {
+  if resource.approval && !keeps { BookingState::Requested } else { BookingState::Booked }
 }
 
 /// A booking brought to the state a write that moved its span leaves it in.
-fn arrive(booking: &mut Booking, resource: &Resource, account: &str, now: i64) -> Option<i64> {
-  booking.state = arriving_state(resource, account);
+fn arrive(booking: &mut Booking, resource: &Resource, keeps: bool, now: i64) -> Option<i64> {
+  booking.state = arriving_state(resource, keeps);
   booking.decided_by = None;
   booking.decided_at = None;
   booking.reason = None;
@@ -470,11 +497,22 @@ fn voice_after(
   if account == booker { holder.map(str::to_owned).or(standing) } else { standing }
 }
 
-/// Whether the caller changes or cancels a booking: its booker and a keeper of its resource.
-fn may_change(account: &str, booking: &Booking, resource: Option<&Resource>) -> Answer<()> {
-  let keeps = resource.is_some_and(|resource| resource.keepers.iter().any(|keeper| keeper == account));
-  if booking.booker == account || keeps {
-    return Ok(());
+/// Whether the caller changes or cancels a booking: the relation store's `owner` of it, its booker, or `editor`
+/// on its live resource, a keeper.
+async fn may_change(
+  app: &App,
+  asked: &Asked,
+  booking: &Booking,
+  resource: Option<&Resource>,
+) -> Answer<()> {
+  if let Some(company) = asked.company() {
+    let mut asking = vec![(relations::OWNER, relations::booking_object(company, &booking.id))];
+    if let Some(resource) = resource {
+      asking.push((relations::EDITOR, relations::resource_object(company, &resource.id)));
+    }
+    if relations::any_of(app, asked.account.as_deref(), &asking).await? {
+      return Ok(());
+    }
   }
   Err(
     ApiError::not_a_writer("Only its booker and a keeper of its resource change this booking.")
@@ -527,13 +565,6 @@ async fn create_booking(
   let title = one_line(&new.title, "title")?;
   times(&new.start, &new.end)?;
   let account = account(&asked)?;
-  if own_company(app, Some(&account)).await?.map(RealmKey::Company) != Some(asked.realm.clone()) {
-    return Err(
-      ApiError::not_a_writer("A booking is made in its booker's own company.")
-        .who_may("the people of the company that holds the resource")
-        .next("Book a resource of your own company."),
-    );
-  }
   let brain = made_brain(app, &asked.realm).await?;
   let _writing = app.booking_lock.lock().await;
   let resource = live_resource(app, &asked.realm, &new.resource_id)?;
@@ -544,8 +575,15 @@ async fn create_booking(
     .transpose()?;
   if let Some(known) = &known {
     let kept = live_resource(app, &asked.realm, &known.resource_id).ok();
-    may_change(&account, known, kept.as_ref())?;
+    may_change(app, &asked, known, kept.as_ref()).await?;
+  } else if let (Some(company), Some(subject)) = (asked.company(), relations::user(&account)) {
+    relations::write(
+      app,
+      &relations::Tuple::new(subject, relations::OWNER, relations::booking_object(company, &id)),
+    )
+    .await?;
   }
+  let keeps_it = keeps(app, &asked, &resource.id, &account).await?;
   let now = now_ms();
   let booker = known.as_ref().map_or_else(|| account.clone(), |known| known.booker.clone());
   let set_by = voice_after(&account, &booker, asked.caller.holder.as_deref(), known.as_ref());
@@ -578,7 +616,7 @@ async fn create_booking(
       booking.reason = known.reason.clone();
       requested_at(memory)
     }
-    _ => arrive(&mut booking, &resource, &account, now),
+    _ => arrive(&mut booking, &resource, keeps_it, now),
   };
   let skip = standing.as_ref().map(skipped).unwrap_or_default();
   refuse_meeting(&held(app, &asked.realm)?.1, &booking, &skip, &[id.as_str()])?;
@@ -619,9 +657,10 @@ async fn change_booking(
   };
   let standing = booking_answer(&asked.realm, Realm::Organization, &memory)?;
   let kept = live_resource(app, &asked.realm, &standing.resource_id).ok();
-  may_change(&account, &standing, kept.as_ref())?;
+  may_change(app, &asked, &standing, kept.as_ref()).await?;
   let resource_id = change.resource_id.clone().unwrap_or_else(|| standing.resource_id.clone());
   let resource = live_resource(app, &asked.realm, &resource_id)?;
+  let keeps_it = keeps(app, &asked, &resource.id, &account).await?;
   let mut next = standing.clone();
   next.set_by = voice_after(&account, &standing.booker, asked.caller.holder.as_deref(), Some(&standing));
   next.resource_id = resource_id;
@@ -641,7 +680,7 @@ async fn change_booking(
     let mut requested = requested_at(&memory);
     if moved(&standing, &next) || standing.state == BookingState::Refused {
       let now = next.changed_at;
-      requested = arrive(&mut next, &resource, &account, now);
+      requested = arrive(&mut next, &resource, keeps_it, now);
     }
     refuse_meeting(&bookings, &next, &skip, &[id.as_str()])?;
     let written = write_booking(app, &asked, brain, &next, (&skip, requested), Some(&memory)).await?;
@@ -677,7 +716,7 @@ async fn change_booking(
   let mut requested = requested_at(&memory);
   if moved(&as_it_was, &own) || standing.state == BookingState::Refused {
     let now = own.changed_at;
-    requested = arrive(&mut own, &resource, &account, now);
+    requested = arrive(&mut own, &resource, keeps_it, now);
   }
   // The series, with the occurrence skipped, stands beside the new booking; the two are checked as they will be.
   let mut after: Vec<Memory> =
@@ -705,14 +744,14 @@ async fn cancel_booking(
   let named = Named::of(given.account, given.holder_name, given.company);
   let asked = asked_organization(app, &headers, &realm, named).await?.for_writing()?;
   let brain = app.realm(&asked.realm, false).await?;
-  let account = account(&asked)?;
+  account(&asked)?;
   let _writing = app.booking_lock.lock().await;
   let (Some(brain), Some(memory)) = (brain, booking_memory(app, &asked.realm, &id)?) else {
     return Err(ApiError::not_found(format!("The company holds no live booking {id}.")));
   };
   let standing = booking_answer(&asked.realm, Realm::Organization, &memory)?;
   let kept = live_resource(app, &asked.realm, &standing.resource_id).ok();
-  may_change(&account, &standing, kept.as_ref())?;
+  may_change(app, &asked, &standing, kept.as_ref()).await?;
   match given.occurrence {
     None => {
       let moved = app.brain()?.done(brain, memory.id, &actor(&asked), "cancelled").await?;
@@ -751,8 +790,10 @@ async fn decide(
     return Err(ApiError::not_found(format!("The company holds no live booking {id}.")));
   };
   let mut booking = booking_answer(&asked.realm, Realm::Organization, &memory)?;
-  let keeps = live_resource(app, &asked.realm, &booking.resource_id)
-    .is_ok_and(|resource| resource.keepers.contains(&account));
+  let keeps = match live_resource(app, &asked.realm, &booking.resource_id) {
+    Ok(resource) => keeps(app, &asked, &resource.id, &account).await?,
+    Err(_) => false,
+  };
   if !keeps {
     return Err(
       ApiError::not_a_keeper("Only a keeper of its resource decides a booking.")
@@ -879,12 +920,26 @@ async fn list_requests(
     }));
   };
   let (resources, bookings) = held(app, &asked.realm)?;
-  let kept: Vec<String> = resources
+  let ids: Vec<String> = resources
     .iter()
     .filter_map(|memory| resource_answer(&asked.realm, memory).ok())
-    .filter(|resource| resource.keepers.contains(&account))
     .map(|resource| resource.id)
     .collect();
+  let (Some(company), Some(subject)) = (asked.company(), relations::user(&account)) else {
+    return Ok(Json(Page {
+      items: Vec::new(),
+      more: false,
+    }));
+  };
+  let asking: Vec<relations::Tuple> = ids
+    .iter()
+    .map(|id| {
+      relations::Tuple::new(subject.clone(), relations::EDITOR, relations::resource_object(company, id))
+    })
+    .collect();
+  let held_by = relations::checks(app, &asking).await?;
+  let kept: Vec<String> =
+    ids.into_iter().zip(held_by).filter(|(_, keeps)| *keeps).map(|(id, _)| id).collect();
   let mut waiting: Vec<(i64, Booking)> = Vec::new();
   for memory in &bookings {
     let booking = booking_answer(&asked.realm, Realm::Organization, memory)?;

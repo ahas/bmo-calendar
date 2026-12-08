@@ -32,7 +32,7 @@ export const REPEAT_CHOICES: readonly Choice<Repeat>[] = [
 export const DEFAULT_REPEAT: Repeat = "none";
 
 export const WRITERS_CHOICES: readonly Choice<Writers>[] = [
-  { value: "administrator", label: "calendar.label.writers_administrator" },
+  { value: "owner", label: "calendar.label.writers_owner" },
   { value: "creator", label: "calendar.label.writers_creator" },
   { value: "everyone", label: "calendar.label.writers_everyone" }
 ];

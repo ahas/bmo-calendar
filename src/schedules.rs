@@ -263,13 +263,9 @@ fn schedule_read(memory: &Memory, realm: Realm, kept: &RealmKey, reader: Option<
   schedule_of(memory, realm, kept.company().unwrap_or_default(), reader)
 }
 
-/// The account a read marks its own schedules for: the account the call acts for, never one the administrator
-/// reads in place of his own, whose realm he reads without writing in it.
+/// The account a read marks its own schedules for: the account the call acts for.
 fn reader(asked: &Asked) -> Option<&str> {
-  match asked.realm {
-    RealmKey::Mine(_) if !asked.writes => None,
-    _ => asked.account.as_deref(),
-  }
+  asked.account.as_deref()
 }
 
 // ---------------------------------------------------------------------------------------------------------

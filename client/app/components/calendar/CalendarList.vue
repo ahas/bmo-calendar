@@ -51,10 +51,10 @@
   <!-- The calendars, the account's own and the organization's apart: each with its colour, shown or hidden on the grid for
        this account, and its settings a press away; a mark spins beside one while its change is sent. Under each
        realm's calendars stand the sources other units push schedules under, one layer each, shown or hidden
-       the same way and marked as received. The organization's are the company read. For the administrator the
-       companies he reads stand under the organization's heading, searched as it is typed, each a row choosing it, and
+       the same way and marked as received. The organization's are the company read. For a reader of several
+       companies they stand under the organization's heading, searched as it is typed, each a row choosing it, and
        the calendars and sources of the one chosen stand under its row; until the companies are read their rows stand
-       as a skeleton. Another company's calendars and sources he reads alone, its row marked read-only by a lock and no
+       as a skeleton. A company the reader only reads has its row marked read-only by a lock and no
        calendar offered to add, set or hide, nor a source to hide. At the foot stands the way to the booking screen, on
        the same company. -->
   <div class="flex flex-col gap-4">
@@ -146,8 +146,8 @@ interface Props {
   companies?: readonly SideChoice[] | null;
   // The company chosen.
   chosen?: string | null;
-  // Whether the companies stand under the organization's heading: while they are unread, and then for the
-  // administrator alone.
+  // Whether the companies stand under the organization's heading: while they are unread, and then for a
+  // reader of several companies alone.
   listed?: boolean;
 }
 

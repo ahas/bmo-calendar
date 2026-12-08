@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { dayBookings, dayCounts, dragSpan, firstFreeHour, freeGap, kindsOf, meets, metBooking, nextOfEach, placesOf, pressSpan, rowBlocks, shiftedSeries } from "../app/domain/bookings";
 import { Refusal, createCalendarApi as apiOver } from "../app/domain/api";
-import { administers, booksIn, firstCompany, writesIn } from "../app/domain/companies";
+import { choosesAmong, booksIn, firstCompany, writesIn } from "../app/domain/companies";
 import { createCalendarStore, fixed, held, refusalText } from "../app/domain/store";
 import { COMPANY, booking, calendar, eventRow, resource, settle, startStandIn, until } from "./stand-in";
 import { translator } from "./words";
@@ -146,11 +146,11 @@ describe("a repeating booking moved whole", () => {
 describe("the companies", () => {
   const own = { id: "company-a", name: "Company A", own: true, writes: true, manages: true };
   const other = { id: "company-b", name: "Company B", own: false, writes: false, manages: false };
-  const platform = { id: "platform", name: "Platform", own: false, writes: true, manages: false };
+  const platform = { id: "platform", name: "Platform", own: false, writes: false, manages: false };
 
-  test("are the administrator's where the platform's own realm is listed, the own one first chosen", () => {
-    expect(administers([own])).toBe(false);
-    expect(administers([own, other, platform])).toBe(true);
+  test("are chosen among where more than one is read, the own one first chosen", () => {
+    expect(choosesAmong([own])).toBe(false);
+    expect(choosesAmong([own, other])).toBe(true);
     expect(firstCompany([other, own, platform])).toBe("company-a");
     expect(firstCompany([])).toBeNull();
   });
@@ -165,11 +165,11 @@ describe("the companies", () => {
   test("are written in where the service says so: another's read alone, and where they could not be read, what a read naming none reads", () => {
     expect(writesIn([own, other, platform], "company-a")).toBe(true);
     expect(writesIn([own, other, platform], "company-b")).toBe(false);
-    expect(writesIn([own, other, platform], "platform")).toBe(true);
+    expect(writesIn([own, other, platform], "platform")).toBe(false);
     expect(writesIn([], null)).toBe(true);
   });
 
-  test("a call names the chosen company for the administrator alone, a row's write its own row's", async () => {
+  test("a call names the chosen company for a reader of several alone, a row's write its own row's", async () => {
     const asked: string[] = [];
     const call: Call = async <T>(path: string, options?: Parameters<Call>[1]) => {
       asked.push(`${options?.method ?? "GET"} ${path} ${options?.query?.company ?? "-"}`);

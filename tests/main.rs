@@ -3,7 +3,7 @@
 
 mod support;
 
-mod administrator;
+mod access;
 mod alarms;
 mod bookings;
 mod calendars;

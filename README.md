@@ -15,10 +15,10 @@ tool it places, the calls it makes and its settings. Every other unit is reached
 
 `cargo test` (through the testbed) runs the crate's one harness, `tests/main.rs`, over stand-ins of the brain,
 the receiver, the account service, agency, the node service, the page-token service and Microsoft Graph on a loopback port: the calendars made on first read and kept per
-realm (`calendars.rs`), the administrator reading a person's own realm and writing and making nothing there
-(`administrator.rs`), each company's realm read by its own and the administrator alone, his writes in another
-company's refused, a tool session's holder acting for its owner's account, and the one move into companies
-(`companies.rs`), resources and
+realm (`calendars.rs`), every reach decided by the account service's relations alone, a role granting nothing,
+a call naming no account owning nothing and an unanswered check refused (`access.rs`), each company's realm
+reached as the relations grant and the platform's own written by nobody, a tool session's holder acting for its
+owner's account, and the one move into companies (`companies.rs`), resources and
 bookings, overlaps refused, approvals and their tellings (`bookings.rs`), whether two bookings ever meet
 (`overlap.rs`), received schedules kept in their companies (`schedules.rs`), events written, changed and
 cancelled with their labels, idempotent by id, refused as documented and refreshed by the brain's stream
@@ -42,15 +42,15 @@ The console bundle's screens are driven in a browser without the console or any 
 2. From `client/preview/`, `PREVIEW_SERVICE=<that address> PREVIEW_KEY=<account> PREVIEW_ROLE=<member or
    administrator> bun x nuxi dev --port <port>` serves the screens as a Nuxt app over it: the client as a
    layer, the bundle's words installed and its relay calls proxied with the console's credential and that
-   reader's key and role. The stand-ins' accounts are the owner `1` (company `10`), member `2` (a head of
-   it), member `3` (keeper of the rooms that wait for approval), member `4` (another company) and `5` (none).
+   reader's key and role. The stand-ins' accounts are `1` (company `10`, a platform administrator in the
+   relation store), member `2` (a head of it), member `3` (keeper of the rooms that wait for approval), member `4` (another company) and `5` (none).
 3. A browser driver reads the screens' accessibility snapshot and measures them inside the page, at a
    desktop width and at a phone's (360 by 780).
 
 What a sweep measures is kept in the console bundle's browser tests, `client/tests/browser/` (declared under
 `bmo.browser` in `client/package.json` and run by the testbed): the screens built into one harness page with no
 console or service around them, opened in a real browser at a desktop's width and a Galaxy S25's (412 by 915), a
-stand-in answering the service as it answers the platform administrator.
+stand-in answering the service as it answers a reader of several companies.
 
 ## Layout
 
