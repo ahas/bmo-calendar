@@ -440,6 +440,9 @@ async fn what_the_calendar_held_has_its_relations_written_once_at_start() {
   let mut team = calendar_labels("2");
   team["writers"] = json!("everyone");
   seed(&stand, company, "calendar", "team", "Team", team);
+  let mut board = calendar_labels("2");
+  board["writers"] = json!("administrator");
+  seed(&stand, company, "calendar", "board", "Board", board);
   let (start, end) = (local_in(600), local_in(660));
   seed(&stand, company, "event", "plan", "Plan", event_labels("team", "3", &start, &end));
   seed(&stand, company, "event", "orphan", "Orphan", event_labels("team", "", &start, &end));
@@ -469,6 +472,7 @@ async fn what_the_calendar_held_has_its_relations_written_once_at_start() {
     ("unit:10", "owner", "calendar/company:10"),
     ("user:2", "owner", "calendar/calendar:10/team"),
     ("unit:10", "editor", "calendar/calendar:10/team"),
+    ("user:2", "owner", "calendar/calendar:10/board"),
     ("user:3", "owner", "calendar/event:10/plan"),
     ("user:3", "editor", "calendar/resource:10/room"),
     ("user:2", "owner", "calendar/booking:10/standup"),
@@ -480,8 +484,29 @@ async fn what_the_calendar_held_has_its_relations_written_once_at_start() {
   let kept = labels(&record[0]);
   assert_eq!(
     (kept["written"].as_str(), kept["subjectsGone"].as_str(), kept["ownerless"].as_str()),
-    ("7", "1", "1"),
+    ("8", "1", "1"),
     "an event with no creator stands ownerless, one whose creator no longer stands is written for nobody"
+  );
+
+  for relation in ["editor", "member"] {
+    assert!(
+      !stand.related("unit:10", relation, "calendar/calendar:10/board"),
+      "{relation} on the board"
+    );
+  }
+  let (_, calendars) = service
+    .console(Method::GET, "/organization/calendars?company=10", "2", "member", None)
+    .await;
+  let board = calendars["items"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .find(|calendar| calendar["id"] == "board")
+    .cloned();
+  assert_eq!(
+    board.map(|calendar| calendar["writers"].clone()),
+    Some(json!("owner")),
+    "a calendar kept with the old word is written by its owner alone: {calendars}"
   );
 
   let (stand, folder) = service.stop().await;
