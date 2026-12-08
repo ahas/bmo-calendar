@@ -265,7 +265,8 @@ pub(crate) async fn own_company(app: &App, account: Option<&str>) -> Answer<Opti
 
 /// A company's organization realm recorded as its unit's own; the platform's own is nobody's.
 pub(crate) async fn own_realm(app: &App, company: &str) -> Answer<()> {
-  if company != PLATFORM {
+  // A company is a unit of the account service, named by its id; any other name has no unit to own it.
+  if company != PLATFORM && !company.is_empty() && company.bytes().all(|byte| byte.is_ascii_digit()) {
     let object = relations::company_object(company);
     relations::write(app, &relations::Tuple::new(relations::unit(company), relations::OWNER, object))
       .await?;

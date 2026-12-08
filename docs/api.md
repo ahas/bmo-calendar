@@ -62,9 +62,10 @@ its id. A read of a realm the caller does not write in makes nothing in it: no b
 
 ### Who reaches what
 
-Every decision is a check of the account service's relation store (`POST /relations/check` and
+Every decision in a company is a check of the account service's relation store (`POST /relations/check` and
 `/relations/checks`), asked for `user:<account>`; the calendar keeps no rule, role or list of people of its
-own (`docs/design.md`, 「Who reaches what」). A service-token call acts as the account it names and owns
+own (`docs/design.md`, 「Who reaches what」). The `mine` realm is the account the call acts for, and the
+`platform` company is written by nobody. A service-token call acts as the account it names and owns
 nothing where it names none. A check the store does not answer is 503 `access-unchecked`.
 
 ## Removing an account or a company
@@ -231,7 +232,7 @@ A company's resources and their bookings (`docs/design.md`, 「Resources and boo
   `createdAt`, `changedAt`. `name`, `kind` and `place` are one line each, `name` and `kind` not blank;
   `seats` a whole number from 1 to 10000; `keepers` the account keys of people of the company, at least one
   where `approval` is `true`. Making, changing and retiring a resource takes `admin` on the company; anyone
-  else is 403 `not-a-writer`. Its creator owns it and its keepers hold `editor` on it. A keeper of another company, or standing in none, is 422 `not-in-company`.
+  else is 403 `not-a-writer`. Its keepers hold `editor` on it. A keeper of another company, or standing in none, is 422 `not-in-company`.
 - **A booking** is `id`, `realm`, `company`, `resourceId`, `title`, `start`, `end` (local ISO datetimes,
   `end` after `start`), `allDay`, `repeat` (as an event's), `occurrence` (as an event's), `booker`,
   `setBy` (the supervisor whose tool session booked it for the booker, whose voice tells the booker the

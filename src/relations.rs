@@ -333,7 +333,14 @@ pub async fn migrate(app: &Arc<App>) -> Result<(), ApiError> {
     for tuple in realm_tuples(realm, memories, &mut ownerless) {
       match write(app, &tuple).await? {
         Written::Stands => written += 1,
-        Written::NoSubject => gone += 1,
+        Written::NoSubject => {
+          eprintln!(
+            "bmo-calendar: {} no longer stands, so {} is written for nobody",
+            tuple.subject,
+            tuple.key()
+          );
+          gone += 1;
+        }
       }
     }
   }

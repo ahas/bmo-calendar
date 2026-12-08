@@ -1,7 +1,7 @@
-//! The platform administrator's deletion of an account or a company for good (`docs/api.md`, 「Removing an account
+//! Deleting an account or a company for good (`docs/api.md`, 「Removing an account
 //! or a company」): the count changes nothing and names what the removal then takes; the account's own realm goes
 //! with its brain, another account's stays, a company's realm goes only for the company itself, a second removal
-//! takes nothing, and a member's console call is refused.
+//! takes nothing, and a console call by anyone the relations do not let govern the platform is refused.
 
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -64,7 +64,7 @@ async fn a_companys_realm_goes_only_for_the_company_itself() {
 }
 
 #[tokio::test]
-async fn a_removal_is_the_administrators_alone_and_names_an_id() {
+async fn a_removal_is_for_those_who_govern_the_platform_and_names_an_id() {
   let service = Service::fresh().await;
   let (status, _) = service.console(Method::DELETE, "/accounts/2", "2", "member", None).await;
   assert_eq!(status, 403);

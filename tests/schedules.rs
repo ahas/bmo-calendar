@@ -260,7 +260,7 @@ async fn the_writes_are_the_service_tokens_and_hold_their_shape() {
 }
 
 #[tokio::test]
-async fn a_schedule_stands_in_its_company_alone_and_one_of_no_company_with_the_administrator() {
+async fn a_schedule_stands_in_its_company_alone_and_one_of_no_company_in_the_platforms_realm() {
   let service = Service::fresh().await;
   let ours = schedule("Ours", "2026-11-20T09:00:00", "2026-11-20T10:00:00", Some("4"));
   service.call(Method::PUT, "/sources/plans/schedules/ours", Some(ours)).await;
