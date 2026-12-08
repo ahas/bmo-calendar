@@ -168,29 +168,22 @@ async fn the_organizations_writers_are_held_to_its_calendar() {
       Method::POST,
       "/organization/calendars",
       "1",
-      "member",
       Some(json!({ "name": "Board", "color": "error", "writers": "owner" })),
     )
     .await;
   let event = |calendar: &str| json!({ "calendarId": calendar, "title": "Review", "start": "2026-03-03T09:00:00", "end": "2026-03-03T10:00:00" });
 
   let (status, refusal) = service
-    .console(
-      Method::POST,
-      "/organization/events",
-      "3",
-      "member",
-      Some(event(closed["id"].as_str().unwrap())),
-    )
+    .console(Method::POST, "/organization/events", "3", Some(event(closed["id"].as_str().unwrap())))
     .await;
   assert_eq!((status, refusal["code"].as_str()), (403, Some("not-a-writer")));
   let (status, _) = service
-    .console(Method::POST, "/organization/events", "3", "member", Some(event("organization")))
+    .console(Method::POST, "/organization/events", "3", Some(event("organization")))
     .await;
   assert_eq!(status, 201, "a calendar whose writers are its creators takes every member's new event");
 
   let (status, made) = service
-    .console(Method::POST, "/organization/events", "2", "member", Some(event("organization")))
+    .console(Method::POST, "/organization/events", "2", Some(event("organization")))
     .await;
   assert_eq!(status, 201, "{made}");
   assert_eq!(made["creator"], "2");
@@ -199,13 +192,13 @@ async fn the_organizations_writers_are_held_to_its_calendar() {
   let path = format!("/organization/events/{id}");
   let change = json!({ "title": "Review again" });
 
-  let (status, refusal) = service.console(Method::PATCH, &path, "3", "member", Some(change.clone())).await;
+  let (status, refusal) = service.console(Method::PATCH, &path, "3", Some(change.clone())).await;
   assert_eq!((status, refusal["code"].as_str()), (403, Some("not-a-writer")));
-  let (status, _) = service.console(Method::PATCH, &path, "2", "member", Some(change.clone())).await;
+  let (status, _) = service.console(Method::PATCH, &path, "2", Some(change.clone())).await;
   assert_eq!(status, 200);
-  let (status, _) = service.console(Method::PATCH, &path, "1", "member", Some(change)).await;
+  let (status, _) = service.console(Method::PATCH, &path, "1", Some(change)).await;
   assert_eq!(status, 200, "the platform administrator edits what the relations let him");
-  let (status, _) = service.console(Method::DELETE, &path, "3", "member", None).await;
+  let (status, _) = service.console(Method::DELETE, &path, "3", None).await;
   assert_eq!(status, 403);
 }
 
@@ -213,17 +206,17 @@ async fn the_organizations_writers_are_held_to_its_calendar() {
 async fn the_realms_are_kept_apart() {
   let service = Service::fresh().await;
   for account in ["2", "3"] {
-    service.console(Method::GET, "/mine/calendars", account, "member", None).await;
+    service.console(Method::GET, "/mine/calendars", account, None).await;
   }
-  let (_, own) = service.console(Method::POST, "/mine/events", "2", "member", Some(lunch())).await;
+  let (_, own) = service.console(Method::POST, "/mine/events", "2", Some(lunch())).await;
   let span = "/mine/events?start=2026-03-01T00:00:00&end=2026-03-03T00:00:00";
 
-  let (_, seen) = service.console(Method::GET, span, "2", "member", None).await;
+  let (_, seen) = service.console(Method::GET, span, "2", None).await;
   assert_eq!(ids(&seen).into_iter().collect::<Vec<_>>(), [own["id"].as_str().unwrap().to_owned()]);
-  let (_, other) = service.console(Method::GET, span, "3", "member", None).await;
+  let (_, other) = service.console(Method::GET, span, "3", None).await;
   assert!(other["items"].as_array().unwrap().is_empty());
   let path = format!("/mine/events/{}", own["id"].as_str().unwrap());
-  let (status, _) = service.console(Method::GET, &path, "3", "member", None).await;
+  let (status, _) = service.console(Method::GET, &path, "3", None).await;
   assert_eq!(status, 404);
   let (_, organization) = service
     .get("/organization/events?account=1&start=2026-03-01T00:00:00&end=2026-03-03T00:00:00")
@@ -258,7 +251,7 @@ async fn a_write_another_writer_makes_reaches_the_service_through_the_brains_str
       Method::GET,
       "/events",
       Some(crate::support::CONSOLE),
-      &[("accept", "application/json"), ("Owner-Key", "2"), ("Owner-Role", "member")],
+      &[("accept", "application/json"), ("Owner-Key", "2")],
       None,
     )
     .await;

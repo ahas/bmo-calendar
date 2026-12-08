@@ -25,9 +25,7 @@ async fn with_rooms() -> Service {
       "approval": true, "keepers": ["3"] }),
   ];
   for room in rooms {
-    let (status, made) = service
-      .console(Method::POST, "/organization/resources", "1", "member", Some(room))
-      .await;
+    let (status, made) = service.console(Method::POST, "/organization/resources", "1", Some(room)).await;
     assert_eq!(status, 201, "{made}");
   }
   service
@@ -38,7 +36,7 @@ fn booking(resource: &str, start: &str, end: &str) -> Value {
 }
 
 async fn book(service: &Service, key: &str, body: Value) -> (u16, Value) {
-  service.console(Method::POST, "/organization/bookings", key, "member", Some(body)).await
+  service.console(Method::POST, "/organization/bookings", key, Some(body)).await
 }
 
 /// The kinds of the instructions the receiver was handed.
@@ -55,14 +53,11 @@ fn told(service: &Service) -> Vec<String> {
 async fn resources_are_kept_by_those_who_govern_the_company() {
   let service = with_rooms().await;
   let room = json!({ "name": "Room C", "kind": "reception room", "seats": 6 });
-  let (status, refusal) = service
-    .console(Method::POST, "/organization/resources", "3", "member", Some(room.clone()))
-    .await;
+  let (status, refusal) =
+    service.console(Method::POST, "/organization/resources", "3", Some(room.clone())).await;
   assert_eq!((status, refusal["code"].as_str()), (403, Some("not-a-writer")));
   assert_eq!(refusal["whoMay"], "those the account service's relations let govern the company 10");
-  let (status, made) = service
-    .console(Method::POST, "/organization/resources", "2", "member", Some(room))
-    .await;
+  let (status, made) = service.console(Method::POST, "/organization/resources", "2", Some(room)).await;
   assert_eq!((status, made["company"].as_str()), (201, Some("10")), "{made}");
   assert!(
     service.stand.related("user:3", "editor", "calendar/resource:10/room-b"),
@@ -71,17 +66,14 @@ async fn resources_are_kept_by_those_who_govern_the_company() {
 
   let outsider =
     json!({ "name": "Room D", "kind": "meeting room", "seats": 4, "approval": true, "keepers": ["4"] });
-  let (status, refusal) = service
-    .console(Method::POST, "/organization/resources", "1", "member", Some(outsider))
-    .await;
+  let (status, refusal) =
+    service.console(Method::POST, "/organization/resources", "1", Some(outsider)).await;
   assert_eq!((status, refusal["code"].as_str()), (422, Some("not-in-company")));
   let keeperless = json!({ "name": "Room D", "kind": "meeting room", "seats": 4, "approval": true });
-  let (status, _) = service
-    .console(Method::POST, "/organization/resources", "1", "member", Some(keeperless))
-    .await;
+  let (status, _) = service.console(Method::POST, "/organization/resources", "1", Some(keeperless)).await;
   assert_eq!(status, 400, "a resource that waits for approval has a keeper");
 
-  let (_, page) = service.console(Method::GET, "/organization/resources", "3", "member", None).await;
+  let (_, page) = service.console(Method::GET, "/organization/resources", "3", None).await;
   let names: Vec<&str> = page["items"]
     .as_array()
     .unwrap()
@@ -91,23 +83,11 @@ async fn resources_are_kept_by_those_who_govern_the_company() {
   assert_eq!(names, ["Room A", "Room B", "Room C"], "by kind, place and name");
 
   let (status, _) = service
-    .console(
-      Method::PATCH,
-      "/organization/resources/room-a",
-      "3",
-      "member",
-      Some(json!({ "seats": 10 })),
-    )
+    .console(Method::PATCH, "/organization/resources/room-a", "3", Some(json!({ "seats": 10 })))
     .await;
   assert_eq!(status, 403);
   let (status, changed) = service
-    .console(
-      Method::PATCH,
-      "/organization/resources/room-a",
-      "2",
-      "member",
-      Some(json!({ "seats": 10 })),
-    )
+    .console(Method::PATCH, "/organization/resources/room-a", "2", Some(json!({ "seats": 10 })))
     .await;
   assert_eq!((status, changed["seats"].as_u64()), (200, Some(10)));
 }
@@ -139,14 +119,13 @@ async fn two_bookings_of_one_resource_never_meet() {
 
   let path = format!("/organization/bookings/{}", first["id"].as_str().unwrap());
   let (status, refusal) = service
-    .console(Method::PATCH, &path, "2", "member", Some(json!({ "end": "2026-03-02T11:30:00" })))
+    .console(Method::PATCH, &path, "2", Some(json!({ "end": "2026-03-02T11:30:00" })))
     .await;
   assert_eq!((status, refusal["code"].as_str()), (409, Some("overlap")), "a change is held to it too");
-  let (status, refusal) = service
-    .console(Method::PATCH, &path, "4", "member", Some(json!({ "title": "Theirs" })))
-    .await;
+  let (status, refusal) =
+    service.console(Method::PATCH, &path, "4", Some(json!({ "title": "Theirs" }))).await;
   assert_eq!(status, 404, "{refusal}");
-  let (status, refusal) = service.console(Method::DELETE, &path, "3", "member", None).await;
+  let (status, refusal) = service.console(Method::DELETE, &path, "3", None).await;
   assert_eq!(
     (status, refusal["code"].as_str()),
     (403, Some("not-a-writer")),
@@ -154,7 +133,7 @@ async fn two_bookings_of_one_resource_never_meet() {
   );
 
   let free = "/organization/resources/free?start=2026-03-02T10:00:00&end=2026-03-02T11:00:00&seats=8";
-  let (_, page) = service.console(Method::GET, free, "3", "member", None).await;
+  let (_, page) = service.console(Method::GET, free, "3", None).await;
   let ids: Vec<&str> = page["items"]
     .as_array()
     .unwrap()
@@ -174,7 +153,7 @@ async fn two_bookings_of_one_resource_never_meet() {
     book(&service, "3", booking("room-a", "2026-03-07T18:00:00", "2026-03-07T19:00:00")).await;
   assert_eq!(status, 409);
   let free = "/organization/resources/free?start=2026-03-03T10:00:00&end=2026-03-03T11:00:00&seats=10";
-  let (_, page) = service.console(Method::GET, free, "3", "member", None).await;
+  let (_, page) = service.console(Method::GET, free, "3", None).await;
   let ids: Vec<&str> = page["items"]
     .as_array()
     .unwrap()
@@ -206,33 +185,26 @@ async fn a_booking_waits_for_a_keepers_approval_and_its_booker_is_told() {
   assert!(order.starts_with("CALENDAR BOOKING REQUEST."), "{order}");
   assert!(order.contains("member-b (account 3)"), "the keeper is told: {order}");
 
-  let (_, waiting) = service
-    .console(Method::GET, "/organization/bookings/requests", "3", "member", None)
-    .await;
+  let (_, waiting) = service.console(Method::GET, "/organization/bookings/requests", "3", None).await;
   assert_eq!(waiting["items"][0]["id"], id.as_str());
-  let (_, none) = service
-    .console(Method::GET, "/organization/bookings/requests", "2", "member", None)
-    .await;
+  let (_, none) = service.console(Method::GET, "/organization/bookings/requests", "2", None).await;
   assert!(none["items"].as_array().unwrap().is_empty(), "the booker keeps no such resource");
 
   let decision = format!("/organization/bookings/{id}/decision");
-  let (status, refusal) = service
-    .console(Method::POST, &decision, "2", "member", Some(json!({ "approve": true })))
-    .await;
+  let (status, refusal) =
+    service.console(Method::POST, &decision, "2", Some(json!({ "approve": true }))).await;
   assert_eq!((status, refusal["code"].as_str()), (403, Some("not-a-keeper")));
-  let (status, approved) = service
-    .console(Method::POST, &decision, "3", "member", Some(json!({ "approve": true })))
-    .await;
+  let (status, approved) =
+    service.console(Method::POST, &decision, "3", Some(json!({ "approve": true }))).await;
   assert_eq!(
     (status, approved["state"].as_str(), approved["decidedBy"].as_str()),
     (200, Some("booked"), Some("3"))
   );
-  let (status, refusal) = service
-    .console(Method::POST, &decision, "3", "member", Some(json!({ "approve": true })))
-    .await;
+  let (status, refusal) =
+    service.console(Method::POST, &decision, "3", Some(json!({ "approve": true }))).await;
   assert_eq!((status, refusal["code"].as_str()), (409, Some("not-requested")));
   let decisions = async |key: &str| {
-    let headers = [("Owner-Key", key), ("Owner-Role", "member"), ("accept", "application/json")];
+    let headers = [("Owner-Key", key), ("accept", "application/json")];
     let (_, page) = service
       .ask(
         Method::GET,
@@ -274,7 +246,6 @@ async fn a_booking_waits_for_a_keepers_approval_and_its_booker_is_told() {
       Method::POST,
       &format!("/organization/bookings/{again_id}/decision"),
       "3",
-      "member",
       Some(json!({ "approve": false, "reason": "Closed that day" })),
     )
     .await;
@@ -311,16 +282,16 @@ async fn a_repeating_booking_with_one_occurrence_cancelled() {
   let path = format!("/organization/bookings/{}", made["id"].as_str().unwrap());
 
   let (status, _) = service
-    .console(Method::DELETE, &format!("{path}?occurrence=2026-03-09T09:00:00"), "2", "member", None)
+    .console(Method::DELETE, &format!("{path}?occurrence=2026-03-09T09:00:00"), "2", None)
     .await;
   assert_eq!(status, 204);
   let (status, refusal) = service
-    .console(Method::DELETE, &format!("{path}?occurrence=2026-03-10T09:00:00"), "2", "member", None)
+    .console(Method::DELETE, &format!("{path}?occurrence=2026-03-10T09:00:00"), "2", None)
     .await;
   assert_eq!((status, refusal["code"].as_str()), (422, Some("not-an-occurrence")));
 
   let span = "/mine/bookings?start=2026-03-01T00:00:00&end=2026-04-01T00:00:00";
-  let (_, mine) = service.console(Method::GET, span, "2", "member", None).await;
+  let (_, mine) = service.console(Method::GET, span, "2", None).await;
   let starts: Vec<&str> = mine["items"]
     .as_array()
     .unwrap()
@@ -350,10 +321,10 @@ async fn a_repeating_booking_with_one_occurrence_cancelled() {
   );
 
   let (status, moved) = service
-    .console(Method::PATCH, &path, "2", "member", Some(json!({ "occurrence": "2026-03-16T09:00:00", "start": "2026-03-16T13:00:00", "end": "2026-03-16T14:00:00" })))
+    .console(Method::PATCH, &path, "2", Some(json!({ "occurrence": "2026-03-16T09:00:00", "start": "2026-03-16T13:00:00", "end": "2026-03-16T14:00:00" })))
     .await;
   assert_eq!((status, moved["repeat"].as_str()), (200, Some("none")), "{moved}");
-  let (_, mine) = service.console(Method::GET, span, "2", "member", None).await;
+  let (_, mine) = service.console(Method::GET, span, "2", None).await;
   let starts: Vec<&str> = mine["items"]
     .as_array()
     .unwrap()
@@ -378,16 +349,13 @@ async fn another_company_reads_no_resource_or_booking_of_the_first() {
     book(&service, "2", booking("room-a", "2026-03-02T10:00:00", "2026-03-02T11:00:00")).await;
   let path = format!("/organization/bookings/{}", made["id"].as_str().unwrap());
 
-  let (_, resources) = service.console(Method::GET, "/organization/resources", "4", "member", None).await;
+  let (_, resources) = service.console(Method::GET, "/organization/resources", "4", None).await;
   assert!(resources["items"].as_array().unwrap().is_empty());
   let span = "/organization/bookings?start=2026-03-01T00:00:00&end=2026-03-31T00:00:00";
-  let (_, bookings) = service.console(Method::GET, span, "4", "member", None).await;
+  let (_, bookings) = service.console(Method::GET, span, "4", None).await;
   assert!(bookings["items"].as_array().unwrap().is_empty());
-  assert_eq!(service.console(Method::GET, &path, "4", "member", None).await.0, 404);
-  assert_eq!(
-    service.console(Method::GET, &format!("{path}?company=10"), "4", "member", None).await.0,
-    404
-  );
+  assert_eq!(service.console(Method::GET, &path, "4", None).await.0, 404);
+  assert_eq!(service.console(Method::GET, &format!("{path}?company=10"), "4", None).await.0, 404);
   let (status, refusal) =
     book(&service, "4", booking("room-a", "2026-03-03T10:00:00", "2026-03-03T11:00:00")).await;
   assert_eq!(
@@ -395,8 +363,7 @@ async fn another_company_reads_no_resource_or_booking_of_the_first() {
     (422, Some("unknown-resource")),
     "its own company holds no such room"
   );
-  let (status, read) =
-    service.console(Method::GET, &format!("{path}?company=10"), "1", "member", None).await;
+  let (status, read) = service.console(Method::GET, &format!("{path}?company=10"), "1", None).await;
   assert_eq!((status, read["booker"].as_str()), (200, Some("2")));
   let elsewhere = booking("room-a", "2026-03-04T10:00:00", "2026-03-04T11:00:00");
   let (status, refusal) = service.post("/organization/bookings?account=2&company=20", elsewhere).await;
@@ -448,7 +415,7 @@ async fn a_decision_is_told_in_the_voice_of_the_supervisor_that_booked_it() {
     .await;
   let path = format!("/organization/bookings/{id}");
   let (status, renamed) = service
-    .console(Method::PATCH, &path, "3", "member", Some(json!({ "title": "Planning, second round" })))
+    .console(Method::PATCH, &path, "3", Some(json!({ "title": "Planning, second round" })))
     .await;
   assert_eq!(
     (status, renamed["setBy"].as_str()),
@@ -456,13 +423,7 @@ async fn a_decision_is_told_in_the_voice_of_the_supervisor_that_booked_it() {
     "a keeper's change keeps it"
   );
   let (status, _) = service
-    .console(
-      Method::POST,
-      &format!("{path}/decision"),
-      "3",
-      "member",
-      Some(json!({ "approve": true })),
-    )
+    .console(Method::POST, &format!("{path}/decision"), "3", Some(json!({ "approve": true })))
     .await;
   assert_eq!(status, 200);
   service

@@ -36,9 +36,9 @@ Outlook 또는 Graph에서 본인의 노드로 읽는 개인의 Outlook 하루�
 
 1. `cargo test --test main preview -- --ignored --nocapture`는 회사의 회의실, 예약, 조직 일정이 들어 있는 테스트
    대역 위에서 서비스를 띄우고, 응답하는 주소를 출력한 뒤 중지할 때까지 서비스합니다.
-2. `client/preview/`에서 `PREVIEW_SERVICE=<that address> PREVIEW_KEY=<account> PREVIEW_ROLE=<member or
-   administrator> bun x nuxi dev --port <port>`를 실행하면 그 위에서 화면을 Nuxt 앱으로 제공합니다. 클라이언트는
-   레이어로 들어가고, 번들의 문구가 설치되며, relay 호출은 콘솔의 자격 증명과 해당 사용자의 키와 역할로 프록시됩니다.
+2. `client/preview/`에서 `PREVIEW_SERVICE=<that address> PREVIEW_KEY=<account> bun x nuxi
+   dev --port <port>`를 실행하면 그 위에서 화면을 Nuxt 앱으로 제공합니다. 클라이언트는
+   레이어로 들어가고, 번들의 문구가 설치되며, relay 호출은 콘솔의 자격 증명과 해당 사용자의 키로 프록시됩니다.
    대역의 계정은 `1`(회사 `10`, 관계 저장소에서 플랫폼 관리자), 멤버 `2`(그 회사의 책임자), 멤버 `3`(승인을 기다리는 회의실의 담당자),
    멤버 `4`(다른 회사), `5`(소속 없음)입니다.
 3. 브라우저 드라이버가 화면의 접근성 스냅샷을 읽고, 데스크탑 너비와 휴대폰 너비(360×780)에서 페이지 안의 치수를

@@ -155,15 +155,8 @@ async fn a_day_with_no_road_or_no_node_of_its_own_is_refused() {
   assert_eq!((status, refused["code"].as_str()), (422, Some("no-account")));
   let (status, _) = service.get("/outlook/day?holderName=supervisor-b&date=2026-3-4").await;
   assert_eq!(status, 400);
-  let (status, _) = service
-    .ask(
-      reqwest::Method::GET,
-      DAY,
-      Some(CONSOLE),
-      &[("Owner-Key", "2"), ("Owner-Role", "member")],
-      None,
-    )
-    .await;
+  let (status, _) =
+    service.ask(reqwest::Method::GET, DAY, Some(CONSOLE), &[("Owner-Key", "2")], None).await;
   assert_eq!(status, 403, "the console reads no one's Outlook day");
 }
 

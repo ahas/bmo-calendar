@@ -12,10 +12,12 @@ more}` read with `after` and `limit`. `docs/openapi.json` is generated from the 
 The service listens on the loopback at the address `env/calendar.toml` names (`[server] listen`, by
 convention `127.0.0.1:13127`), under `Authorization: Bearer <token>` with the service token
 (`[server] token`). The console reaches it with the console credential (`[console] token`) and the
-signed-in reader's owner key and role, carried as bmo-ui's console plugin contract states (「Console」). A
-call with no credential or a wrong one is 401 `unauthorized`; a console call the contract's guard refuses
-for its owner key or its role, or whose `Owner-Key` is longer than 200 characters, is 403 `forbidden`. The role
-grants nothing: who reaches what is the account service's relation store's to say (「Who reaches what」).
+signed-in reader's owner key, carried as bmo-ui's console plugin contract states (「Console」). A call with no
+credential or a wrong one is 401 `unauthorized`. A console call is taken for the account its `Owner-Key` names
+and for nothing else: one naming no key, which would be nobody's, or a key longer than 200 characters is 403
+`forbidden`. `Owner-Role` is not read on these routes; who reaches what is the account service's relation
+store's to say (「Who reaches what」). A service-token call naming no account and acting for no holder owns
+nothing: it reads no account's realm and no company, and writes none.
 
 ## Realms
 
@@ -359,7 +361,7 @@ the calendar chooses within it.
 - **The bundle.** Named `calendar`, its title the word `calendar.title` and a month icon, its screens under
   `/calendar`, relayed as the service `calendar` with the whole API under the prefix `/`.
 - **Its readers.** Every signed-in reader, with an owner key: the `mine` realm is the reader's own account
-  (「Realms」); the role grants nothing (「Who reaches what」).
+  (「Realms」); no role is read (「Who reaches what」).
 - **What it reads.** The event stream (「Events the calendar publishes」), whose `alarm.told` and
   `booking.decided` a console raises as a notice, and the console's people directory, where a resource's
   keepers are chosen. No WebSocket, no share page, no sidebar count, no other service called and no route
@@ -370,7 +372,7 @@ the calendar chooses within it.
   layer that build wrote. A folder the face cannot be built from leaves the service
   with no console face, and the console's routes answer 404.
 - **The screens' routes.** The companies, the calendars, the events, the sources, the schedules, the
-  resources, the bookings, the alarms and the event stream, held to the manifest's role and owner key for a
+  resources, the bookings, the alarms and the event stream, held to the owner key alone for a
   call carrying the console credential, and then to this document's own terms.
 
 ## Events the calendar publishes

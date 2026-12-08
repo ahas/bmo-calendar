@@ -96,7 +96,6 @@ async fn hidden_is_each_accounts_own() {
       Method::PATCH,
       "/organization/calendars/organization",
       "2",
-      "member",
       Some(json!({ "hidden": true })),
     )
     .await;
@@ -104,9 +103,9 @@ async fn hidden_is_each_accounts_own() {
   assert_eq!(hidden["hidden"], true);
   assert_eq!(labels(&service.stand.live("calendar:organization")[0])["hidden"], "2");
 
-  let (_, other) = service.console(Method::GET, "/organization/calendars", "3", "member", None).await;
+  let (_, other) = service.console(Method::GET, "/organization/calendars", "3", None).await;
   assert_eq!(other["items"][0]["hidden"], false);
-  let (_, own) = service.console(Method::GET, "/organization/calendars", "2", "member", None).await;
+  let (_, own) = service.console(Method::GET, "/organization/calendars", "2", None).await;
   assert_eq!(own["items"][0]["hidden"], true);
 
   let (_, shown) = service
@@ -114,7 +113,6 @@ async fn hidden_is_each_accounts_own() {
       Method::PATCH,
       "/organization/calendars/organization",
       "2",
-      "member",
       Some(json!({ "hidden": false })),
     )
     .await;
@@ -128,9 +126,8 @@ async fn the_organizations_calendars_are_made_by_its_governors_and_set_by_their_
   // A calendar written with the old word for its owner's own reads as `owner`.
   let body = json!({ "name": "Team", "color": "success", "writers": "administrator", "tell": "everyone" });
 
-  let (status, refusal) = service
-    .console(Method::POST, "/organization/calendars", "3", "member", Some(body.clone()))
-    .await;
+  let (status, refusal) =
+    service.console(Method::POST, "/organization/calendars", "3", Some(body.clone())).await;
   assert_eq!(
     (status, refusal["code"].as_str()),
     (403, Some("not-a-writer")),
@@ -138,9 +135,7 @@ async fn the_organizations_calendars_are_made_by_its_governors_and_set_by_their_
   );
 
   // Member 2 heads company 10, which owns its realm, so the relations let it govern the realm.
-  let (status, made) = service
-    .console(Method::POST, "/organization/calendars", "2", "member", Some(body))
-    .await;
+  let (status, made) = service.console(Method::POST, "/organization/calendars", "2", Some(body)).await;
   assert_eq!(status, 201, "{made}");
   assert_eq!(made["writers"], "owner");
   assert_eq!(made["tell"], "everyone");
@@ -154,18 +149,10 @@ async fn the_organizations_calendars_are_made_by_its_governors_and_set_by_their_
   );
   let path = format!("/organization/calendars/{id}");
 
-  let (status, refusal) = service
-    .console(Method::PATCH, &path, "3", "member", Some(json!({ "name": "Ours" })))
-    .await;
+  let (status, refusal) = service.console(Method::PATCH, &path, "3", Some(json!({ "name": "Ours" }))).await;
   assert_eq!((status, refusal["code"].as_str()), (403, Some("not-a-writer")));
   let (status, changed) = service
-    .console(
-      Method::PATCH,
-      &path,
-      "2",
-      "member",
-      Some(json!({ "name": "Ours", "writers": "everyone" })),
-    )
+    .console(Method::PATCH, &path, "2", Some(json!({ "name": "Ours", "writers": "everyone" })))
     .await;
   assert_eq!(
     (status, changed["name"].as_str(), changed["writers"].as_str()),
@@ -176,9 +163,8 @@ async fn the_organizations_calendars_are_made_by_its_governors_and_set_by_their_
     "every writer of the company now writes under it"
   );
   // The platform administrator governs every object the relations name.
-  let (status, changed) = service
-    .console(Method::PATCH, &path, "1", "member", Some(json!({ "writers": "creator" })))
-    .await;
+  let (status, changed) =
+    service.console(Method::PATCH, &path, "1", Some(json!({ "writers": "creator" }))).await;
   assert_eq!((status, changed["writers"].as_str()), (200, Some("creator")));
   assert!(
     !service.stand.related("unit:10", "editor", &object)
@@ -186,23 +172,11 @@ async fn the_organizations_calendars_are_made_by_its_governors_and_set_by_their_
   );
 
   let (status, refusal) = service
-    .console(
-      Method::POST,
-      "/mine/calendars",
-      "2",
-      "member",
-      Some(json!({ "name": " ", "color": "info" })),
-    )
+    .console(Method::POST, "/mine/calendars", "2", Some(json!({ "name": " ", "color": "info" })))
     .await;
   assert_eq!((status, refusal["code"].as_str()), (400, Some("bad-request")));
   let (status, _) = service
-    .console(
-      Method::POST,
-      "/mine/calendars",
-      "2",
-      "member",
-      Some(json!({ "name": "x", "color": "pink" })),
-    )
+    .console(Method::POST, "/mine/calendars", "2", Some(json!({ "name": "x", "color": "pink" })))
     .await;
   assert_eq!(status, 400);
 }

@@ -88,7 +88,7 @@ async fn a_unit_writes_changes_and_removes_one_schedule_by_its_source_and_item()
       Method::GET,
       "/events",
       Some(crate::support::CONSOLE),
-      &[("Owner-Key", "2"), ("Owner-Role", "member"), ("Accept", "application/json")],
+      &[("Owner-Key", "2"), ("Accept", "application/json")],
       None,
     )
     .await;
@@ -143,7 +143,7 @@ async fn the_organization_reads_every_schedule_and_an_account_its_own() {
   service.call(Method::PUT, "/sources/plans/schedules/later", Some(late)).await;
 
   let (status, organization) = service
-    .console(Method::GET, &format!("/organization/schedules?{SPAN}"), "2", "member", None)
+    .console(Method::GET, &format!("/organization/schedules?{SPAN}"), "2", None)
     .await;
   assert_eq!(status, 200, "{organization}");
   assert_eq!(organization["items"].as_array().unwrap().len(), 3, "the span holds three");
@@ -169,14 +169,12 @@ async fn the_organization_reads_every_schedule_and_an_account_its_own() {
     "a reader's own schedule is marked so, another's and one with no assignee not"
   );
 
-  let (_, mine) = service
-    .console(Method::GET, &format!("/mine/schedules?{SPAN}"), "2", "member", None)
-    .await;
+  let (_, mine) = service.console(Method::GET, &format!("/mine/schedules?{SPAN}"), "2", None).await;
   assert_eq!(pairs(&mine), ["plans:mine"]);
   assert_eq!(mine["items"][0]["realm"], "mine");
   assert_eq!(mine["items"][0]["own"], true);
   let (_, read_for) = service
-    .console(Method::GET, &format!("/mine/schedules?{SPAN}&account=2"), "1", "member", None)
+    .console(Method::GET, &format!("/mine/schedules?{SPAN}&account=2"), "1", None)
     .await;
   assert!(
     owned(&read_for).is_empty(),
@@ -197,11 +195,12 @@ async fn a_source_is_hidden_for_one_account_in_one_realm() {
     .await;
 
   let (status, hidden) = service
-    .console(Method::PATCH, "/mine/sources/plans", "2", "member", Some(json!({ "hidden": true })))
+    .console(Method::PATCH, "/mine/sources/plans", "2", Some(json!({ "hidden": true })))
     .await;
   assert_eq!((status, &hidden["hidden"]), (200, &json!(true)), "{hidden}");
   let read = async |realm: &str, key: &str| {
-    service.console(Method::GET, &format!("/{realm}/sources"), key, "member", None).await.1["items"][0]["hidden"].clone()
+    service.console(Method::GET, &format!("/{realm}/sources"), key, None).await.1["items"][0]["hidden"]
+      .clone()
   };
   assert_eq!(read("mine", "2").await, true);
   assert_eq!(read("organization", "2").await, false);
@@ -215,7 +214,7 @@ async fn a_source_is_hidden_for_one_account_in_one_realm() {
   assert_eq!(read("mine", "2").await, true, "naming a source keeps every account's mark");
 
   let (status, _) = service
-    .console(Method::PATCH, "/mine/sources/elsewhere", "2", "member", Some(json!({ "hidden": true })))
+    .console(Method::PATCH, "/mine/sources/elsewhere", "2", Some(json!({ "hidden": true })))
     .await;
   assert_eq!(status, 404);
 }
@@ -226,7 +225,7 @@ async fn the_writes_are_the_service_tokens_and_hold_their_shape() {
   let path = "/sources/plans/schedules/a";
   let good = schedule("A", "2026-11-20T09:00:00", "2026-11-20T10:00:00", None);
 
-  let (status, refusal) = service.console(Method::PUT, path, "1", "member", Some(good.clone())).await;
+  let (status, refusal) = service.console(Method::PUT, path, "1", Some(good.clone())).await;
   assert_eq!((status, refusal["code"].as_str()), (403, Some("forbidden")));
 
   let refused = |field: &str, value: Value| {
@@ -269,37 +268,37 @@ async fn a_schedule_stands_in_its_company_alone_and_one_of_no_company_in_the_pla
   let (status, kept) = service.call(Method::PUT, "/sources/plans/schedules/nobodys", Some(nobodys)).await;
   assert_eq!((status, kept["company"].as_str()), (201, Some("platform")));
 
-  let read = async |path: &str, key: &str, role: &str| {
-    let (status, page) = service.console(Method::GET, path, key, role, None).await;
+  let read = async |path: &str, key: &str| {
+    let (status, page) = service.console(Method::GET, path, key, None).await;
     (status, if status == 200 { pairs(&page) } else { Vec::new() })
   };
   let organization = format!("/organization/schedules?{SPAN}");
-  assert_eq!(read(&organization, "2", "member").await, (200, vec!["plans:ours".to_owned()]));
-  assert_eq!(read(&organization, "4", "member").await, (200, vec![]), "another company reads nothing");
-  assert_eq!(read(&format!("{organization}&company=10"), "4", "member").await.0, 404);
+  assert_eq!(read(&organization, "2").await, (200, vec!["plans:ours".to_owned()]));
+  assert_eq!(read(&organization, "4").await, (200, vec![]), "another company reads nothing");
+  assert_eq!(read(&format!("{organization}&company=10"), "4").await.0, 404);
   assert_eq!(
-    read(&format!("/mine/schedules?{SPAN}"), "4", "member").await,
+    read(&format!("/mine/schedules?{SPAN}"), "4").await,
     (200, vec![]),
     "an assignee of another company is shown none of it"
   );
   assert_eq!(
-    read(&format!("/mine/schedules?{SPAN}"), "2", "member").await,
+    read(&format!("/mine/schedules?{SPAN}"), "2").await,
     (200, vec![]),
     "a schedule of no company stands in no account's own realm"
   );
   let platform = format!("{organization}&company=platform");
-  assert_eq!(read(&platform, "2", "member").await.0, 404);
-  assert_eq!(read(&platform, "1", "member").await, (200, vec!["plans:nobodys".to_owned()]));
+  assert_eq!(read(&platform, "2").await.0, 404);
+  assert_eq!(read(&platform, "1").await, (200, vec!["plans:nobodys".to_owned()]));
 
   let mut moved = schedule("Ours", "2026-11-20T09:00:00", "2026-11-20T10:00:00", None);
   moved["company"] = json!("20");
   service.call(Method::PUT, "/sources/plans/schedules/ours", Some(moved)).await;
   assert_eq!(
-    read(&organization, "2", "member").await,
+    read(&organization, "2").await,
     (200, vec![]),
     "a schedule sent to another company leaves"
   );
-  assert_eq!(read(&organization, "4", "member").await, (200, vec!["plans:ours".to_owned()]));
+  assert_eq!(read(&organization, "4").await, (200, vec!["plans:ours".to_owned()]));
   let live = service.stand.live("schedule:plans:ours");
   assert_eq!(live.len(), 1, "kept once");
 }
@@ -312,28 +311,25 @@ async fn a_private_schedule_stands_in_its_assignees_own_realm_alone() {
   let (status, kept) = service.call(Method::PUT, "/sources/plans/schedules/own", Some(own.clone())).await;
   assert_eq!((status, &kept["private"]), (201, &json!(true)), "{kept}");
 
-  let read = async |path: &str, key: &str, role: &str| {
-    let (status, page) = service.console(Method::GET, path, key, role, None).await;
+  let read = async |path: &str, key: &str| {
+    let (status, page) = service.console(Method::GET, path, key, None).await;
     assert_eq!(status, 200, "{page}");
     pairs(&page)
   };
   let organization = format!("/organization/schedules?{SPAN}");
   let mine = format!("/mine/schedules?{SPAN}");
-  assert_eq!(read(&mine, "2", "member").await, ["plans:own"]);
+  assert_eq!(read(&mine, "2").await, ["plans:own"]);
+  assert!(read(&organization, "2").await.is_empty(), "not even its assignee's company view");
+  assert!(read(&organization, "3").await.is_empty());
+  assert!(read(&mine, "3").await.is_empty());
+  assert!(read(&format!("{organization}&company={COMPANY}"), "1").await.is_empty());
   assert!(
-    read(&organization, "2", "member").await.is_empty(),
-    "not even its assignee's company view"
-  );
-  assert!(read(&organization, "3", "member").await.is_empty());
-  assert!(read(&mine, "3", "member").await.is_empty());
-  assert!(read(&format!("{organization}&company={COMPANY}"), "1", "member").await.is_empty());
-  assert!(
-    read(&format!("{mine}&account=2"), "1", "member").await.is_empty(),
+    read(&format!("{mine}&account=2"), "1").await.is_empty(),
     "nobody but its assignee reads it, a platform administrator neither"
   );
 
   let changes = async |key: &str| {
-    let headers = [("Owner-Key", key), ("Owner-Role", "member"), ("accept", "application/json")];
+    let headers = [("Owner-Key", key), ("accept", "application/json")];
     let (_, page) = service
       .ask(
         Method::GET,
@@ -349,7 +345,7 @@ async fn a_private_schedule_stands_in_its_assignees_own_realm_alone() {
   let mut opened = own.clone();
   opened["private"] = json!(false);
   service.call(Method::PUT, "/sources/plans/schedules/own", Some(opened)).await;
-  assert_eq!(read(&organization, "3", "member").await, ["plans:own"]);
+  assert_eq!(read(&organization, "3").await, ["plans:own"]);
   assert_eq!(changes("3").await, 1, "opened to the company, the company is told");
 
   for field in ["assignee", "company"] {

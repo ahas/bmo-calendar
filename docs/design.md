@@ -37,7 +37,7 @@ Every decision of who reads, writes, governs or keeps something in a company is 
 service's relation store (`POST /relations/check`, `/relations/checks`); the calendar keeps no rule of its
 own, no role and no list of people. Three things are structure, not a check: an account's own realm is the
 account its key names; the platform's own realm is an archive of what belongs to no one, written by nobody;
-and a console call names a signed-in person, carrying one of the console's roles, which grants nothing. Its objects are `calendar/company:<company>`, `calendar/calendar:<company>/<id>`,
+and a console call is taken for the account its owner key names, with no role read. Its objects are `calendar/company:<company>`, `calendar/calendar:<company>/<id>`,
 `calendar/event:<company>/<id>`, `calendar/resource:<company>/<id>` and `calendar/booking:<company>/<id>`.
 
 - **What the calendar writes.** A company's realm is owned by its unit (`unit:<company> owner`), written
@@ -55,8 +55,8 @@ and a console call names a signed-in person, carrying one of the console's roles
 - **Unanswered is refused.** A check the store does not answer refuses the call (`access-unchecked`).
 - **Once at start** every calendar, event, resource and booking standing in the brain has its relations
   written, recorded once as the memory `migration:relations` in the platform brain with how many were
-  written, how many named an account or unit that no longer stands and how many named no owner; each of the
-  last two is logged and left ownerless.
+  written, how many named an account or unit that no longer stands and how many named no owner, a company
+  whose id is not a unit's among them; each of the last two is logged and left ownerless.
 
 The realms are kinds of brain in the brain service, never one, each with `agentKey = calendar`: an
 account's realm is the brain keyed `accountKey = account:<Owner-Key>`; a company's organization realm the

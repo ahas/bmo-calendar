@@ -39,10 +39,10 @@ The console bundle's screens are driven in a browser without the console or any 
 1. `cargo test --test main preview -- --ignored --nocapture` starts the service over the test stand-ins with a
    company's rooms, bookings and an organization event in it, prints the address it answers at, and serves
    until it is stopped.
-2. From `client/preview/`, `PREVIEW_SERVICE=<that address> PREVIEW_KEY=<account> PREVIEW_ROLE=<member or
-   administrator> bun x nuxi dev --port <port>` serves the screens as a Nuxt app over it: the client as a
+2. From `client/preview/`, `PREVIEW_SERVICE=<that address> PREVIEW_KEY=<account> bun x nuxi
+   dev --port <port>` serves the screens as a Nuxt app over it: the client as a
    layer, the bundle's words installed and its relay calls proxied with the console's credential and that
-   reader's key and role. The stand-ins' accounts are `1` (company `10`, a platform administrator in the
+   reader's key. The stand-ins' accounts are `1` (company `10`, a platform administrator in the
    relation store), member `2` (a head of it), member `3` (keeper of the rooms that wait for approval), member `4` (another company) and `5` (none).
 3. A browser driver reads the screens' accessibility snapshot and measures them inside the page, at a
    desktop width and at a phone's (360 by 780).

@@ -917,18 +917,15 @@ impl Service {
     self.call(reqwest::Method::DELETE, path, None).await
   }
 
-  /// A call through the console with a reader's key and role.
+  /// A call through the console naming its reader's account key.
   pub async fn console(
     &self,
     method: reqwest::Method,
     path: &str,
     key: &str,
-    role: &str,
     body: Option<Value>,
   ) -> (u16, Value) {
-    self
-      .ask(method, path, Some(CONSOLE), &[("Owner-Key", key), ("Owner-Role", role)], body)
-      .await
+    self.ask(method, path, Some(CONSOLE), &[("Owner-Key", key)], body).await
   }
 
   /// Waits until a condition on the service's answers holds.

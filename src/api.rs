@@ -132,18 +132,9 @@ pub(crate) fn credential(app: &App, headers: &HeaderMap) -> Answer<Credential> {
   }
 }
 
-/// The reader a console call names: its owner key. No role a caller sets grants anything; what the reader
-/// reaches is the relation store's to say.
+/// The reader a console call names: its owner key, the account it is taken for. No header but the key is read,
+/// and nothing a call carries grants anything: what the account reaches is the relation store's to say.
 pub(crate) fn reader(headers: &HeaderMap) -> Answer<String> {
-  // The role says only that a person is signed in, in one of the console contract's two roles (bmo-ui's
-  // `docs/console-bundles.md`, 「Roles and the owner key」); what they reach is the relation store's to say.
-  if !matches!(header_text(headers, "owner-role"), Some("member" | "administrator")) {
-    return Err(
-      ApiError::forbidden("The call carries no Owner-Role of the console's.")
-        .who_may("the console, for the person signed in")
-        .next("Call through the console, which names the signed-in person's role in Owner-Role."),
-    );
-  }
   let key = header_text(headers, "owner-key").ok_or_else(|| {
     ApiError::forbidden("The call carries no Owner-Key.")
       .who_may("the console, for the person signed in")
@@ -265,11 +256,13 @@ pub(crate) async fn own_company(app: &App, account: Option<&str>) -> Answer<Opti
 
 /// A company's organization realm recorded as its unit's own; the platform's own is nobody's.
 pub(crate) async fn own_realm(app: &App, company: &str) -> Answer<()> {
-  // A company is a unit of the account service, named by its id; any other name has no unit to own it.
-  if company != PLATFORM && !company.is_empty() && company.bytes().all(|byte| byte.is_ascii_digit()) {
+  // A company is a unit of the account service, named by its id; any other name has no unit to own it, and the
+  // start's relations record counts it among what names no owner.
+  if company != PLATFORM
+    && let Some(unit) = relations::unit(company)
+  {
     let object = relations::company_object(company);
-    relations::write(app, &relations::Tuple::new(relations::unit(company), relations::OWNER, object))
-      .await?;
+    relations::write(app, &relations::Tuple::new(unit, relations::OWNER, object)).await?;
   }
   Ok(())
 }
@@ -671,15 +664,15 @@ async fn change_calendar(
     return Ok(Json(standing));
   }
   if let Some(company) = asked.company()
+    && let Some(unit) = relations::unit(company)
     && next.writers != standing.writers
   {
     let object = relations::calendar_object(company, &standing.id);
     if let Some(relation) = standing.writers.and_then(relations::writers_relation) {
-      relations::remove(app, &relations::Tuple::new(relations::unit(company), relation, object.clone()))
-        .await?;
+      relations::remove(app, &relations::Tuple::new(unit.clone(), relation, object.clone())).await?;
     }
     if let Some(relation) = next.writers.and_then(relations::writers_relation) {
-      relations::write(app, &relations::Tuple::new(relations::unit(company), relation, object)).await?;
+      relations::write(app, &relations::Tuple::new(unit, relation, object)).await?;
     }
   }
   let body = json!({ "actorName": actor(&asked), "text": next.name, "labels": labels });

@@ -25,16 +25,16 @@ fn brain_keys(service: &Service) -> Vec<String> {
 async fn an_accounts_own_realm_goes_whole_and_nothing_else_does() {
   let service = Service::fresh().await;
   for account in ["2", "4"] {
-    service.console(Method::GET, "/mine/calendars", account, "member", None).await;
-    let (status, _) = service.console(Method::POST, "/mine/events", account, "member", Some(lunch())).await;
+    service.console(Method::GET, "/mine/calendars", account, None).await;
+    let (status, _) = service.console(Method::POST, "/mine/events", account, Some(lunch())).await;
     assert_eq!(status, 201);
   }
 
-  let (status, counted) = service.console(Method::GET, "/accounts/2/removal", "1", "member", None).await;
+  let (status, counted) = service.console(Method::GET, "/accounts/2/removal", "1", None).await;
   assert_eq!((status, &counted), (200, &json!({ "counts": { "calendars": 1, "events": 1 } })));
   assert!(brain_keys(&service).contains(&"account:2".to_owned()), "a count changes nothing");
 
-  let (status, removed) = service.console(Method::DELETE, "/accounts/2", "1", "member", None).await;
+  let (status, removed) = service.console(Method::DELETE, "/accounts/2", "1", None).await;
   assert_eq!((status, &removed["removed"]), (200, &counted["counts"]));
   let keys = brain_keys(&service);
   assert!(!keys.contains(&"account:2".to_owned()), "the account's realm is gone: {keys:?}");
@@ -47,7 +47,7 @@ async fn an_accounts_own_realm_goes_whole_and_nothing_else_does() {
 #[tokio::test]
 async fn a_companys_realm_goes_only_for_the_company_itself() {
   let service = Service::fresh().await;
-  let (status, _) = service.console(Method::GET, "/organization/calendars", "2", "member", None).await;
+  let (status, _) = service.console(Method::GET, "/organization/calendars", "2", None).await;
   assert_eq!(status, 200);
   let zeros = json!({ "calendars": 0, "events": 0, "schedules": 0, "resources": 0, "bookings": 0 });
 
@@ -66,7 +66,7 @@ async fn a_companys_realm_goes_only_for_the_company_itself() {
 #[tokio::test]
 async fn a_removal_is_for_those_who_govern_the_platform_and_names_an_id() {
   let service = Service::fresh().await;
-  let (status, _) = service.console(Method::DELETE, "/accounts/2", "2", "member", None).await;
+  let (status, _) = service.console(Method::DELETE, "/accounts/2", "2", None).await;
   assert_eq!(status, 403);
   let (status, _) = service.delete("/accounts/two").await;
   assert_eq!(status, 400);

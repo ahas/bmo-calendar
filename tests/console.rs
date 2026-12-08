@@ -23,28 +23,16 @@ async fn every_route_is_guarded() {
 
   assert_eq!(get(None, &[]).await, (401, "unauthorized".to_owned()));
   assert_eq!(get(Some("wrong"), &[]).await, (401, "unauthorized".to_owned()));
+  // A console call is taken for the account its key names; one naming none is nobody's and is refused, and
+  // no role it carries is read.
   assert_eq!(get(Some(CONSOLE), &[("Owner-Role", "member")]).await, (403, "forbidden".to_owned()));
-  assert_eq!(get(Some(CONSOLE), &[("Owner-Key", "2")]).await, (403, "forbidden".to_owned()));
-  assert_eq!(
-    get(Some(CONSOLE), &[("Owner-Key", "2"), ("Owner-Role", "guest")]).await,
-    (403, "forbidden".to_owned())
-  );
+  assert_eq!(get(Some(CONSOLE), &[("Owner-Key", "2")]).await.0, 200);
+  assert_eq!(get(Some(CONSOLE), &[("Owner-Key", "2"), ("Owner-Role", "guest")]).await.0, 200);
   let long = "k".repeat(201);
-  assert_eq!(
-    get(Some(CONSOLE), &[("Owner-Key", &long), ("Owner-Role", "member")]).await,
-    (403, "forbidden".to_owned())
-  );
-  assert_eq!(get(Some(CONSOLE), &[("Owner-Key", "2"), ("Owner-Role", "member")]).await.0, 200);
+  assert_eq!(get(Some(CONSOLE), &[("Owner-Key", &long)]).await, (403, "forbidden".to_owned()));
 
-  let (status, refusal) = service
-    .ask(
-      Method::POST,
-      "/beats",
-      Some(CONSOLE),
-      &[("Owner-Key", "1"), ("Owner-Role", "administrator")],
-      None,
-    )
-    .await;
+  let (status, refusal) =
+    service.ask(Method::POST, "/beats", Some(CONSOLE), &[("Owner-Key", "1")], None).await;
   assert_eq!((status, refusal["code"].as_str()), (403, Some("forbidden")));
   let (status, refusal) = service.get("/nowhere/at/all").await;
   assert_eq!((status, refusal["code"].as_str()), (404, Some("no-route")));
@@ -174,11 +162,11 @@ async fn fetch(
 async fn a_reader_is_given_the_organizations_events_and_its_own() {
   let service = Service::fresh().await;
   for account in ["2", "3"] {
-    service.console(Method::GET, "/mine/calendars", account, "member", None).await;
+    service.console(Method::GET, "/mine/calendars", account, None).await;
   }
   service.get("/organization/calendars?account=1").await;
   let read = async |key: &str| {
-    let headers = [("Owner-Key", key), ("Owner-Role", "member"), ("accept", "application/json")];
+    let headers = [("Owner-Key", key), ("accept", "application/json")];
     let (status, page) = service
       .ask(Method::GET, "/events?kinds=calendar.changed", Some(CONSOLE), &headers, None)
       .await;

@@ -31,9 +31,9 @@
 
 1. `cargo test --test main preview -- --ignored --nocapture` 在测试替身之上启动服务,其中包含一个公司的会议室、
    预订和一条组织事件;它打印出所监听的地址,并持续服务直到被停止。
-2. 在 `client/preview/` 中运行 `PREVIEW_SERVICE=<that address> PREVIEW_KEY=<account> PREVIEW_ROLE=<member or
-   administrator> bun x nuxi dev --port <port>`,即可在其上以 Nuxt 应用的形式提供界面:客户端作为一个 layer 引入,
-   安装控制台包的文案,relay 调用则以控制台的凭据和该查看者的密钥与角色进行代理。替身中的账号有:`1`
+2. 在 `client/preview/` 中运行 `PREVIEW_SERVICE=<that address> PREVIEW_KEY=<account> bun x nuxi
+   dev --port <port>`,即可在其上以 Nuxt 应用的形式提供界面:客户端作为一个 layer 引入,
+   安装控制台包的文案,relay 调用则以控制台的凭据和该查看者的密钥进行代理。替身中的账号有:`1`
    (公司 `10`,在关系存储中是平台管理员)、成员 `2`(该公司的负责人)、成员 `3`(需要审批的会议室的管理人)、成员 `4`(另一家公司)和 `5`
    (无所属)。
 3. 浏览器驱动读取界面的无障碍快照,并在桌面宽度和手机宽度(360×780)下于页面内测量尺寸。

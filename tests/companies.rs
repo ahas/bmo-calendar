@@ -20,38 +20,27 @@ fn event(title: &str) -> Value {
 #[tokio::test]
 async fn another_company_reads_no_organization_calendar_or_event_of_the_first() {
   let service = Service::fresh().await;
-  service.console(Method::GET, "/organization/calendars", "2", "member", None).await;
-  let (status, made) = service
-    .console(Method::POST, "/organization/events", "2", "member", Some(event("Ours")))
-    .await;
+  service.console(Method::GET, "/organization/calendars", "2", None).await;
+  let (status, made) =
+    service.console(Method::POST, "/organization/events", "2", Some(event("Ours"))).await;
   assert_eq!(status, 201, "{made}");
   assert_eq!(made["company"], "10");
   let path = format!("/organization/events/{}", made["id"].as_str().unwrap());
 
-  let (_, calendars) = service.console(Method::GET, "/organization/calendars", "4", "member", None).await;
+  let (_, calendars) = service.console(Method::GET, "/organization/calendars", "4", None).await;
   assert_eq!(calendars["items"].as_array().unwrap().len(), 1, "its own company's calendar alone");
   assert_eq!(calendars["items"][0]["company"], "20");
-  let (_, events) = service
-    .console(Method::GET, &format!("/organization/events?{SPAN}"), "4", "member", None)
-    .await;
+  let (_, events) = service.console(Method::GET, &format!("/organization/events?{SPAN}"), "4", None).await;
   assert!(events["items"].as_array().unwrap().is_empty(), "{events}");
-  assert_eq!(service.console(Method::GET, &path, "4", "member", None).await.0, 404);
+  assert_eq!(service.console(Method::GET, &path, "4", None).await.0, 404);
   let named = format!("{path}?company=10");
-  assert_eq!(
-    service.console(Method::GET, &named, "4", "member", None).await.0,
-    404,
-    "naming it reads nothing"
-  );
-  let (status, _) = service
-    .console(Method::PATCH, &named, "4", "member", Some(json!({ "title": "Theirs" })))
-    .await;
+  assert_eq!(service.console(Method::GET, &named, "4", None).await.0, 404, "naming it reads nothing");
+  let (status, _) = service.console(Method::PATCH, &named, "4", Some(json!({ "title": "Theirs" }))).await;
   assert_eq!(status, 404);
 
-  let (_, same) = service
-    .console(Method::GET, &format!("/organization/events?{SPAN}"), "3", "member", None)
-    .await;
+  let (_, same) = service.console(Method::GET, &format!("/organization/events?{SPAN}"), "3", None).await;
   assert_eq!(same["items"].as_array().unwrap().len(), 1, "a unit under the company reads it");
-  let (status, read) = service.console(Method::GET, &named, "1", "member", None).await;
+  let (status, read) = service.console(Method::GET, &named, "1", None).await;
   assert_eq!(
     (status, read["title"].as_str()),
     (200, Some("Ours")),
@@ -61,7 +50,7 @@ async fn another_company_reads_no_organization_calendar_or_event_of_the_first() 
   let stream = |key: &'static str| {
     let service = &service;
     async move {
-      let headers = [("Owner-Key", key), ("Owner-Role", "member"), ("accept", "application/json")];
+      let headers = [("Owner-Key", key), ("accept", "application/json")];
       let (_, page) = service
         .ask(
           Method::GET,
@@ -81,10 +70,8 @@ async fn another_company_reads_no_organization_calendar_or_event_of_the_first() 
 #[tokio::test]
 async fn another_companys_realm_is_reached_as_the_relations_grant_and_the_platforms_by_none() {
   let service = Service::fresh().await;
-  service.console(Method::GET, "/organization/calendars", "4", "member", None).await;
-  let (_, theirs) = service
-    .console(Method::POST, "/organization/events", "4", "member", Some(event("Theirs")))
-    .await;
+  service.console(Method::GET, "/organization/calendars", "4", None).await;
+  let (_, theirs) = service.console(Method::POST, "/organization/events", "4", Some(event("Theirs"))).await;
   let path = format!("/organization/events/{}?company=20", theirs["id"].as_str().unwrap());
 
   // A viewer relation on company 20 lets member 3 read it and write nothing in it.
@@ -93,7 +80,7 @@ async fn another_companys_realm_is_reached_as_the_relations_grant_and_the_platfo
     "viewer".to_owned(),
     "calendar/company:20".to_owned(),
   ));
-  let (status, read) = service.console(Method::GET, &path, "3", "member", None).await;
+  let (status, read) = service.console(Method::GET, &path, "3", None).await;
   assert_eq!((status, read["title"].as_str()), (200, Some("Theirs")));
   let calendar = json!({ "name": "Board", "color": "error" });
   let room = json!({ "name": "Room Z", "kind": "meeting room", "seats": 4 });
@@ -113,21 +100,20 @@ async fn another_companys_realm_is_reached_as_the_relations_grant_and_the_platfo
     (Method::POST, "/organization/bookings?company=20".to_owned(), Some(booking)),
   ];
   for (method, path, body) in writes {
-    let (status, refusal) = service.console(method.clone(), &path, "3", "member", body).await;
+    let (status, refusal) = service.console(method.clone(), &path, "3", body).await;
     assert_eq!((status, refusal["code"].as_str()), (403, Some("forbidden")), "{method} {path}");
   }
   let key = format!("event:{}", theirs["id"].as_str().unwrap());
   assert_eq!(service.stand.lineage(&key).len(), 1, "the event stands as it was written");
 
   // The platform's administrators hold admin on every company, as the account service answers it.
-  let (status, changed) = service
-    .console(Method::PATCH, &path, "1", "member", Some(json!({ "title": "Settled" })))
-    .await;
+  let (status, changed) =
+    service.console(Method::PATCH, &path, "1", Some(json!({ "title": "Settled" }))).await;
   assert_eq!((status, changed["title"].as_str()), (200, Some("Settled")), "{changed}");
 
   // The platform's own realm has no owner, so nobody writes in it.
   let (status, refusal) = service
-    .console(Method::POST, "/organization/calendars?company=platform", "1", "member", Some(calendar))
+    .console(Method::POST, "/organization/calendars?company=platform", "1", Some(calendar))
     .await;
   assert_eq!((status, refusal["code"].as_str()), (403, Some("forbidden")), "{refusal}");
 }
@@ -135,22 +121,20 @@ async fn another_companys_realm_is_reached_as_the_relations_grant_and_the_platfo
 #[tokio::test]
 async fn a_caller_in_no_company_reads_nothing_and_writes_nothing() {
   let service = Service::fresh().await;
-  let (status, calendars) =
-    service.console(Method::GET, "/organization/calendars", "5", "member", None).await;
+  let (status, calendars) = service.console(Method::GET, "/organization/calendars", "5", None).await;
   assert_eq!((status, calendars["items"].as_array().unwrap().len()), (200, 0));
-  let (status, refusal) = service
-    .console(Method::POST, "/organization/events", "5", "member", Some(event("None")))
-    .await;
+  let (status, refusal) =
+    service.console(Method::POST, "/organization/events", "5", Some(event("None"))).await;
   assert_eq!((status, refusal["code"].as_str()), (422, Some("no-company")));
-  let (status, _) = service.console(Method::GET, "/mine/calendars", "5", "member", None).await;
+  let (status, _) = service.console(Method::GET, "/mine/calendars", "5", None).await;
   assert_eq!(status, 200, "its own realm stands as it did");
 }
 
 #[tokio::test]
 async fn the_companies_a_caller_reads() {
   let service = Service::fresh().await;
-  let read = async |key: &str, role: &str| {
-    let (status, page) = service.console(Method::GET, "/organization/companies", key, role, None).await;
+  let read = async |key: &str| {
+    let (status, page) = service.console(Method::GET, "/organization/companies", key, None).await;
     assert_eq!(status, 200, "{page}");
     page["items"]
       .as_array()
@@ -163,15 +147,15 @@ async fn the_companies_a_caller_reads() {
       .collect::<Vec<_>>()
   };
   assert_eq!(
-    read("2", "member").await,
+    read("2").await,
     ["10 own:true writes:true manages:true"],
     "a head of the company manages it"
   );
-  assert_eq!(read("3", "member").await, ["10 own:true writes:true manages:false"]);
-  assert_eq!(read("5", "member").await, Vec::<String>::new());
-  service.console(Method::GET, "/organization/calendars", "4", "member", None).await;
+  assert_eq!(read("3").await, ["10 own:true writes:true manages:false"]);
+  assert_eq!(read("5").await, Vec::<String>::new());
+  service.console(Method::GET, "/organization/calendars", "4", None).await;
   assert_eq!(
-    read("1", "member").await,
+    read("1").await,
     [
       "10 own:true writes:true manages:true",
       "20 own:false writes:true manages:true",
@@ -185,22 +169,16 @@ async fn the_companies_a_caller_reads() {
     page["items"].as_array().unwrap().is_empty(),
     "the service token naming no account reads none: {page}"
   );
-  let (status, _) = service.console(Method::GET, "/mine/companies", "2", "member", None).await;
+  let (status, _) = service.console(Method::GET, "/mine/companies", "2", None).await;
   assert_eq!(status, 404, "the companies stand in the organization realm");
 }
 
 /// One read of a company's picture through the console, as its bytes and type came.
-async fn picture_of(
-  service: &Service,
-  unit: &str,
-  key: &str,
-  role: &str,
-) -> (u16, Vec<u8>, Option<String>) {
+async fn picture_of(service: &Service, unit: &str, key: &str) -> (u16, Vec<u8>, Option<String>) {
   let response = reqwest::Client::new()
     .get(format!("{}/units/{}/picture?v=12345", service.address, unit))
     .bearer_auth(crate::support::CONSOLE)
     .header("Owner-Key", key)
-    .header("Owner-Role", role)
     .send()
     .await
     .unwrap();
@@ -219,33 +197,33 @@ async fn a_company_carries_its_pictures_address_and_its_bytes_are_served_to_its_
   let service = Service::fresh().await;
 
   // A member's one company carries the picture's address the account service named it by.
-  let (_, page) = service.console(Method::GET, "/organization/companies", "2", "member", None).await;
+  let (_, page) = service.console(Method::GET, "/organization/companies", "2", None).await;
   assert_eq!(page["items"][0]["picture"].as_str(), Some("/units/10/picture?v=12345"), "{page}");
 
   // A platform administrator reads every company that keeps a realm: its own with its address, the
   // picture-less one and the platform's own with none.
-  service.console(Method::GET, "/organization/calendars", "4", "member", None).await;
-  let (_, page) = service.console(Method::GET, "/organization/companies", "1", "member", None).await;
+  service.console(Method::GET, "/organization/calendars", "4", None).await;
+  let (_, page) = service.console(Method::GET, "/organization/companies", "1", None).await;
   let items = page["items"].as_array().unwrap();
   assert_eq!(items[0]["picture"].as_str(), Some("/units/10/picture?v=12345"), "{page}");
   assert!(items[1].get("picture").is_none(), "Company B keeps none: {page}");
   assert!(items[2].get("picture").is_none(), "the platform's own keeps none: {page}");
 
   // The bytes of a company the reader reads, under the moment the address names.
-  let (status, bytes, kind) = picture_of(&service, "10", "2", "member").await;
+  let (status, bytes, kind) = picture_of(&service, "10", "2").await;
   assert_eq!((status, kind.as_deref()), (200, Some("image/png")));
   assert!(bytes.starts_with(&[0x89, b'P', b'N', b'G']), "the bytes as they came");
 
   // A unit under the company reads its company's picture; the unit itself keeps none.
-  assert_eq!(picture_of(&service, "10", "3", "member").await.0, 200);
-  assert_eq!(picture_of(&service, "11", "3", "member").await.0, 404);
+  assert_eq!(picture_of(&service, "10", "3").await.0, 200);
+  assert_eq!(picture_of(&service, "11", "3").await.0, 404);
 
   // Another company's picture is answered as if nothing stood there, and so is a picture-less company's.
-  assert_eq!(picture_of(&service, "10", "4", "member").await.0, 404);
-  assert_eq!(picture_of(&service, "20", "4", "member").await.0, 404);
+  assert_eq!(picture_of(&service, "10", "4").await.0, 404);
+  assert_eq!(picture_of(&service, "20", "4").await.0, 404);
 
   // A platform administrator reads every company's; the service token naming no account reads none.
-  assert_eq!(picture_of(&service, "10", "1", "member").await.0, 200);
+  assert_eq!(picture_of(&service, "10", "1").await.0, 200);
   let response = reqwest::Client::new()
     .get(format!("{}/units/10/picture", service.address))
     .bearer_auth(crate::support::TOKEN)
@@ -255,7 +233,7 @@ async fn a_company_carries_its_pictures_address_and_its_bytes_are_served_to_its_
   assert_eq!(response.status().as_u16(), 404, "a call with no account reads no company");
 
   // A unit that does not stand is answered as nothing standing.
-  assert_eq!(picture_of(&service, "99", "1", "member").await.0, 404);
+  assert_eq!(picture_of(&service, "99", "1").await.0, 404);
 }
 
 #[tokio::test]
@@ -443,6 +421,9 @@ async fn what_the_calendar_held_has_its_relations_written_once_at_start() {
   let mut board = calendar_labels("2");
   board["writers"] = json!("administrator");
   seed(&stand, company, "calendar", "board", "Board", board);
+  // A company named by no unit id: nothing can stand for it in the store, so it is counted as naming no owner.
+  let unnamed = stand.brain("company:north");
+  seed(&stand, unnamed, "calendar", "north", "North", calendar_labels("2"));
   let (start, end) = (local_in(600), local_in(660));
   seed(&stand, company, "event", "plan", "Plan", event_labels("team", "3", &start, &end));
   seed(&stand, company, "event", "orphan", "Orphan", event_labels("team", "", &start, &end));
@@ -473,6 +454,7 @@ async fn what_the_calendar_held_has_its_relations_written_once_at_start() {
     ("user:2", "owner", "calendar/calendar:10/team"),
     ("unit:10", "editor", "calendar/calendar:10/team"),
     ("user:2", "owner", "calendar/calendar:10/board"),
+    ("user:2", "owner", "calendar/calendar:north/north"),
     ("user:3", "owner", "calendar/event:10/plan"),
     ("user:3", "editor", "calendar/resource:10/room"),
     ("user:2", "owner", "calendar/booking:10/standup"),
@@ -484,8 +466,8 @@ async fn what_the_calendar_held_has_its_relations_written_once_at_start() {
   let kept = labels(&record[0]);
   assert_eq!(
     (kept["written"].as_str(), kept["subjectsGone"].as_str(), kept["ownerless"].as_str()),
-    ("8", "1", "1"),
-    "an event with no creator stands ownerless, one whose creator no longer stands is written for nobody"
+    ("9", "1", "2"),
+    "an event with no creator and a company named by no unit stand ownerless, one whose creator no longer stands is written for nobody"
   );
 
   for relation in ["editor", "member"] {
@@ -494,9 +476,7 @@ async fn what_the_calendar_held_has_its_relations_written_once_at_start() {
       "{relation} on the board"
     );
   }
-  let (_, calendars) = service
-    .console(Method::GET, "/organization/calendars?company=10", "2", "member", None)
-    .await;
+  let (_, calendars) = service.console(Method::GET, "/organization/calendars?company=10", "2", None).await;
   let board = calendars["items"]
     .as_array()
     .unwrap()

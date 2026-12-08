@@ -38,10 +38,10 @@ OpenAPI ドキュメント(`openapi.rs`)、そしてリポジトリ自身のチ�
 
 1. `cargo test --test main preview -- --ignored --nocapture` は、会社の会議室・予約・組織イベントを含むテスト用
    スタンドインの上でサービスを起動し、応答するアドレスを表示して、停止されるまで動き続けます。
-2. `client/preview/` で `PREVIEW_SERVICE=<that address> PREVIEW_KEY=<account> PREVIEW_ROLE=<member or
-   administrator> bun x nuxi dev --port <port>` を実行すると、その上で画面を Nuxt アプリとして配信します。
+2. `client/preview/` で `PREVIEW_SERVICE=<that address> PREVIEW_KEY=<account> bun x nuxi
+   dev --port <port>` を実行すると、その上で画面を Nuxt アプリとして配信します。
    クライアントはレイヤーとして組み込まれ、バンドルの文言がインストールされ、relay 呼び出しはコンソールの認証情報と
-   その閲覧者のキーとロールでプロキシされます。スタンドインのアカウントは、`1`(会社 `10`、関係ストア上のプラットフォーム管理者)、メンバー
+   その閲覧者のキーでプロキシされます。スタンドインのアカウントは、`1`(会社 `10`、関係ストア上のプラットフォーム管理者)、メンバー
    `2`(その会社の責任者)、メンバー `3`(承認待ちの会議室の管理者)、メンバー `4`(別の会社)、`5`(所属なし)です。
 3. ブラウザドライバが画面のアクセシビリティスナップショットを読み、デスクトップ幅とスマートフォン幅(360×780)で
    ページ内の寸法を測定します。

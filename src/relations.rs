@@ -68,9 +68,11 @@ pub fn user(account: &str) -> Option<String> {
     .then(|| format!("user:{account}"))
 }
 
-/// A company, by its unit id, as a subject.
-pub fn unit(company: &str) -> String {
-  format!("unit:{company}")
+/// A company as a subject, where it is named by the id of a unit the store can name; a company named any other
+/// way has no unit to stand for it.
+pub fn unit(company: &str) -> Option<String> {
+  (!company.is_empty() && company.bytes().all(|byte| byte.is_ascii_digit()))
+    .then(|| format!("unit:{company}"))
 }
 
 /// An account's own realm.
@@ -121,8 +123,8 @@ pub fn calendar_tuples(company: &str, id: &str, creator: &str, writers: Option<W
     .map(|creator| Tuple::new(creator, OWNER, object.clone()))
     .into_iter()
     .collect();
-  if let Some(relation) = writers.and_then(writers_relation) {
-    tuples.push(Tuple::new(unit(company), relation, object));
+  if let (Some(relation), Some(unit)) = (writers.and_then(writers_relation), unit(company)) {
+    tuples.push(Tuple::new(unit, relation, object));
   }
   tuples
 }
@@ -241,7 +243,11 @@ fn realm_tuples(realm: &RealmKey, memories: &[Memory], ownerless: &mut Vec<Strin
       }
     }
     RealmKey::Company(company) => {
-      tuples.push(Tuple::new(unit(company), OWNER, company_object(company)));
+      let unit = unit(company);
+      match &unit {
+        Some(subject) => tuples.push(Tuple::new(subject.clone(), OWNER, company_object(company))),
+        None => ownerless.push(format!("company {company}, named by no unit id,")),
+      }
       for memory in memories {
         let id = memory.own_id().unwrap_or_default();
         let mut owner = |creator: &str, what: &str, object: String| match user(creator) {
@@ -252,8 +258,8 @@ fn realm_tuples(realm: &RealmKey, memories: &[Memory], ownerless: &mut Vec<Strin
           && let Some(calendar) = calendar_of(memory, Realm::Organization, Some(company.clone()), None)
         {
           owner(&calendar.creator, "calendar", calendar_object(company, id));
-          if let Some(relation) = calendar.writers.and_then(writers_relation) {
-            tuples.push(Tuple::new(unit(company), relation, calendar_object(company, id)));
+          if let (Some(relation), Some(unit)) = (calendar.writers.and_then(writers_relation), &unit) {
+            tuples.push(Tuple::new(unit.clone(), relation, calendar_object(company, id)));
           }
         } else if memory.kind == crate::model::EVENT_TYPE
           && let Some(event) = event_of(memory, Realm::Organization, Some(company.clone()), None)
