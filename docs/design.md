@@ -137,8 +137,10 @@ flowchart TD
   did), `reason` (the keeper's words with a refusal, empty otherwise), `requestedAt` (when it last came to
   stand requested, empty where it never did) and `createdAt`. A refused booking stands until its booker is
   told, and is then moved to `done`; a cancelled one is moved to `done` with the reason.
-- **A row is read as it stands.** A label a row must hold (a calendar's `color`, an event's `alarm` and
-  `repeat`, a resource's `seats`, a booking's `repeat` and `state`, every `createdAt`) that is missing or
+- **A row is read as it stands.** A label a row must hold (a calendar's `color`, `creator` and, in the
+  organization realm, `writers` and `tell`; a source's `color`; an event's `calendar`, `start`, `end`,
+  `creator`, `alarm` and `repeat`; a resource's `seats` and `creator`; a booking's `resource`, `start`,
+  `end`, `booker`, `repeat` and `state`; every `createdAt`) that is missing or
   holds a word or number it does not read fails the call that reads it, naming the row and the label; a
   `decidedAt` or `requestedAt` is empty or a moment. Nothing is read as a made-up word or as zero, and the
   alarm beat names an event it cannot read and goes on to the next.
