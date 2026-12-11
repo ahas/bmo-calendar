@@ -2,7 +2,9 @@ import { addDays, addMinutes, startOfDay } from "date-fns";
 import { useEventListener } from "@vueuse/core";
 import { computed, effectScope, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { navigateTo } from "nuxt/app";
+import { useI18n } from "vue-i18n";
 import { useOpenedWith } from "bmo-ui/app/domain/form-save";
+import { useIsland } from "bmo-ui/app/domain/island";
 
 import { dateAtPoint, toCalendarDate, toDate, toLocalISO } from "../domain/dates";
 import { DRAFT_EVENT_KEY, DRAG_THRESHOLD, SNAP_MINUTES, minutesInColumn } from "../domain/layout";
@@ -15,7 +17,7 @@ import type { EffectScope } from "vue";
 import type { OpenedWith } from "bmo-ui/app/domain/form-save";
 
 import type { QuickEvent } from "../domain/quick";
-import type { Alarm, CalendarEvent, Realm, Repeat } from "../../shared/types";
+import type { Alarm, CalendarEvent, Repeat } from "../../shared/types";
 
 // The event being drawn before it is one: a ghost on the grid with its form open beside it. It stands
 // where a drag, a double press, a right press or a held finger drew it, or where the new-event button, the
@@ -54,6 +56,8 @@ interface Gesture {
 const DEFAULT_HOUR = 9;
 
 const _useEventDraft = () => {
+  const { t } = useI18n();
+  const island = useIsland(t);
   const { view, date, pathFor } = useCalendar();
   const { firstCalendar, calendarByKey, addEvent, rememberCalendar } = useCalendarEvents();
 
@@ -122,14 +126,15 @@ const _useEventDraft = () => {
     if (!held) return null;
 
     const calendar = calendarByKey(held.calendar);
-    const realm: Realm = calendar?.realm ?? "mine";
+
+    if (!calendar) return null;
 
     return {
       key: DRAFT_EVENT_KEY,
       id: DRAFT_EVENT_KEY,
-      realm,
-      company: calendar?.company ?? null,
-      calendarId: calendar?.id ?? "",
+      realm: calendar.realm,
+      company: calendar.company ?? null,
+      calendarId: calendar.id,
       title: held.title,
       description: held.description,
       start: toLocalISO(held.start),
@@ -148,12 +153,18 @@ const _useEventDraft = () => {
   function createDraft(input: { start: Date; end: Date; allDay?: boolean; title?: string; scroll?: boolean }): void {
     const calendar = firstCalendar.value;
 
+    if (!calendar) {
+      island.say({ key: "calendar-draft-no-calendar", tone: "error", title: t("calendar.error.no_calendar_to_write") });
+
+      return;
+    }
+
     draft.value = {
       start: input.start,
       end: input.end,
       allDay: input.allDay ?? false,
       title: input.title ?? "",
-      calendar: calendar ? calendarKey(calendar) : "",
+      calendar: calendarKey(calendar),
       description: "",
       alarm: DEFAULT_ALARM,
       repeat: DEFAULT_REPEAT

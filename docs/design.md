@@ -464,3 +464,30 @@ The screen is used by finger and by ear as well as by mouse:
   than cutting their words; the event's calendar colour is a fill and a stripe under words in the page's
   own text colour, so the words read on every colour in both themes. A reader who asked for less movement
   is never scrolled smoothly.
+
+## Defaults the unit states
+
+What a screen or a route takes where nothing names a value is stated here, and nothing else is taken in the
+place of a value that is missing or does not read.
+
+- **Written and sent.** A write naming no `allDay` makes it `false`, and the tool's `calendar_add` and
+  `calendar_book` read `allDay` as `false` where it is not given; the page of the event stream holds 50
+  events where no `limit` is given (1 to 500), and the project source's find 20 (at most 50); its `q` is
+  empty where it is not given, and then holds every title.
+- **The company.** A call of the organization realm that names no company reads the company the reader chose,
+  and the reader's own where none was chosen; a reader of one company chooses none, and sends none. The
+  first company offered is the reader's own, else the first listed.
+- **A new event.** A double press on the month grid and the new-event button draw an event at 9 o'clock; its
+  calendar is the one last used in this browser (kept in its local storage under `bmo-calendar.last-used`,
+  and a storage that cannot be read reads as none used) while it is still shown, else the first shown, and
+  where the reader writes in none the draft is not opened and the screen says so; its alert is `none` and its
+  repeat `none`. A quick entry that names a time and no length lasts an hour (`tools/calendar/manual.md`).
+- **A new booking.** The first kind and the first resource of the list, 9 o'clock on a day other than today
+  and the next hour on today, and repeat `none`.
+- **A day.** The day of a screen whose address names none or none that reads is today, by the browser's
+  clock and its own time zone.
+- **A colour and a name.** A calendar's colour is never taken in its place: a new calendar is given none until
+  one is chosen, and an event whose calendar or source is not read is drawn without one. An account the
+  console's people directory names nobody for is shown as `Unknown person (<key>)`; a read the directory,
+  the companies' list or the resources' names fail is told on the console's message pill.
+

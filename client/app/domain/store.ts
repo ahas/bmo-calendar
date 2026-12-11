@@ -21,6 +21,8 @@ export interface Notice {
   tone: "info" | "success" | "warning" | "error";
   title: string;
   params?: Record<string, string>;
+  /** What makes two notices the same notice said twice; the second replaces the first where it stands. */
+  key?: string;
 }
 
 export interface StoreOptions {
@@ -305,7 +307,7 @@ export function createCalendarStore(options: StoreOptions) {
     try {
       ownResources.value = await api.resources(null);
     } catch {
-      // The bookings stand unnamed by their resource until the next read answers.
+      tell({ tone: "error", title: "calendar.error.resource_names_failed", key: "calendar-resource-names" });
     }
   }
 

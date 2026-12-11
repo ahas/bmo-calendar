@@ -83,7 +83,8 @@
       "state_booked": "Booked",
       "state_refused": "Refused",
       "state_requested": "Awaiting approval",
-      "next_occurrence": "Next {when}"
+      "next_occurrence": "Next {when}",
+      "unknown_person": "Unknown person ({key})"
     },
     "action": {
       "add_calendar": "Add calendar",
@@ -135,7 +136,8 @@
       "quick_entry": "Dentist tomorrow at 3pm",
       "keeper_keys": "Account keys",
       "keeper_search": "Search by name",
-      "kind": "Meeting room"
+      "kind": "Meeting room",
+      "color": "Choose a colour"
     },
     "status": {
       "loading": "Loading…",
@@ -185,7 +187,15 @@
       "resources_failed": "Resources could not be loaded.",
       "span_too_long": "The span is too long.",
       "unknown_resource": "No such resource.",
-      "overlap_named": "It meets the booking {title}."
+      "overlap_named": "It meets the booking {title}.",
+      "person_failed": "A person's name could not be read.",
+      "me_failed": "The signed-in person could not be read.",
+      "alarm_event_failed": "The event could not be read.",
+      "resource_names_failed": "The resources' names could not be read.",
+      "companies_failed": "The companies could not be read.",
+      "last_used_failed": "The calendar chosen could not be kept in this browser.",
+      "no_calendar_to_write": "There is no calendar you may write to.",
+      "no_color": "Choose a colour."
     },
     "notice": {
       "alarm": {

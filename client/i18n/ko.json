@@ -83,7 +83,8 @@
       "state_booked": "예약됨",
       "state_refused": "거부됨",
       "state_requested": "승인 대기",
-      "next_occurrence": "다음 {when}"
+      "next_occurrence": "다음 {when}",
+      "unknown_person": "알 수 없는 사람 ({key})"
     },
     "action": {
       "add_calendar": "캘린더 추가",
@@ -135,7 +136,8 @@
       "quick_entry": "내일 오후 3시 치과",
       "keeper_keys": "계정 키",
       "keeper_search": "이름 검색",
-      "kind": "회의실"
+      "kind": "회의실",
+      "color": "색을 고르세요"
     },
     "status": {
       "loading": "불러오는 중…",
@@ -185,7 +187,15 @@
       "resources_failed": "자원을 불러오지 못했습니다.",
       "span_too_long": "기간이 너무 깁니다.",
       "unknown_resource": "없는 자원입니다.",
-      "overlap_named": "{title} 예약과 시간이 겹칩니다."
+      "overlap_named": "{title} 예약과 시간이 겹칩니다.",
+      "person_failed": "사람의 이름을 불러오지 못했습니다.",
+      "me_failed": "로그인한 사람을 불러오지 못했습니다.",
+      "alarm_event_failed": "일정을 읽지 못했습니다.",
+      "resource_names_failed": "자원의 이름을 불러오지 못했습니다.",
+      "companies_failed": "회사 목록을 불러오지 못했습니다.",
+      "last_used_failed": "고른 캘린더를 이 브라우저에 저장하지 못했습니다.",
+      "no_calendar_to_write": "쓸 수 있는 캘린더가 없습니다.",
+      "no_color": "색을 고르세요."
     },
     "notice": {
       "alarm": {

@@ -5,5 +5,5 @@ import en from "../../../i18n/en.json";
 import ko from "../../../i18n/ko.json";
 
 export default defineNuxtPlugin((nuxtApp) => {
-  nuxtApp.vueApp.use(createI18n({ legacy: false, globalInjection: true, locale: "ko", fallbackLocale: "en", messages: { ko, en } }));
+  nuxtApp.vueApp.use(createI18n({ legacy: false, globalInjection: true, locale: "ko", fallbackLocale: false, messages: { ko, en } }));
 });

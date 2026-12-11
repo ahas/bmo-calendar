@@ -9,14 +9,16 @@
       </UFormField>
 
       <span class="whitespace-nowrap text-sm text-muted">{{ $t("calendar.label.color") }}</span>
-      <ChoiceSelect v-model="state.color" :items="colorItems" value-key="value" :aria-label="$t('calendar.label.color')" class="w-full">
-        <template #leading>
-          <span class="m-0.5 block size-2.5 rounded-full" :class="CALENDAR_DOT[state.color]" />
-        </template>
-        <template #item-leading="{ item }">
-          <span class="m-0.5 block size-2.5 rounded-full" :class="CALENDAR_DOT[(item as { value: CalendarColor }).value]" />
-        </template>
-      </ChoiceSelect>
+      <UFormField name="color" :ui="{ error: 'badge-ink' }">
+        <ChoiceSelect v-model="state.color" :items="colorItems" value-key="value" :aria-label="$t('calendar.label.color')" :placeholder="$t('calendar.placeholder.color')" class="w-full">
+          <template v-if="state.color" #leading>
+            <span class="m-0.5 block size-2.5 rounded-full" :class="CALENDAR_DOT[state.color]" />
+          </template>
+          <template #item-leading="{ item }">
+            <span class="m-0.5 block size-2.5 rounded-full" :class="CALENDAR_DOT[(item as { value: CalendarColor }).value]" />
+          </template>
+        </ChoiceSelect>
+      </UFormField>
 
       <template v-if="realm === 'organization'">
         <span class="whitespace-nowrap text-sm text-muted">{{ $t("calendar.label.writers") }}</span>
@@ -60,14 +62,14 @@ const nameId = useId();
 
 interface SettingsState {
   name: string;
-  color: CalendarColor;
+  color: CalendarColor | null;
   writers: Writers;
   tell: Tell;
 }
 
 const state = reactive<SettingsState>({
   name: props.calendar?.name ?? "",
-  color: props.calendar?.color ?? "info",
+  color: props.calendar?.color ?? null,
   writers: props.calendar?.writers ?? DEFAULT_WRITERS,
   tell: props.calendar?.tell ?? DEFAULT_TELL
 });
@@ -81,7 +83,10 @@ const writersItems = computed(() => choiceItems(t, WRITERS_CHOICES, DEFAULT_WRIT
 const tellItems = computed(() => choiceItems(t, TELL_CHOICES, DEFAULT_TELL));
 
 function validate(data: SettingsState): FormError[] {
-  return data.name.trim() ? [] : [{ name: "name", message: t("calendar.error.no_name") }];
+  return [
+    ...(data.name.trim() ? [] : [{ name: "name", message: t("calendar.error.no_name") }]),
+    ...(data.color ? [] : [{ name: "color", message: t("calendar.error.no_color") }])
+  ];
 }
 
 const saving = ref(false);
@@ -89,7 +94,7 @@ const removing = ref(false);
 const refused = ref("");
 
 async function save(): Promise<void> {
-  if (saving.value) return;
+  if (saving.value || state.color === null) return;
 
   saving.value = true;
   refused.value = "";

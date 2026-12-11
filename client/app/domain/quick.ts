@@ -190,7 +190,11 @@ export function parseQuickEvent(phrase: string, now: Date = new Date(), words: Q
   } else if (relative) {
     const word = relative[1]!;
 
-    date = addDays(today, words.relativeDays[word] ?? ENGLISH_RELATIVE_DAYS[word.toLowerCase()] ?? 0);
+    const ahead = words.relativeDays[word] ?? ENGLISH_RELATIVE_DAYS[word.toLowerCase()];
+
+    if (ahead === undefined) return null;
+
+    date = addDays(today, ahead);
     cuts.push(found(relative));
   } else if (weekday) {
     const target = words.weekdays.indexOf(weekday[2]!);

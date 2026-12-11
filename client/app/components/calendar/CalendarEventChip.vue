@@ -12,13 +12,13 @@
       type="button"
       data-event
       class="focus-inset flex h-6 min-w-0 select-none items-center gap-1 rounded-sm px-1.5 text-start text-sm text-highlighted transition-colors"
-      :class="event.allDay ? EVENT_FILL[color] : ['hover:bg-elevated active:bg-accented data-active:bg-elevated', CHIP_COMPACT_FILL[color]]"
+      :class="event.allDay ? painted(EVENT_FILL, color) : ['hover:bg-elevated active:bg-accented data-active:bg-elevated', painted(CHIP_COMPACT_FILL, color)]"
       :data-active="open || moving || undefined"
       :aria-label="name"
       @click.stop
       v-on="!movable(event) ? {} : { pointerdown: (pointer: PointerEvent) => onPointerdown(pointer, event) }"
     >
-      <span v-if="!event.allDay" class="size-2 shrink-0 rounded-full max-lg:hidden @max-[8rem]/day:hidden" :class="CALENDAR_DOT[color]" />
+      <span v-if="!event.allDay" class="size-2 shrink-0 rounded-full max-lg:hidden @max-[8rem]/day:hidden" :class="painted(CALENDAR_DOT, color)" />
       <UIcon :name="REALM_ICON[event.realm]" class="size-3.5 shrink-0 text-muted @max-[6rem]/day:hidden" :class="event.realm === 'mine' && 'max-sm:hidden'" />
       <UIcon v-if="mark" :name="mark" class="size-3.5 shrink-0 text-muted max-sm:hidden @max-[6rem]/day:hidden" />
       <span class="truncate font-medium max-sm:flex-1">{{ event.title }}</span>
@@ -33,7 +33,7 @@ import { useI18n } from "vue-i18n";
 
 import CalendarEventPopover from "./CalendarEventPopover.vue";
 import { eventName } from "../../domain/a11y";
-import { CALENDAR_DOT, CHIP_COMPACT_FILL, EVENT_FILL, RECEIVED_ICON, REALM_ICON } from "../../domain/colors";
+import { CALENDAR_DOT, CHIP_COMPACT_FILL, EVENT_FILL, RECEIVED_ICON, REALM_ICON, painted } from "../../domain/colors";
 import { BOOKING_ICON } from "../../domain/bookings";
 import { formatTime, fromLocalISO } from "../../domain/dates";
 import { useCalendarEvents } from "../../composables/useCalendarEvents";
@@ -49,7 +49,7 @@ const { t } = useI18n();
 const { layerOf, movable } = useCalendarEvents();
 const { movingKey, suppressed, onPointerdown } = useEventMove();
 
-const color = computed(() => layerOf(props.event)?.color ?? "primary");
+const color = computed(() => layerOf(props.event)?.color);
 const moving = computed(() => movingKey.value === props.event.key);
 const name = computed(() => eventName(t, props.event, layerOf(props.event)?.name));
 const mark = computed(() => (props.event.origin ? RECEIVED_ICON : props.event.booking ? BOOKING_ICON : null));

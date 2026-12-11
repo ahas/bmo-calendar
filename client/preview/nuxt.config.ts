@@ -2,6 +2,9 @@
 // the client as a layer and its relay calls proxied to the service with the console's credential and one
 // reader's account key, as the console relays them.
 const reader = { key: process.env.PREVIEW_KEY ?? "2" };
+const service = process.env.PREVIEW_SERVICE;
+
+if (!service) throw new Error("PREVIEW_SERVICE is not set: it names the address the preview service answers at, which the screens' relay calls are proxied to");
 
 export default defineNuxtConfig({
   extends: [".."],
@@ -14,7 +17,7 @@ export default defineNuxtConfig({
   nitro: {
     devProxy: {
       "/relay/calendar": {
-        target: process.env.PREVIEW_SERVICE ?? "http://127.0.0.1:1",
+        target: service,
         changeOrigin: true,
         headers: { Authorization: "Bearer console-token", "Owner-Key": reader.key }
       }

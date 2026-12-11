@@ -11,13 +11,13 @@
       type="button"
       data-event
       class="@container focus-inset absolute flex select-none flex-col items-start overflow-hidden rounded-sm py-1 ps-3 pe-2 text-start text-sm text-highlighted transition-colors"
-      :class="[EVENT_FILL[color], dragging ? 'z-20' : 'z-5']"
+      :class="[painted(EVENT_FILL, color), dragging ? 'z-20' : 'z-5']"
       :style="style"
       :aria-label="name"
       @click.stop
       v-on="!movable(event) ? {} : { pointerdown: onPointerdown, pointermove: onPointermove, pointerup: onPointerup, pointercancel: onPointercancel }"
     >
-      <span class="absolute inset-y-1 start-1 w-1 rounded-full" :class="CALENDAR_DOT[color]" />
+      <span class="absolute inset-y-1 start-1 w-1 rounded-full" :class="painted(CALENDAR_DOT, color)" />
 
       <span class="flex w-full min-w-0 items-center gap-1">
         <UIcon :name="REALM_ICON[event.realm]" class="size-3.5 shrink-0 text-muted @max-[4rem]:hidden" />
@@ -39,7 +39,7 @@ import { useI18n } from "vue-i18n";
 
 import CalendarEventPopover from "./CalendarEventPopover.vue";
 import { eventName } from "../../domain/a11y";
-import { CALENDAR_DOT, EVENT_FILL, RECEIVED_ICON, REALM_ICON } from "../../domain/colors";
+import { CALENDAR_DOT, EVENT_FILL, RECEIVED_ICON, REALM_ICON, painted } from "../../domain/colors";
 import { formatTime, fromLocalISO, toLocalISO } from "../../domain/dates";
 import { COMPACT_MINUTES, MIN_EVENT_MINUTES, SNAP_MINUTES, eventBlockStyle, minutesLength } from "../../domain/layout";
 import { repeating } from "../../domain/store";
@@ -57,7 +57,7 @@ const { layerOf, movable } = useCalendarEvents();
 const { changeEvent } = useEventChange();
 
 const event = computed(() => props.positioned.event);
-const color = computed(() => layerOf(event.value)?.color ?? "primary");
+const color = computed(() => layerOf(event.value)?.color);
 const repeats = computed(() => repeating(event.value));
 const name = computed(() => eventName(t, event.value, layerOf(event.value)?.name));
 const mark = computed(() => (event.value.origin ? RECEIVED_ICON : event.value.booking ? BOOKING_ICON : null));

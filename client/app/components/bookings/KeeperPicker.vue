@@ -48,7 +48,7 @@ async function find(words: string): Promise<SelectMenuItem[]> {
 
   return people
     .filter((person) => !model.value.includes(person.user))
-    .map((person) => ({ label: person.name || person.user, value: person.user, description: [person.organization, person.jobTitle].filter(Boolean).join(" · ") }));
+    .map((person) => ({ label: nameOf(person.user), value: person.user, description: [person.organization, person.jobTitle].filter(Boolean).join(" · ") }));
 }
 
 function add(user: unknown): void {

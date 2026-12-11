@@ -38,7 +38,7 @@ const _useCalendarEvents = () => {
   const store = createCalendarStore({
     api: calendarApi.api,
     company: () => calendarApi.company.value,
-    tell: (notice) => island.say({ tone: notice.tone, title: t(notice.title, notice.params ?? {}) })
+    tell: (notice) => island.say({ key: notice.key, tone: notice.tone, title: t(notice.title, notice.params ?? {}) })
   });
 
   const browserOnline = useOnline();
@@ -114,7 +114,7 @@ const _useCalendarEvents = () => {
     try {
       localStorage.setItem(LAST_USED, lastUsed.value);
     } catch {
-      // A browser that keeps nothing asks again from the first calendar next time.
+      island.say({ key: "calendar-last-used", tone: "error", title: t("calendar.error.last_used_failed") });
     }
   }
 

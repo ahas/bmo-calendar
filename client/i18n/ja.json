@@ -83,7 +83,8 @@
       "state_booked": "予約済み",
       "state_refused": "却下",
       "state_requested": "承認待ち",
-      "next_occurrence": "次回 {when}"
+      "next_occurrence": "次回 {when}",
+      "unknown_person": "不明な人物 ({key})"
     },
     "action": {
       "add_calendar": "カレンダーを追加",
@@ -135,7 +136,8 @@
       "quick_entry": "明日 午後3時 歯医者",
       "keeper_keys": "アカウントキー",
       "keeper_search": "名前で検索",
-      "kind": "会議室"
+      "kind": "会議室",
+      "color": "色を選んでください"
     },
     "status": {
       "loading": "読み込み中…",
@@ -185,7 +187,15 @@
       "resources_failed": "リソースを読み込めませんでした。",
       "span_too_long": "期間が長すぎます。",
       "unknown_resource": "そのリソースは存在しません。",
-      "overlap_named": "予約「{title}」と時間が重なっています。"
+      "overlap_named": "予約「{title}」と時間が重なっています。",
+      "person_failed": "人物の名前を読み込めませんでした。",
+      "me_failed": "ログイン中の人物を読み込めませんでした。",
+      "alarm_event_failed": "予定を読み取れませんでした。",
+      "resource_names_failed": "リソースの名前を読み込めませんでした。",
+      "companies_failed": "会社の一覧を読み込めませんでした。",
+      "last_used_failed": "選んだカレンダーをこのブラウザーに保存できませんでした。",
+      "no_calendar_to_write": "書き込めるカレンダーがありません。",
+      "no_color": "色を選んでください。"
     },
     "notice": {
       "alarm": {

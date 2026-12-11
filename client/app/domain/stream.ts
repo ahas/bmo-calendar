@@ -26,6 +26,28 @@ export type CalendarStreamEvent =
 
 export const STREAM_KINDS = [CALENDAR_CHANGED, "event.changed", "alarm.told", "source.changed", "schedule.changed", "resource.changed", "booking.changed", "booking.decided"] as const;
 
+/** The event a stream message carries; one that does not read is an Error naming the service, its kind and its `lastEventId`. */
+export function readStreamEvent(service: string, message: Pick<MessageEvent<string>, "type" | "data" | "lastEventId">): CalendarStreamEvent {
+  const unread = (why: string, cause?: unknown): Error =>
+    new Error(`the ${service} stream sent an event that does not read: kind ${message.type}, lastEventId ${message.lastEventId}: ${why}`, { cause });
+
+  if (!(STREAM_KINDS as readonly string[]).includes(message.type)) throw unread("the kind is none the screen listens for");
+
+  let envelope: unknown;
+
+  try {
+    envelope = JSON.parse(message.data);
+  } catch (why) {
+    throw unread("its body is not JSON", why);
+  }
+
+  const data = envelope !== null && typeof envelope === "object" ? (envelope as { data?: unknown }).data : undefined;
+
+  if (data === null || typeof data !== "object" || Array.isArray(data)) throw unread("its `data` is not an object");
+
+  return { kind: message.type, data } as CalendarStreamEvent;
+}
+
 // How long a stream the service refused waits before it is opened afresh.
 const REOPEN_MS = 3_000;
 
@@ -36,13 +58,7 @@ export function useCalendarStream(service: string, onEvent: (event: CalendarStre
   let standing = false;
 
   function read(message: MessageEvent<string>): void {
-    try {
-      const envelope = JSON.parse(message.data) as { kind?: string; data?: unknown };
-
-      onEvent({ kind: (envelope.kind ?? message.type) as CalendarStreamEvent["kind"], data: envelope.data } as CalendarStreamEvent);
-    } catch {
-      // An event that does not read is passed over; the next one says where things stand.
-    }
+    onEvent(readStreamEvent(service, message));
   }
 
   function open(): void {

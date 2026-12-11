@@ -291,7 +291,7 @@ async function ring(data: Extract<CalendarStreamEvent, { kind: "alarm.told" }>["
 
     description = `${event.title} · ${formatFullDate(fromLocalISO(data.occurrence ?? event.start))}`;
   } catch {
-    // The event could not be read; the notice still says an alarm came.
+    description = t("calendar.error.alarm_event_failed");
   }
 
   island.say({ key: `calendar-alarm-${data.eventId}-${data.occurrence}`, tone: "info", icon: "i-material-symbols-alarm-outline", title: t("calendar.notice.alarm.told.title"), description });

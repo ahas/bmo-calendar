@@ -131,7 +131,7 @@ hold live is 404 `not-found`.
 | PATCH | `/{realm}/events/{eventId}` | Changes the fields named; `occurrence` limits a repeating event's change to that one (which becomes an event of its own) — 200 |
 | DELETE | `/{realm}/events/{eventId}` | Cancels it (`done`); `occurrence` cancels one occurrence — 204 |
 
-An event is `id`, `realm`, `company` (null in the `mine` realm), `calendarId`, `title`, `description` (may be
+A write that names no `allDay` makes it `false`, for an event and for a booking alike. An event is `id`, `realm`, `company` (null in the `mine` realm), `calendarId`, `title`, `description` (may be
 empty), `start`, `end` (local ISO datetimes, `YYYY-MM-DDTHH:mm:ss`, `end` after `start`), `allDay`, `alarm`
 (`none` or minutes before start: `0`, `5`, `15`, `30`, `60`, `1440`, each a string), `repeat` (`none`,
 `daily`, `weekly`, `monthly`, `yearly`), `occurrence` (in a span's rows, the start of the occurrence a

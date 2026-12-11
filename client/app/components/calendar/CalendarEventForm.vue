@@ -23,7 +23,7 @@
       <label :for="calendarId" class="whitespace-nowrap text-sm text-muted">{{ $t("calendar.label.calendar") }}</label>
       <ChoiceSelect :id="calendarId" v-model="state.calendar" :items="calendarItems" value-key="value" :disabled="readOnly" :size="fieldSize" class="w-full">
         <template #leading>
-          <span class="m-0.5 block size-2.5 rounded-full" :class="CALENDAR_DOT[color]" />
+          <span class="m-0.5 block size-2.5 rounded-full" :class="painted(CALENDAR_DOT, color)" />
         </template>
       </ChoiceSelect>
 
@@ -72,7 +72,7 @@ import { useNarrow } from "bmo-ui/app/domain/screen";
 
 import CalendarDateField from "./CalendarDateField.vue";
 import { movedEnd } from "../../domain/a11y";
-import { CALENDAR_DOT } from "../../domain/colors";
+import { CALENDAR_DOT, painted } from "../../domain/colors";
 import { fromLocalISO, toCalendarDate, toDate, toDateTime, toLocalISO, toTime } from "../../domain/dates";
 import { ALARM_CHOICES, DEFAULT_ALARM, DEFAULT_REPEAT, REPEAT_CHOICES, choiceItems } from "../../../shared/choices";
 import { calendarKey, useCalendarEvents } from "../../composables/useCalendarEvents";
@@ -263,7 +263,7 @@ const calendarItems = computed(() => {
     ]);
 });
 
-const color = computed(() => calendarByKey(state.calendar)?.color ?? "primary");
+const color = computed(() => calendarByKey(state.calendar)?.color);
 const fieldSize = computed(() => (coarse.value ? "xl" : "md"));
 
 const alarmItems = computed(() => choiceItems(t, ALARM_CHOICES, DEFAULT_ALARM));

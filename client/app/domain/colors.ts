@@ -48,3 +48,8 @@ export const REALM_ICON = {
   mine: "i-material-symbols-person-outline",
   organization: "i-material-symbols-groups-outline"
 } as const;
+
+/** A class map's class for a colour; a row whose calendar or source is not known has no colour, and is drawn with none. */
+export function painted(classes: Record<CalendarColor, string>, color: CalendarColor | undefined): string {
+  return color === undefined ? "" : classes[color];
+}

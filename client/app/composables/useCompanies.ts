@@ -1,4 +1,6 @@
 import { computed, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import { useIsland } from "bmo-ui/app/domain/island";
 
 import { choosesAmong, booksIn, currentCompany, firstCompany, writesIn } from "../domain/companies";
 import { createAppComposable } from "./shared";
@@ -13,6 +15,8 @@ import type { Company } from "../../shared/types";
 // organization realm, makes, changes and retires resources, and books, is the company read's.
 
 const _useCompanies = () => {
+  const { t } = useI18n();
+  const island = useIsland(t);
   const { api, company } = useCalendarApi();
 
   const companies = ref<Company[]>([]);
@@ -60,7 +64,8 @@ const _useCompanies = () => {
     try {
       companies.value = await api.companies();
     } catch {
-      // A list that did not answer leaves the reader on its own company (`settle`).
+      // A list that did not answer leaves the reader on its own company (`settle`), and says so.
+      island.say({ key: "calendar-companies", tone: "error", title: t("calendar.error.companies_failed") });
     } finally {
       companiesRead.value = true;
       reading = null;

@@ -83,7 +83,8 @@
       "state_booked": "已预订",
       "state_refused": "已拒绝",
       "state_requested": "待审批",
-      "next_occurrence": "下次 {when}"
+      "next_occurrence": "下次 {when}",
+      "unknown_person": "未知人员 ({key})"
     },
     "action": {
       "add_calendar": "添加日历",
@@ -135,7 +136,8 @@
       "quick_entry": "明天下午3点 看牙医",
       "keeper_keys": "账号密钥",
       "keeper_search": "按姓名搜索",
-      "kind": "会议室"
+      "kind": "会议室",
+      "color": "请选择颜色"
     },
     "status": {
       "loading": "加载中…",
@@ -185,7 +187,15 @@
       "resources_failed": "无法加载资源。",
       "span_too_long": "时间跨度过长。",
       "unknown_resource": "该资源不存在。",
-      "overlap_named": "与预订“{title}”时间冲突。"
+      "overlap_named": "与预订“{title}”时间冲突。",
+      "person_failed": "无法加载人员姓名。",
+      "me_failed": "无法加载当前登录的人员。",
+      "alarm_event_failed": "无法读取该日程。",
+      "resource_names_failed": "无法加载资源名称。",
+      "companies_failed": "无法加载公司列表。",
+      "last_used_failed": "无法在此浏览器中保存所选日历。",
+      "no_calendar_to_write": "没有可以写入的日历。",
+      "no_color": "请选择颜色。"
     },
     "notice": {
       "alarm": {
