@@ -234,9 +234,24 @@ async fn the_platforms_own_read_is_given_every_event_where_the_relation_stands()
   }
   assert_eq!(read(&[("Owner-Key", "2")]).await.0, 200);
   service.stand.peers.lock().unwrap().relations_down = true;
-  assert_ne!(read(&[]).await.0, 200);
+  for headers in [&[][..], &[("Owner-Role", "administrator")][..]] {
+    let (status, refusal) = read(headers).await;
+    assert_eq!((status, refusal["code"].as_str()), (403, Some("forbidden")), "silent: {refusal}");
+  }
   let (status, _) = service.ask(Method::GET, "/events", None, &[], None).await;
   assert_eq!(status, 401);
+  service.stop().await;
+
+  // No account service named: nothing to ask, so the read is refused the same.
+  let unnamed = Service::spawn(&stand().await, scratch(), |settings| {
+    settings.accounts.address.clear();
+  })
+  .await;
+  let (status, refusal) = unnamed
+    .ask(Method::GET, "/events", Some(CONSOLE), &[("accept", "application/json")], None)
+    .await;
+  assert_eq!((status, refusal["code"].as_str()), (403, Some("forbidden")), "unnamed: {refusal}");
+  unnamed.stop().await;
 }
 
 #[tokio::test]
@@ -264,4 +279,11 @@ async fn a_keyed_read_is_the_persons_own_relation_and_no_role() {
     assert_eq!((status, refusal["code"].as_str()), (403, Some("forbidden")), "{refusal}");
   }
   assert!(!service.stand.related("user:99", "owner", "calendar/account:99"));
+
+  // An account service that does not answer leaves the person no relation: refused, never an error of its own.
+  service.stand.peers.lock().unwrap().relations_down = true;
+  for headers in [&[("Owner-Key", "2")][..], &[("Owner-Key", "2"), ("Owner-Role", "administrator")][..]] {
+    let (status, refusal) = read(headers).await;
+    assert_eq!((status, refusal["code"].as_str()), (403, Some("forbidden")), "silent: {refusal}");
+  }
 }

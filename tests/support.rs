@@ -834,20 +834,7 @@ pub fn settings(stand: &Stand, folder: &std::path::Path) -> Settings {
 impl Service {
   /// The service started over the stand-ins in `folder`, once it answers ready.
   pub async fn start(stand: &Stand, folder: PathBuf) -> Self {
-    let settings = settings(stand, &folder);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    let (stop, stopped) = oneshot::channel();
-    let ended = tokio::spawn(bmo_calendar::serve_on(settings, listener, async move {
-      let _ = stopped.await;
-    }));
-    let service = Self {
-      address,
-      folder,
-      stand: stand.clone(),
-      stop: Some(stop),
-      ended: Some(ended),
-    };
+    let service = Self::spawn(stand, folder, |_| {}).await;
     for _ in 0..500 {
       let health = service.get("/health").await;
       if health.1["ready"] == true {
@@ -856,6 +843,26 @@ impl Service {
       tokio::time::sleep(Duration::from_millis(20)).await;
     }
     panic!("the service never answered ready");
+  }
+
+  /// The service started over the stand-ins with its settings changed by `change`, not waited for to be ready:
+  /// one that lacks a peer it needs never is.
+  pub async fn spawn(stand: &Stand, folder: PathBuf, change: impl FnOnce(&mut Settings)) -> Self {
+    let mut settings = settings(stand, &folder);
+    change(&mut settings);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let (stop, stopped) = oneshot::channel();
+    let ended = tokio::spawn(bmo_calendar::serve_on(settings, listener, async move {
+      let _ = stopped.await;
+    }));
+    Self {
+      address,
+      folder,
+      stand: stand.clone(),
+      stop: Some(stop),
+      ended: Some(ended),
+    }
   }
 
   /// The service over fresh stand-ins in a fresh folder.
