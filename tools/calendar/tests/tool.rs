@@ -63,8 +63,10 @@ async fn answer_for(
     .into_response(),
     ("GET", [_, "events", id]) => Json(event(id, "2026-03-01T09:00:00")).into_response(),
     ("POST", [_, "events"]) => {
-      let mut made = body.clone();
-      made["id"] = json!("made");
+      let mut made = event("made", body["start"].as_str().unwrap_or_default());
+      for (name, value) in body.as_object().into_iter().flatten() {
+        made[name] = value.clone();
+      }
       (StatusCode::CREATED, Json(made)).into_response()
     }
     ("PATCH", [_, "events", id]) => {
@@ -294,6 +296,63 @@ fn the_service_is_found_in_the_data_roots_env_file() {
     })
   );
   std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_record_that_hands_no_data_root_leaves_the_service_unfound_and_names_it() {
+  let session = Session {
+    holder_name: "agent-a".into(),
+    variables: BTreeMap::new(),
+  };
+  let why = service(&session).unwrap_err();
+  assert!(why.contains("no data root") && why.contains("BMO_DATA_DIR"), "{why}");
+}
+
+#[test]
+fn an_env_file_that_cannot_be_read_is_named_and_one_that_does_not_stand_sets_nothing() {
+  let root = std::env::temp_dir().join(format!("calendar-tool-unread-{}", std::process::id()));
+  std::fs::create_dir_all(root.join("env/calendar.env")).unwrap();
+  let session = Session {
+    holder_name: "agent-a".into(),
+    variables: [("BMO_DATA_DIR".to_owned(), root.display().to_string())].into(),
+  };
+  let why = service(&session).unwrap_err();
+  assert!(why.contains("calendar.env") && why.contains("cannot be read"), "{why}");
+  std::fs::remove_dir_all(root.join("env/calendar.env")).unwrap();
+  let why = service(&session).unwrap_err();
+  assert!(why.contains("set nowhere"), "{why}");
+  std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_answer_without_a_field_its_line_needs_is_a_failure_naming_it() {
+  let why =
+    calendar_tool::event_line(&json!({ "id": "a", "title": "T", "end": "e", "calendarId": "mine" }))
+      .unwrap_err();
+  assert!(why.contains("an event") && why.contains("`start`"), "{why}");
+  let why =
+    calendar_tool::resource_line(&json!({ "id": "r", "name": "Room", "kind": "room", "place": "" }))
+      .unwrap_err();
+  assert!(why.contains("`seats`"), "{why}");
+}
+
+#[tokio::test]
+async fn a_refusal_that_is_not_the_calendars_shape_is_a_failure_and_not_an_invented_code() {
+  let router = Router::new().fallback(|| async { (StatusCode::BAD_GATEWAY, "<html>bad gateway</html>") });
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let url = format!("http://{}", listener.local_addr().unwrap());
+  tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+  let service = Service {
+    url,
+    token: "tool-token".into(),
+  };
+  let answered = answer(&handed("calendar_list", json!({ "realm": "mine" })), &service).await;
+  assert!(answered.is_error);
+  assert!(
+    answered.text().contains("502") && answered.text().contains("not JSON"),
+    "{}",
+    answered.text()
+  );
 }
 
 #[tokio::test]

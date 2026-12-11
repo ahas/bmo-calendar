@@ -3,7 +3,6 @@
 
 mod source;
 
-use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
@@ -440,9 +439,8 @@ fn told(app: &App, brain: i64, event: &str) -> Answer<Option<String>> {
 
 /// The event a memory is, with its `told`.
 fn event_answer(app: &App, brain: i64, realm: &RealmKey, memory: &Memory) -> Answer<Event> {
-  let id = memory.own_id().unwrap_or_default();
+  let id = memory.id_of()?;
   event_of(memory, realm.realm(), realm.company(), told(app, brain, id)?)
-    .ok_or_else(|| ApiError::failed("an event without a key"))
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -553,10 +551,8 @@ async fn list_calendars(
   let mut calendars: Vec<Calendar> = held(app, &asked.realm)?
     .0
     .iter()
-    .filter_map(|memory| {
-      calendar_of(memory, asked.realm.realm(), asked.realm.company(), asked.account.as_deref())
-    })
-    .collect();
+    .map(|memory| calendar_of(memory, asked.realm.realm(), asked.realm.company(), asked.account.as_deref()))
+    .collect::<Answer<_>>()?;
   calendars.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
   Ok(Json(Page {
     items: calendars,
@@ -617,7 +613,7 @@ async fn create_calendar(
     .await?
     .ok_or_else(|| ApiError::failed("no brain was made"))?;
   let written = write_calendar(app, &asked, brain, &calendar).await?;
-  let answer = calendar_of(&written, asked.realm.realm(), asked.realm.company(), asked.account.as_deref());
+  let answer = calendar_of(&written, asked.realm.realm(), asked.realm.company(), asked.account.as_deref())?;
   Ok(json_answer(StatusCode::CREATED, answer))
 }
 
@@ -637,8 +633,8 @@ async fn change_calendar(
   let (Some(brain), Some(memory)) = (brain, calendar_memory(app, &asked.realm, &id)?) else {
     return Err(ApiError::not_found(format!("The realm holds no live calendar {id}.")));
   };
-  let standing = calendar_of(&memory, asked.realm.realm(), asked.realm.company(), asked.account.as_deref())
-    .ok_or_else(|| ApiError::failed("a calendar without a key"))?;
+  let standing =
+    calendar_of(&memory, asked.realm.realm(), asked.realm.company(), asked.account.as_deref())?;
   let mut next = standing.clone();
   if change.name.is_some() || change.color.is_some() || change.writers.is_some() || change.tell.is_some() {
     may_set(app, &asked, &standing.id).await?;
@@ -683,9 +679,7 @@ async fn change_calendar(
   let body = json!({ "actorName": actor(&asked)?, "text": next.name, "labels": labels });
   let written = app.brain()?.version(brain, memory.id, &body).await?;
   app.take_in(&asked.realm, &written);
-  calendar_of(&written, asked.realm.realm(), asked.realm.company(), asked.account.as_deref())
-    .map(Json)
-    .ok_or_else(|| ApiError::failed("a calendar without a key"))
+  calendar_of(&written, asked.realm.realm(), asked.realm.company(), asked.account.as_deref()).map(Json)
 }
 
 async fn retire_calendar(
@@ -702,8 +696,7 @@ async fn retire_calendar(
   let (Some(brain), Some(memory)) = (brain, calendar_memory(app, &asked.realm, &id)?) else {
     return Err(ApiError::not_found(format!("The realm holds no live calendar {id}.")));
   };
-  let standing = calendar_of(&memory, asked.realm.realm(), asked.realm.company(), None)
-    .ok_or_else(|| ApiError::failed("no key"))?;
+  let standing = calendar_of(&memory, asked.realm.realm(), asked.realm.company(), None)?;
   may_set(app, &asked, &standing.id).await?;
   let calls = app.brain()?;
   let actor = actor(&asked)?;
@@ -907,7 +900,8 @@ async fn create_event(
   let standing = event_memory(app, &asked.realm, &id)?;
   let standing_event = standing
     .as_ref()
-    .and_then(|memory| event_of(memory, asked.realm.realm(), asked.realm.company(), None));
+    .map(|memory| event_of(memory, asked.realm.realm(), asked.realm.company(), None))
+    .transpose()?;
   may_write(app, &asked, &calendar, standing_event.as_ref().map(|event| event.id.as_str())).await?;
   if let Some(event) = &standing_event
     && event.calendar_id != new.calendar_id
@@ -969,8 +963,7 @@ async fn change_event(
   let (Some(brain), Some(memory)) = (brain, event_memory(app, &asked.realm, &id)?) else {
     return Err(ApiError::not_found(format!("The realm holds no live event {id}.")));
   };
-  let standing = event_of(&memory, asked.realm.realm(), asked.realm.company(), None)
-    .ok_or_else(|| ApiError::failed("no key"))?;
+  let standing = event_of(&memory, asked.realm.realm(), asked.realm.company(), None)?;
   let from = live_calendar(app, &asked, &standing.calendar_id)?;
   may_write(app, &asked, &from, Some(&standing.id)).await?;
   if let Some(calendar) = change.calendar_id.as_deref().filter(|calendar| *calendar != standing.calendar_id)
@@ -1032,8 +1025,7 @@ async fn cancel_event(
   let (Some(brain), Some(memory)) = (brain, event_memory(app, &asked.realm, &id)?) else {
     return Err(ApiError::not_found(format!("The realm holds no live event {id}.")));
   };
-  let standing = event_of(&memory, asked.realm.realm(), asked.realm.company(), None)
-    .ok_or_else(|| ApiError::failed("no key"))?;
+  let standing = event_of(&memory, asked.realm.realm(), asked.realm.company(), None)?;
   if let Some(calendar) = calendar_memory(app, &asked.realm, &standing.calendar_id)? {
     may_write(app, &asked, &calendar, Some(&standing.id)).await?;
   } else if let Some(company) = asked.company()
@@ -1097,8 +1089,8 @@ async fn list_alarms(
   };
   let mut items = Vec::new();
   for memory in held(app, &asked.realm)?.1 {
-    let event_id = memory.own_id().unwrap_or_default().to_owned();
-    for moment in alarms::moments(&memory, given.from, given.to) {
+    let event_id = memory.id_of()?.to_owned();
+    for moment in alarms::moments(&memory, given.from, given.to)? {
       let occurrence = local_text(moment.occurrence);
       items.push(AlarmMoment {
         realm: asked.realm.realm(),
@@ -1130,12 +1122,14 @@ async fn beats(State(served): State<Served>, headers: HeaderMap) -> Answer<Json<
 // ---------------------------------------------------------------------------------------------------------
 // The event stream
 
-fn sent(event: &crate::wire::StreamEvent) -> Sent {
+fn sent(event: &crate::wire::StreamEvent) -> Result<Sent, axum::Error> {
   Sent::default()
     .event(event.kind.clone())
     .id(event.id.to_string())
     .json_data(event)
-    .unwrap_or_else(|_| Sent::default().comment("an event that did not render"))
+    .inspect_err(|why| {
+      eprintln!("bmo-calendar: event {} does not render, so its stream ends: {why}", event.id)
+    })
 }
 
 /// What one reader of the event stream is given: the kinds it asks for, of every reader's events, its own
@@ -1229,7 +1223,12 @@ async fn events(
   let app = Arc::clone(&served.app);
   let given = query(given)?;
   let (caller, everything) = stream_caller(&app, &headers).await?;
-  let resumed = header_text(&headers, "last-event-id").and_then(|id| id.parse::<i64>().ok());
+  let resumed = header_text(&headers, "last-event-id")
+    .map(|id| {
+      id.parse::<i64>()
+        .map_err(|_| ApiError::bad_request("Last-Event-ID is the number of an event."))
+    })
+    .transpose()?;
   let after = resumed.or(given.after);
   let kinds: Option<Vec<String>> = given
     .kinds
@@ -1304,7 +1303,7 @@ async fn events(
       let record = record.clone();
       async move { sight.lock().await.sees(&record).await }
     })
-    .map(|record| Ok::<_, Infallible>(sent(&record.event)))
+    .map(|record| sent(&record.event))
     .take_until(app.events.stopped());
   Ok(Sse::new(stream).keep_alive(KeepAlive::new().interval(KEEP_OPEN)).into_response())
 }

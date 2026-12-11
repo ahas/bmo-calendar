@@ -2,7 +2,7 @@
 //! told marks, the events it publishes, and whether it has read the brain yet.
 
 use std::collections::HashSet;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use futures_util::StreamExt;
 use serde_json::Value;
@@ -65,15 +65,33 @@ impl App {
     })
   }
 
+  /// The cache, locked. A lock a panic poisoned stops the call: the realms kept may stand half written.
+  pub fn cache(&self) -> MutexGuard<'_, Cache> {
+    self.cache.lock().expect("the kept realms are unreadable: a call panicked holding them")
+  }
+
+  /// The relations written since start, locked; a poisoned lock stops the call.
+  pub fn written(&self) -> MutexGuard<'_, HashSet<String>> {
+    self
+      .relations_written
+      .lock()
+      .expect("the relations written are unreadable: a call panicked holding them")
+  }
+
   /// Why the service is not ready, or none.
   pub fn unready(&self) -> Option<String> {
-    self.unready.lock().ok().and_then(|reason| reason.clone())
+    self
+      .unready
+      .lock()
+      .expect("the unready reason is unreadable: a call panicked holding it")
+      .clone()
   }
 
   fn set_unready(&self, reason: Option<String>) {
-    if let Ok(mut unready) = self.unready.lock() {
-      *unready = reason;
-    }
+    *self
+      .unready
+      .lock()
+      .expect("the unready reason is unreadable: a call panicked holding it") = reason;
   }
 
   /// Reads every realm's brain until it has read them all once and moved the organization's calendars and
@@ -122,7 +140,7 @@ impl App {
 
   /// The brain a realm is held in, where it is held.
   pub fn held(&self, realm: &RealmKey) -> Option<i64> {
-    self.cache.lock().ok()?.realms.get(realm).map(|held| held.brain)
+    self.cache().realms.get(realm).map(|held| held.brain)
   }
 
   /// A realm's brain: the one held, else the one the brain service holds, else, where `make` is set, one made.
@@ -170,13 +188,9 @@ impl App {
   /// A brain held for its realm: its stream opened, then its memories read, then the stream followed.
   async fn hold(self: &Arc<Self>, realm: RealmKey, brain: &BrainRow) -> Result<(), CallFault> {
     let stream = self.brain()?.stream(brain.id, None).await?;
-    if let Ok(mut cache) = self.cache.lock() {
-      cache.realms.insert(realm.clone(), Held::new(brain.id));
-    }
+    self.cache().realms.insert(realm.clone(), Held::new(brain.id));
     if let Err(fault) = self.read_realm(&realm, brain.id).await {
-      if let Ok(mut cache) = self.cache.lock() {
-        cache.realms.remove(&realm);
-      }
+      self.cache().realms.remove(&realm);
       return Err(fault);
     }
     let app = Arc::clone(self);
@@ -200,12 +214,10 @@ impl App {
 
   /// A memory taken into the cache, and what changed published to those who read it.
   pub fn take_in(&self, realm: &RealmKey, memory: &Memory) {
-    let (changed, standing) = match self.cache.lock() {
-      Ok(mut cache) => {
-        let standing = cache.standing_schedule(realm, memory);
-        (cache.apply(realm, memory), standing)
-      }
-      Err(_) => (None, None),
+    let (changed, standing) = {
+      let mut cache = self.cache();
+      let standing = cache.standing_schedule(realm, memory);
+      (cache.apply(realm, memory), standing)
     };
     let scope = scope_of(realm);
     let company = realm.company();

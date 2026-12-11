@@ -62,11 +62,9 @@ async fn list_companies(
   // The companies the calendar keeps a realm for, the caller's own and the platform's own among them; which
   // of them it reads, writes in and governs is the relation store's to say.
   let mut candidates: BTreeSet<String> = BTreeSet::new();
-  if let Ok(cache) = app.cache.lock() {
-    for realm in cache.realms.keys() {
-      if let RealmKey::Company(company) = realm {
-        candidates.insert(company.clone());
-      }
+  for realm in app.cache().realms.keys() {
+    if let RealmKey::Company(company) = realm {
+      candidates.insert(company.clone());
     }
   }
   if let Some(own) = &own {
@@ -112,15 +110,15 @@ async fn list_companies(
     }
     let is_own = own.as_ref().is_some_and(|own| own.id == *company);
     let named = match &own {
-      Some(own) if is_own => Some(own.clone()),
-      _ => peers::company(&app.http, &app.settings, company).await?,
+      Some(own) if is_own => own.clone(),
+      _ => peers::company(&app.http, &app.settings, company).await?.ok_or_else(|| {
+        ApiError::upstream(format!("The account service holds no company {company}, whose realm is read."))
+      })?,
     };
-    let (name, picture) =
-      named.map_or_else(|| (company.clone(), None), |named| (named.name, named.picture));
     items.push(Company {
       id: company.clone(),
-      name,
-      picture,
+      name: named.name,
+      picture: named.picture,
       own: is_own,
       writes,
       manages,
@@ -197,9 +195,7 @@ struct Moved {
 
 /// The live memories of a type a realm holds now.
 fn held(app: &App, realm: &RealmKey, calendars: bool) -> Vec<Memory> {
-  let Ok(cache) = app.cache.lock() else {
-    return Vec::new();
-  };
+  let cache = app.cache();
   cache
     .realms
     .get(realm)

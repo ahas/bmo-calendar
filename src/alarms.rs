@@ -31,43 +31,43 @@ pub struct Moment {
 }
 
 /// The alarm moments of an event whose occurrences start in `[low, high)` (epoch ms of the start).
-fn moments_by_start(memory: &Memory, low: i64, high: i64) -> Vec<Moment> {
-  let Some(event) = event_of(memory, Realm::Mine, None, None) else {
-    return Vec::new();
-  };
+fn moments_by_start(memory: &Memory, low: i64, high: i64) -> Result<Vec<Moment>, ApiError> {
+  let event = event_of(memory, Realm::Mine, None, None)?;
   let (Some(minutes), Some(start)) = (event.alarm.minutes(), parse_local(&event.start)) else {
-    return Vec::new();
+    return Ok(Vec::new());
   };
   let skip = skipped(memory);
   let low_local = local_of(low) - Duration::hours(3);
   let high_local = local_of(high) + Duration::hours(3);
-  starts_between(start, event.repeat, &skip, low_local, high_local)
-    .into_iter()
-    .map(|occurrence| Moment {
-      occurrence,
-      start: occurrence,
-      at: epoch_of(occurrence) - minutes * 60_000,
-    })
-    .filter(|moment| {
-      let start_ms = moment.at + minutes * 60_000;
-      start_ms >= low && start_ms < high
-    })
-    .collect()
+  Ok(
+    starts_between(start, event.repeat, &skip, low_local, high_local)
+      .into_iter()
+      .map(|occurrence| Moment {
+        occurrence,
+        start: occurrence,
+        at: epoch_of(occurrence) - minutes * 60_000,
+      })
+      .filter(|moment| {
+        let start_ms = moment.at + minutes * 60_000;
+        start_ms >= low && start_ms < high
+      })
+      .collect(),
+  )
 }
 
 /// The alarm moments of an event in `[from, to)` (epoch ms of the moment).
-pub fn moments(memory: &Memory, from: i64, to: i64) -> Vec<Moment> {
-  let Some(event) = event_of(memory, Realm::Mine, None, None) else {
-    return Vec::new();
-  };
+pub fn moments(memory: &Memory, from: i64, to: i64) -> Result<Vec<Moment>, ApiError> {
+  let event = event_of(memory, Realm::Mine, None, None)?;
   let Some(minutes) = event.alarm.minutes() else {
-    return Vec::new();
+    return Ok(Vec::new());
   };
   let ahead = minutes * 60_000;
-  moments_by_start(memory, from + ahead, to + ahead)
-    .into_iter()
-    .filter(|m| m.at >= from && m.at < to)
-    .collect()
+  Ok(
+    moments_by_start(memory, from + ahead, to + ahead)?
+      .into_iter()
+      .filter(|m| m.at >= from && m.at < to)
+      .collect(),
+  )
 }
 
 /// One alarm come due: its realm, its brain, its event and its moment.
@@ -91,23 +91,38 @@ pub async fn beat(app: &Arc<App>) -> Result<Beat, ApiError> {
     let cache = app.cache.lock().map_err(|_| ApiError::failed("the cache's lock is poisoned"))?;
     for (realm, held) in &cache.realms {
       for memory in held.events.values() {
-        let Some(event) = event_of(memory, realm.realm(), realm.company(), None) else {
-          continue;
+        let event = match event_of(memory, realm.realm(), realm.company(), None) {
+          Ok(event) => event,
+          Err(why) => {
+            eprintln!("bmo-calendar: an event's alarm is not looked at: {}", why.error);
+            continue;
+          }
         };
         let Some(minutes) = event.alarm.minutes() else {
           continue;
         };
         let calendar = held.calendars.get(&event.calendar_id);
-        let tell = match realm {
-          RealmKey::Mine(_) => Tell::Creator,
-          _ => calendar
-            .and_then(|calendar| crate::model::calendar_of(calendar, Realm::Organization, None, None))
-            .and_then(|calendar| calendar.tell)
-            .unwrap_or(Tell::Creator),
+        let tell = match (realm, calendar) {
+          (RealmKey::Mine(_), _) | (_, None) => Tell::Creator,
+          (_, Some(calendar)) => match crate::model::calendar_of(calendar, Realm::Organization, None, None)
+          {
+            Ok(calendar) => calendar.tell.unwrap_or(Tell::Creator),
+            Err(why) => {
+              eprintln!("bmo-calendar: the alarm of event {} is not looked at: {}", event.id, why.error);
+              continue;
+            }
+          },
         };
         let calendar_name = calendar.map(|calendar| calendar.text.clone()).unwrap_or_default();
         let low = since.min(now) - minutes * 60_000 - 1;
-        for moment in moments(memory, low.min(now - minutes * 60_000), now + 1) {
+        let moments = match moments(memory, low.min(now - minutes * 60_000), now + 1) {
+          Ok(moments) => moments,
+          Err(why) => {
+            eprintln!("bmo-calendar: the alarm of event {} is not looked at: {}", event.id, why.error);
+            continue;
+          }
+        };
+        for moment in moments {
           let start_ms = moment.at + minutes * 60_000;
           let after_last_beat = moment.at > since;
           let written_after = event.changed_at > moment.at && start_ms > now;
@@ -206,10 +221,12 @@ async fn recipients(app: &App, one: &Due) -> Result<Vec<String>, String> {
         .collect(),
     ),
     Tell::Everyone => {
-      let holders: Vec<String> = match app.cache.lock() {
-        Ok(cache) => cache.realms.keys().filter_map(|realm| realm.account().map(str::to_owned)).collect(),
-        Err(_) => Vec::new(),
-      };
+      let holders: Vec<String> = app
+        .cache()
+        .realms
+        .keys()
+        .filter_map(|realm| realm.account().map(str::to_owned))
+        .collect();
       crate::api::own_realm(app, company).await.map_err(|why| why.error)?;
       let object = relations::company_object(company);
       let named: Vec<(String, relations::Tuple)> = holders
@@ -279,11 +296,13 @@ pub async fn tell(
       );
       continue;
     };
-    let name = peers::user(&app.http, &app.settings, account)
-      .await
-      .ok()
-      .flatten()
-      .and_then(|user| user.name);
+    let name = match peers::user(&app.http, &app.settings, account).await {
+      Ok(user) => user.and_then(|user| user.name),
+      Err(why) => {
+        eprintln!("bmo-calendar: the name of account {account} could not be read: {why}");
+        None
+      }
+    };
     let listeners = rooms.entry(room).or_default();
     if !listeners.iter().any(|standing| standing.account == *account) {
       listeners.push(Listener {
@@ -317,12 +336,19 @@ pub async fn tell(
 /// The private room the receiver keeps for the account's own BMO: the lowest numbered of the account's rooms
 /// whose record names it the account's private room.
 async fn own_bmo_room(app: &App, account: &str) -> Option<i64> {
-  let mut rooms = peers::account_rooms(&app.http, &app.settings, account).await.ok()?;
+  let mut rooms = match peers::account_rooms(&app.http, &app.settings, account).await {
+    Ok(rooms) => rooms,
+    Err(why) => {
+      eprintln!("bmo-calendar: the rooms of account {account} could not be read: {why}");
+      return None;
+    }
+  };
   rooms.sort_unstable();
   for room in rooms {
-    if matches!(peers::room(&app.http, &app.settings, room).await, Ok(Some(held)) if held.is_private_to(account))
-    {
-      return Some(room);
+    match peers::room(&app.http, &app.settings, room).await {
+      Ok(Some(held)) if held.is_private_to(account) => return Some(room),
+      Ok(_) => {}
+      Err(why) => eprintln!("bmo-calendar: room {room} of account {account} could not be read: {why}"),
     }
   }
   None

@@ -7,9 +7,8 @@ use std::collections::BTreeMap;
 use chrono::{Datelike, Duration, Local, LocalResult, Months, NaiveDate, NaiveDateTime, TimeZone};
 use serde::{Deserialize, Serialize};
 
-use crate::wire::{
-  Alarm, Calendar, Color, Event, Realm, Repeat, Schedule, ScheduleWrite, Source, Tell, Writers,
-};
+use crate::error::ApiError;
+use crate::wire::{Calendar, Color, Event, Realm, Repeat, Schedule, ScheduleWrite, Source, Tell, Writers};
 
 /// The labels of a memory: the caller's own metadata.
 pub type Labels = BTreeMap<String, String>;
@@ -79,6 +78,26 @@ impl Memory {
 
   pub fn label(&self, name: &str) -> &str {
     self.labels.get(name).map(String::as_str).unwrap_or("")
+  }
+
+  /// The failure of a row that does not read: which row it is, and what in it.
+  pub fn fault(&self, why: impl std::fmt::Display) -> ApiError {
+    let row = self.key.clone().unwrap_or_else(|| format!("{} #{}", self.kind, self.id));
+    ApiError::failed(format!("the stored row {row} does not read: {why}"))
+  }
+
+  /// The row's own id, which its key must hold.
+  pub fn id_of(&self) -> Result<&str, ApiError> {
+    self.own_id().ok_or_else(|| self.fault(format!("its key names no {}", self.kind)))
+  }
+
+  /// A label the row must hold.
+  pub fn needs(&self, name: &str) -> Result<&str, ApiError> {
+    self
+      .labels
+      .get(name)
+      .map(String::as_str)
+      .ok_or_else(|| self.fault(format!("the label {name} is missing")))
   }
 }
 
@@ -173,9 +192,17 @@ pub fn local_of(ms: i64) -> NaiveDateTime {
     .unwrap_or_else(|| chrono::DateTime::from_timestamp_millis(ms).unwrap_or_default().naive_utc())
 }
 
-/// A label's word read as one of an enum's words.
+/// A label's word read as one of an enum's words, where a word that is none of them is a stated absence the
+/// caller's own rule answers (`docs/api.md`).
 fn word<T: for<'a> Deserialize<'a>>(word: &str) -> Option<T> {
   serde_json::from_value(serde_json::Value::String(word.to_owned())).ok()
+}
+
+/// A label the row must hold, read as one of an enum's words.
+pub fn read_word<T: for<'a> Deserialize<'a>>(memory: &Memory, name: &str) -> Result<T, ApiError> {
+  let text = memory.needs(name)?;
+  word(text)
+    .ok_or_else(|| memory.fault(format!("the label {name} holds {text:?}, which is none of its words")))
 }
 
 /// An enum's word as a label writes it.
@@ -211,9 +238,12 @@ pub fn skipped(memory: &Memory) -> Vec<String> {
     .collect()
 }
 
-/// A label's number, 0 where it holds none.
-pub fn number(memory: &Memory, name: &str) -> i64 {
-  memory.label(name).parse().unwrap_or(0)
+/// A label the row must hold, read as a number.
+pub fn number(memory: &Memory, name: &str) -> Result<i64, ApiError> {
+  let text = memory.needs(name)?;
+  text
+    .parse()
+    .map_err(|_| memory.fault(format!("the label {name} holds {text:?}, which is no number")))
 }
 
 /// A calendar read from its memory in a realm and company, `hidden` for the account named.
@@ -222,20 +252,20 @@ pub fn calendar_of(
   realm: Realm,
   company: Option<String>,
   account: Option<&str>,
-) -> Option<Calendar> {
-  let id = memory.own_id()?.to_owned();
+) -> Result<Calendar, ApiError> {
+  let id = memory.id_of()?.to_owned();
   let organization = realm == Realm::Organization;
-  Some(Calendar {
+  Ok(Calendar {
     id,
     realm,
     company,
     name: memory.text.clone(),
-    color: word(memory.label("color")).unwrap_or(Color::Primary),
+    color: read_word(memory, "color")?,
     writers: organization.then(|| word(memory.label("writers")).unwrap_or(Writers::Creator)),
     tell: organization.then(|| word(memory.label("tell")).unwrap_or(Tell::Creator)),
     hidden: account.is_some_and(|account| hidden_accounts(memory).iter().any(|key| key == account)),
     creator: memory.label("creator").to_owned(),
-    created_at: number(memory, "createdAt"),
+    created_at: number(memory, "createdAt")?,
   })
 }
 
@@ -262,13 +292,13 @@ pub fn event_of(
   realm: Realm,
   company: Option<String>,
   told: Option<String>,
-) -> Option<Event> {
-  let id = memory.own_id()?.to_owned();
+) -> Result<Event, ApiError> {
+  let id = memory.id_of()?.to_owned();
   let (title, description) = match memory.text.split_once("\n\n") {
     Some((title, description)) => (title.to_owned(), description.to_owned()),
     None => (memory.text.clone(), String::new()),
   };
-  Some(Event {
+  Ok(Event {
     id,
     realm,
     company,
@@ -278,12 +308,12 @@ pub fn event_of(
     start: memory.label("start").to_owned(),
     end: memory.label("end").to_owned(),
     all_day: memory.label("allDay") == "true",
-    alarm: word(memory.label("alarm")).unwrap_or(Alarm::None),
-    repeat: word(memory.label("repeat")).unwrap_or(Repeat::None),
+    alarm: read_word(memory, "alarm")?,
+    repeat: read_word(memory, "repeat")?,
     occurrence: None,
     creator: memory.label("creator").to_owned(),
     set_by: Some(memory.label("setBy").to_owned()).filter(|name| !name.is_empty()),
-    created_at: number(memory, "createdAt"),
+    created_at: number(memory, "createdAt")?,
     changed_at: memory.created_at,
     told,
   })
@@ -418,14 +448,14 @@ pub fn source_hidden_label(realm: Realm) -> &'static str {
 }
 
 /// A source read from its memory, `hidden` for the account named in the realm named.
-pub fn source_of(memory: &Memory, realm: Realm, account: Option<&str>) -> Option<Source> {
+pub fn source_of(memory: &Memory, realm: Realm, account: Option<&str>) -> Result<Source, ApiError> {
   let hidden = accounts_in(memory, source_hidden_label(realm));
-  Some(Source {
-    id: memory.own_id()?.to_owned(),
+  Ok(Source {
+    id: memory.id_of()?.to_owned(),
     name: memory.text.clone(),
     color: word(memory.label("color")).unwrap_or(Color::Secondary),
     hidden: account.is_some_and(|account| hidden.iter().any(|key| key == account)),
-    created_at: number(memory, "createdAt"),
+    created_at: number(memory, "createdAt")?,
   })
 }
 
@@ -547,9 +577,14 @@ pub fn schedule_private(memory: &Memory) -> bool {
 
 /// A schedule read from its memory, as it is read in a realm, kept in a company's brain or the platform's, by
 /// the reader's account where an account reads it.
-pub fn schedule_of(memory: &Memory, realm: Realm, company: String, reader: Option<&str>) -> Schedule {
+pub fn schedule_of(
+  memory: &Memory,
+  realm: Realm,
+  company: String,
+  reader: Option<&str>,
+) -> Result<Schedule, ApiError> {
   let assignee = memory.label("assignee");
-  Schedule {
+  Ok(Schedule {
     source_id: memory.label("source").to_owned(),
     item_id: memory.label("item").to_owned(),
     realm,
@@ -562,7 +597,7 @@ pub fn schedule_of(memory: &Memory, realm: Realm, company: String, reader: Optio
     assignee: (!assignee.is_empty()).then(|| assignee.to_owned()),
     private: schedule_private(memory),
     own: !assignee.is_empty() && reader == Some(assignee),
-    created_at: number(memory, "createdAt"),
+    created_at: number(memory, "createdAt")?,
     changed_at: memory.created_at,
-  }
+  })
 }

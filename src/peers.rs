@@ -87,24 +87,38 @@ pub fn address(listen: &str) -> String {
   }
 }
 
-/// The `KEY=value` lines of an env file, none where it does not stand.
-fn env_file(path: &Path) -> BTreeMap<String, String> {
-  std::fs::read_to_string(path)
-    .map(|text| {
-      text
-        .lines()
-        .filter_map(|line| line.split_once('='))
-        .map(|(key, value)| (key.trim().to_owned(), value.trim().trim_matches('"').to_owned()))
-        .collect()
-    })
-    .unwrap_or_default()
+/// A file's text, none where the file does not stand; any other failure to read it names the file.
+fn read_file(path: &Path) -> Result<Option<String>, CallFault> {
+  match std::fs::read_to_string(path) {
+    Ok(text) => Ok(Some(text)),
+    Err(why) if why.kind() == std::io::ErrorKind::NotFound => Ok(None),
+    Err(why) => Err(CallFault::Broken(format!("{} cannot be read: {why}", path.display()))),
+  }
 }
 
-fn toml_file(path: &Path) -> toml::Table {
-  std::fs::read_to_string(path)
-    .ok()
-    .and_then(|text| text.parse().ok())
-    .unwrap_or_default()
+/// The `KEY=value` lines of an env file, none where it does not stand.
+fn env_file(path: &Path) -> Result<BTreeMap<String, String>, CallFault> {
+  Ok(
+    read_file(path)?
+      .map(|text| {
+        text
+          .lines()
+          .filter_map(|line| line.split_once('='))
+          .map(|(key, value)| (key.trim().to_owned(), value.trim().trim_matches('"').to_owned()))
+          .collect()
+      })
+      .unwrap_or_default(),
+  )
+}
+
+/// A TOML file's table, empty where the file does not stand; one that does not parse names the file.
+fn toml_file(path: &Path) -> Result<toml::Table, CallFault> {
+  match read_file(path)? {
+    Some(text) => text
+      .parse()
+      .map_err(|why| CallFault::Broken(format!("{} does not parse: {why}", path.display()))),
+    None => Ok(toml::Table::new()),
+  }
 }
 
 fn named(name: &'static str, peer: &Peer) -> Option<Reach> {
@@ -131,7 +145,7 @@ pub fn brain(settings: &Settings) -> Result<Reach, CallFault> {
   if let Some(reach) = named("brain", &settings.brain) {
     return Ok(reach);
   }
-  let file = env_file(&settings.data_root().join("env/brain.env"));
+  let file = env_file(&settings.data_root().join("env/brain.env"))?;
   found(
     "brain",
     file.get("BRAIN_ADDRESS").map(|one| address(one)),
@@ -145,17 +159,18 @@ pub fn receiver(settings: &Settings) -> Result<Reach, CallFault> {
     return Ok(reach);
   }
   let root = settings.data_root();
-  let listen = toml_file(&root.join("env/receiver.toml"))
+  let listen = toml_file(&root.join("env/receiver.toml"))?
     .get("listen")
     .and_then(|v| v.as_str())
     .map(address);
-  found("receiver", listen, token_file(&root.join("env/receiver.token")))
+  found("receiver", listen, token_file(&root.join("env/receiver.token"))?)
 }
 
-/// A token kept alone in a file, its surrounding whitespace dropped; none where the file holds none.
-fn token_file(path: &Path) -> Option<String> {
-  let token = std::fs::read_to_string(path).ok()?.trim().to_owned();
-  (!token.is_empty()).then_some(token)
+/// A token kept alone in a file, its surrounding whitespace dropped; none where the file does not stand or
+/// holds none.
+fn token_file(path: &Path) -> Result<Option<String>, CallFault> {
+  let token = read_file(path)?.map(|text| text.trim().to_owned());
+  Ok(token.filter(|token| !token.is_empty()))
 }
 
 /// The node service, with the calendar's own caller token: the settings', else `listen` of `env/node.toml` and
@@ -165,11 +180,11 @@ pub fn node(settings: &Settings) -> Result<Reach, CallFault> {
     return Ok(reach);
   }
   let root = settings.data_root();
-  let listen = toml_file(&root.join("env/node.toml"))
+  let listen = toml_file(&root.join("env/node.toml"))?
     .get("listen")
     .and_then(|v| v.as_str())
     .map(address);
-  found("node service", listen, token_file(&root.join("env/calendar-node.token")))
+  found("node service", listen, token_file(&root.join("env/calendar-node.token"))?)
 }
 
 /// The optional page-token service, with the calendar's own caller token there: the settings' alone, and none where
@@ -184,7 +199,7 @@ pub fn accounts(settings: &Settings) -> Result<Reach, CallFault> {
   if let Some(reach) = named("account service", &settings.accounts) {
     return Ok(reach);
   }
-  let file = toml_file(&settings.data_root().join("env/web.toml"));
+  let file = toml_file(&settings.data_root().join("env/web.toml"))?;
   let server = file.get("server").and_then(|server| server.as_table());
   let text =
     |key: &str| server.and_then(|server| server.get(key)).and_then(|v| v.as_str()).map(str::to_owned);
@@ -200,13 +215,18 @@ pub fn agency(settings: &Settings) -> Result<Reach, CallFault> {
   if let Some(reach) = named("agency", &settings.agency) {
     return Ok(reach);
   }
-  let file = env_file(&settings.data_root().join("env/agency.env"));
+  let file = env_file(&settings.data_root().join("env/agency.env"))?;
   let port = file.get("AGENCY_CONTROL_PORT").map_or(AGENCY_PORT, String::as_str);
-  let token = file.get("AGENCY_CONTROL_TOKEN").cloned().or_else(|| {
-    let path = file.get("AGENCY_CONTROL_TOKEN_FILE")?;
-    let token = std::fs::read_to_string(path).ok()?.trim().to_owned();
-    (!token.is_empty()).then_some(token)
-  });
+  let token = match (file.get("AGENCY_CONTROL_TOKEN"), file.get("AGENCY_CONTROL_TOKEN_FILE")) {
+    (Some(token), _) => Some(token.clone()),
+    (None, Some(path)) => {
+      let path = Path::new(path);
+      let text = std::fs::read_to_string(path)
+        .map_err(|why| CallFault::Broken(format!("{} cannot be read: {why}", path.display())))?;
+      Some(text.trim().to_owned()).filter(|token| !token.is_empty())
+    }
+    (None, None) => None,
+  };
   found("agency", Some(format!("http://127.0.0.1:{port}")), token)
 }
 
@@ -236,24 +256,25 @@ impl Http {
   /// The client for `address`: the unit's socket beside its port where one answers on this machine, its
   /// address everywhere else, a service of another machine or of the cloud included. Built once and kept,
   /// as a client reads the road when it is built; another address is built its own client.
-  pub fn client(&self, address: &str) -> reqwest::Client {
-    let Ok(mut clients) = self.clients.lock() else {
-      return road(address);
-    };
+  pub fn client(&self, address: &str) -> Result<reqwest::Client, CallFault> {
+    let mut clients = self
+      .clients
+      .lock()
+      .expect("the clients kept are unreadable: a call panicked holding them");
     if let Some(known) = clients.get(address) {
-      return known.clone();
+      return Ok(known.clone());
     }
-    let built = road(address);
+    let built = road(address)?;
     clients.insert(address.to_owned(), built.clone());
-    built
+    Ok(built)
   }
 }
 
 /// A client for one address, on the road the transport gives it.
-fn road(address: &str) -> reqwest::Client {
+fn road(address: &str) -> Result<reqwest::Client, CallFault> {
   bmo_app_transport::apply(reqwest::Client::builder().no_proxy(), address)
     .build()
-    .unwrap_or_default()
+    .map_err(|why| CallFault::Broken(format!("no HTTP client for {address}: {why}")))
 }
 
 /// One request sent, asked again two seconds after a refused connection.
@@ -275,14 +296,18 @@ pub async fn answered<T: DeserializeOwned>(response: Response, name: &str) -> Re
     .await
     .map_err(|why| CallFault::Broken(format!("the {name}'s answer: {why}")))?;
   if !status.is_success() {
-    let said: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let said: Value = serde_json::from_str(&text).map_err(|why| {
+      CallFault::Broken(format!("the {name} answered {status} with a body that is not JSON: {why}"))
+    })?;
+    let (Some(code), Some(error)) = (said["code"].as_str(), said["error"].as_str()) else {
+      return Err(CallFault::Broken(format!(
+        "the {name} answered {status} with a body that names no `code` and `error`"
+      )));
+    };
     return Err(CallFault::Answered {
       status: status.as_u16(),
-      code: said["code"].as_str().unwrap_or("error").to_owned(),
-      error: said["error"]
-        .as_str()
-        .map(str::to_owned)
-        .unwrap_or_else(|| format!("the {name} answered {status}")),
+      code: code.to_owned(),
+      error: error.to_owned(),
     });
   }
   let text = if text.trim().is_empty() { "null" } else { text.as_str() };
@@ -300,13 +325,10 @@ pub async fn call<T: DeserializeOwned>(
   body: Option<&Value>,
 ) -> Result<T, CallFault> {
   let url = format!("{}{path}", reach.address);
+  let client = http.client(&reach.address)?;
   let response = send(
     || {
-      let mut request = http
-        .client(&reach.address)
-        .request(method.clone(), &url)
-        .bearer_auth(&reach.token)
-        .query(query);
+      let mut request = client.request(method.clone(), &url).bearer_auth(&reach.token).query(query);
       if let Some(body) = body {
         request = request.json(body);
       }
@@ -457,11 +479,10 @@ impl BrainCalls<'_> {
     if let Some(after) = after {
       query.push(("after", after.to_string()));
     }
+    let client = self.http.client(&self.reach.address)?;
     let response = send(
       || {
-        self
-          .http
-          .client(&self.reach.address)
+        client
           .get(&url)
           .bearer_auth(&self.reach.token)
           .query(&query)
@@ -579,14 +600,18 @@ pub async fn own_node(
   let Some(items) = records["items"].as_array() else {
     return Err(CallFault::Broken("agency's records of people's nodes do not read".into()));
   };
-  Ok(
-    items
-      .iter()
-      .filter(|record| key_of(&record["ownerAccount"]).as_deref() == Some(account))
-      .filter(|record| record["own"].as_bool().unwrap_or(false))
-      .find_map(|record| record["node"].as_str().filter(|node| !node.is_empty()))
-      .map(str::to_owned),
-  )
+  for record in items {
+    if key_of(&record["ownerAccount"]).as_deref() != Some(account) {
+      continue;
+    }
+    let own = record["own"]
+      .as_bool()
+      .ok_or_else(|| CallFault::Broken("agency's record of a person's node names no `own` flag".into()))?;
+    if own && let Some(node) = record["node"].as_str().filter(|node| !node.is_empty()) {
+      return Ok(Some(node.to_owned()));
+    }
+  }
+  Ok(None)
 }
 
 /// The node an account chose to read the service `via` on, as its messenger accounts are chosen
@@ -616,7 +641,9 @@ pub async fn declare_node_service(
   settings: &Settings,
   declared: &Value,
 ) -> Result<(), CallFault> {
-  let key = declared["key"].as_str().unwrap_or_default();
+  let key = declared["key"]
+    .as_str()
+    .ok_or_else(|| CallFault::Broken("the node service declared names no `key`".into()))?;
   let path = format!("/node-services/{}", segment(key));
   call::<Value>(http, &accounts(settings)?, Method::PUT, &path, &[], Some(declared))
     .await
@@ -668,6 +695,21 @@ fn text_of(value: &Value) -> Option<String> {
   value.as_str().map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned)
 }
 
+/// A unit reference of the account service's answer as a company: its `id` and `name` are the shape the
+/// account service states, and its `picture` is there where the unit keeps one.
+fn company_ref(unit: &Value, of: &str) -> Result<CompanyRef, CallFault> {
+  let (Some(id), Some(name)) = (key_of(&unit["id"]), unit["name"].as_str()) else {
+    return Err(CallFault::Broken(format!(
+      "the account service answered {of} with no `id` and `name`, which its document states"
+    )));
+  };
+  Ok(CompanyRef {
+    id,
+    name: name.to_owned(),
+    picture: text_of(&unit["picture"]),
+  })
+}
+
 /// The company an account stands in, where it stands in one.
 pub async fn company_of(
   http: &Http,
@@ -676,11 +718,7 @@ pub async fn company_of(
 ) -> Result<Option<CompanyRef>, CallFault> {
   let path = format!("/users/{}/unit", segment(user));
   match call::<Value>(http, &accounts(settings)?, Method::GET, &path, &[], None).await {
-    Ok(answer) => Ok(key_of(&answer["company"]["id"]).map(|id| CompanyRef {
-      name: answer["company"]["name"].as_str().map_or_else(|| id.clone(), str::to_owned),
-      picture: text_of(&answer["company"]["picture"]),
-      id,
-    })),
+    Ok(answer) => company_ref(&answer["company"], "the unit of a user").map(Some),
     Err(fault) if fault.status() == Some(404) => Ok(None),
     Err(fault) => Err(fault),
   }
@@ -694,11 +732,7 @@ pub async fn company(
 ) -> Result<Option<CompanyRef>, CallFault> {
   let path = format!("/units/{}", segment(unit));
   match call::<Value>(http, &accounts(settings)?, Method::GET, &path, &[], None).await {
-    Ok(answer) => Ok(key_of(&answer["id"]).map(|id| CompanyRef {
-      name: answer["name"].as_str().map_or_else(|| id.clone(), str::to_owned),
-      picture: text_of(&answer["picture"]),
-      id,
-    })),
+    Ok(answer) => company_ref(&answer, "a unit").map(Some),
     Err(fault) if fault.status() == Some(404) => Ok(None),
     Err(fault) => Err(fault),
   }
@@ -726,8 +760,8 @@ pub async fn picture(
 ) -> Result<Option<(Vec<u8>, String)>, CallFault> {
   let reach = accounts(settings)?;
   let url = format!("{}/units/{}/picture", reach.address, segment(unit));
-  let response =
-    send(|| http.client(&reach.address).get(&url).bearer_auth(&reach.token), reach.name).await?;
+  let client = http.client(&reach.address)?;
+  let response = send(|| client.get(&url).bearer_auth(&reach.token), reach.name).await?;
   if response.status().is_success() {
     let kind = response
       .headers()

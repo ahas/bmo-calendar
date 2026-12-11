@@ -387,7 +387,8 @@ the calendar chooses within it.
 
 ## Events the calendar publishes
 
-`GET /events` is a server-sent stream in the platform's shape (`after` or `Last-Event-ID`, `kinds`; the
+`GET /events` is a server-sent stream in the platform's shape (`after` or `Last-Event-ID`, which is the number of
+an event and else 400 `bad-request`, `kinds`; the
 same events as a page to `Accept: application/json`, with `after` and `limit`): `calendar.changed`
 (`realm`, `company`, `calendarId`), `event.changed` (`realm`, `company`, `eventId`, `occurrence`, null where
 the change is the whole event's), `alarm.told` (`realm`, `company`, `eventId`, `occurrence`, `at`),
@@ -431,7 +432,10 @@ realm, the resources and the bookings of a tool call are that account's company'
 are that account's. `calendar_events` with `n` and no span reads from now to 92 days ahead and answers the
 first `n`. The tool reaches the service with the service token from `env/calendar.env` under the data root
 (`CALENDAR_ADDRESS`, `CALENDAR_TOKEN`; the same names in the call's environment come first), which the
-deployment writes before the flip with `bmo-calendar tool-env`.
+deployment writes before the flip with `bmo-calendar tool-env`. The data root is the `BMO_DATA_DIR` the tool
+host's record hands in, and no other: a record that names none, or an env file that exists and cannot be read,
+is a refusal saying so. An answer of the service that lacks a field its line needs, or a refusal that is not
+`{code, error}`, is a refusal naming what was lacking, and no field is read as an empty value.
 
 ## Calls the calendar makes
 
@@ -462,7 +466,10 @@ listen` and `token` from `env/web.toml`; agency's control port from `env/agency.
 file `AGENCY_CONTROL_TOKEN_FILE` names); the node service's `listen` from `env/node.toml` and the calendar's own
 caller token from `env/calendar-node.token`;
 each under the data root, read afresh for every call, and each overridden by the settings where they name one
-(「Settings」). Graph is reached at `[outlook] graph_address`. Every call waits for its answer; no clock cuts
+(「Settings」). A file that does not stand is empty; one that cannot be read or parsed is a failure naming the file,
+and an address or token set nowhere is a failure naming the unit. A peer's answer that lacks a field this unit
+reads, or whose failure body is not `{code, error}`, is 502 `upstream-failed` saying so, and a field is never
+read as a made-up value. Graph is reached at `[outlook] graph_address`. Every call waits for its answer; no clock cuts
 one. A brain or receiver that refuses the connection is asked again two seconds later; the brain's event
 stream, once broken, is opened again from its last event two seconds later, and a resume the brain answers
 410 `gone` reads the realm's memories whole again.
@@ -505,14 +512,15 @@ into companies (`docs/design.md`, 「The move into companies」).
 The settings are read at start in layers, each overriding the one before: the defaults built into the binary
 (the repository's `settings.toml`); then `settings.toml` and `settings.local.toml` in the settings folder,
 the one `BMO_CALENDAR_SETTINGS` names, else the folder above the one holding the binary (a deployment's
-root, where `settings.local.toml` links to the data root's `env/calendar.toml`); then
+root, where `settings.local.toml` links to the data root's `env/calendar.toml`; the start stops naming the
+setting where the binary's place is unknown); then
 `BMO_CALENDAR_<TABLE>__<KEY>` in the environment.
 
 | Table | Key | What it is |
 |---|---|---|
 | `server` | `listen` | where the service answers, `host:port` |
 | `server` | `token` | the service token; an empty one lets no caller in |
-| `server` | `data_root` | the data root whose `env/` the peers' addresses and tokens are read from, and under which `tool-env` writes `env/calendar.env` |
+| `server` | `data_root` | the data root whose `env/` the peers' addresses and tokens are read from, and under which `tool-env` writes `env/calendar.env`; empty, the deployment's conventional one under the home, and the start stops naming `server.data_root` where HOME is not set either |
 | `console` | `token` | the console credential; empty, the console reaches nothing |
 | `console` | `folder` | the console bundle's built folder (`client/dist` where none is set; a relative one read from where the process starts) |
 | `store` | `path` | the SQLite file of the told marks |

@@ -66,6 +66,22 @@ async fn the_running_outlook_is_read_on_the_holders_own_node() {
 }
 
 #[tokio::test]
+async fn a_graph_event_without_a_field_the_day_needs_fails_the_read_naming_it() {
+  let service = service_for_member(node_day(None)).await;
+  {
+    let mut peers = service.stand.peers.lock().unwrap();
+    peers.page_token = true;
+    peers.graph_events = vec![json!({ "isAllDay": false, "isCancelled": false,
+      "start": { "dateTime": "2026-03-04T13:00:00.0000000" }, "end": { "dateTime": "2026-03-04T14:00:00.0000000" },
+      "organizer": { "emailAddress": { "name": "Kim", "address": "kim-address" } },
+      "location": { "displayName": "" }, "attendees": [] })];
+  }
+  let (status, refusal) = service.get(DAY).await;
+  assert_eq!((status, refusal["code"].as_str()), (502, Some("upstream-failed")), "{refusal}");
+  assert!(refusal["error"].as_str().unwrap().contains("subject"), "{refusal}");
+}
+
+#[tokio::test]
 async fn graph_reads_the_day_where_outlook_is_not_running() {
   let service = service_for_member(node_day(None)).await;
   {
@@ -84,8 +100,9 @@ async fn graph_reads_the_day_where_outlook_is_not_running() {
         ] }),
       json!({ "subject": "Dropped", "isCancelled": true, "start": { "dateTime": "2026-03-04T11:00:00" },
         "end": { "dateTime": "2026-03-04T12:00:00" } }),
-      json!({ "subject": "Focus", "isAllDay": false, "isCancelled": false,
-        "start": { "dateTime": "2026-03-04T13:00:00.0000000" }, "end": { "dateTime": "2026-03-04T14:00:00.0000000" } }),
+      json!({ "subject": "Focus", "isAllDay": false, "isCancelled": false, "organizer": organizer,
+        "start": { "dateTime": "2026-03-04T13:00:00.0000000" }, "end": { "dateTime": "2026-03-04T14:00:00.0000000" },
+        "location": { "displayName": "" }, "attendees": [] }),
     ];
   }
   let (status, day) = service.get(DAY).await;
@@ -108,7 +125,7 @@ async fn graph_reads_the_day_where_outlook_is_not_running() {
     seen,
     vec![
       ("Plan", "2026-03-04T09:00:00", 2, "Kim", "Room 7"),
-      ("Focus", "2026-03-04T13:00:00", 0, "", "")
+      ("Focus", "2026-03-04T13:00:00", 0, "Kim", "")
     ],
     "the cancelled meeting dropped, the organizer and the room not counted, both pages read"
   );

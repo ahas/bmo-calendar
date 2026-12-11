@@ -168,7 +168,8 @@ async fn write_source(
   standing: Option<&Memory>,
 ) -> Answer<Memory> {
   let created_at = standing
-    .and_then(|memory| source_of(memory, Realm::Organization, None))
+    .map(|memory| source_of(memory, Realm::Organization, None))
+    .transpose()?
     .map_or_else(now_ms, |known| known.created_at);
   let labels = source_labels(color, created_at, standing);
   if let Some(memory) = standing
@@ -219,7 +220,9 @@ async fn write_schedule(
   let standing = schedule_memory(app, source, item)?;
   let created_at = standing
     .as_ref()
-    .map_or_else(now_ms, |(_, memory)| crate::model::number(memory, "createdAt"));
+    .map(|(_, memory)| crate::model::number(memory, "createdAt"))
+    .transpose()?
+    .unwrap_or_else(now_ms);
   let labels = schedule_labels(source, item, write, created_at);
   let text = schedule_text(write);
   let here = standing.as_ref().filter(|(kept, _)| *kept == realm).map(|(_, memory)| memory);
@@ -234,7 +237,9 @@ async fn write_schedule(
     remove_schedule(app, kept, source, memory, &moved_to).await?;
   }
   let brain = made_brain(app, &realm).await?;
-  let valid_from = parse_local(&write.start).map(epoch_of).unwrap_or_default();
+  let valid_from = parse_local(&write.start)
+    .map(epoch_of)
+    .ok_or_else(|| ApiError::bad_request("start is no local ISO datetime"))?;
   let body =
     json!({ "actorName": source_actor(source), "text": text, "validFrom": valid_from, "labels": labels });
   let outcome = if standing.is_some() { Outcome::Changed } else { Outcome::Made };
@@ -259,7 +264,7 @@ async fn remove_schedule(
 
 /// A schedule as a read answers it, read in a realm, kept in a company's brain or the platform's, by the
 /// reader's account where an account reads it.
-fn schedule_read(memory: &Memory, realm: Realm, kept: &RealmKey, reader: Option<&str>) -> Schedule {
+fn schedule_read(memory: &Memory, realm: Realm, kept: &RealmKey, reader: Option<&str>) -> Answer<Schedule> {
   schedule_of(memory, realm, kept.company().unwrap_or_default(), reader)
 }
 
@@ -285,19 +290,14 @@ async fn put_source(
   let brain = made_brain(app, &RealmKey::Platform).await?;
   let _writing = app.schedule_lock.lock().await;
   let standing = source_memory(app, source)?;
-  let color = given
-    .color
-    .or_else(|| {
-      standing
-        .as_ref()
-        .and_then(|memory| source_of(memory, Realm::Organization, None))
-        .map(|known| known.color)
-    })
-    .unwrap_or(Color::Secondary);
+  let known = standing
+    .as_ref()
+    .map(|memory| source_of(memory, Realm::Organization, None))
+    .transpose()?;
+  let color = given.color.or_else(|| known.map(|known| known.color)).unwrap_or(Color::Secondary);
   let written = write_source(app, brain, source, &name, color, standing.as_ref()).await?;
   let status = if standing.is_some() { StatusCode::OK } else { StatusCode::CREATED };
-  let answer = source_of(&written, Realm::Organization, None)
-    .ok_or_else(|| ApiError::failed("a source without a key"))?;
+  let answer = source_of(&written, Realm::Organization, None)?;
   Ok(json_answer(status, answer))
 }
 
@@ -320,7 +320,7 @@ async fn put_one(
   known_source(app, source).await?;
   let (realm, written, outcome) = write_schedule(app, source, item, &write).await?;
   let status = if outcome == Outcome::Made { StatusCode::CREATED } else { StatusCode::OK };
-  Ok(json_answer(status, schedule_read(&written, Realm::Organization, &realm, None)))
+  Ok(json_answer(status, schedule_read(&written, Realm::Organization, &realm, None)?))
 }
 
 async fn remove_one(
@@ -402,8 +402,8 @@ async fn list_sources(
   app.realm(&RealmKey::Platform, false).await?;
   let mut sources: Vec<Source> = sources(app)?
     .iter()
-    .filter_map(|memory| source_of(memory, asked.realm.realm(), asked.account.as_deref()))
-    .collect();
+    .map(|memory| source_of(memory, asked.realm.realm(), asked.account.as_deref()))
+    .collect::<Answer<_>>()?;
   sources.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
   Ok(Json(Page {
     items: sources,
@@ -432,9 +432,7 @@ async fn change_source(
     Some(hidden) => hide(app, &asked, brain, &memory, hidden).await?,
     None => memory,
   };
-  source_of(&written, asked.realm.realm(), asked.account.as_deref())
-    .map(Json)
-    .ok_or_else(|| ApiError::failed("a source without a key"))
+  source_of(&written, asked.realm.realm(), asked.account.as_deref()).map(Json)
 }
 
 /// A source hidden or shown in the asked realm for the asked account.
@@ -482,6 +480,8 @@ async fn list_schedules(
   let mut items: Vec<Schedule> = schedules_of(app, &kept)?
     .iter()
     .map(|memory| schedule_read(memory, asked.realm.realm(), &kept, reader))
+    .collect::<Answer<Vec<Schedule>>>()?
+    .into_iter()
     .filter(|schedule| match &asked.realm {
       RealmKey::Mine(account) => schedule.assignee.as_deref() == Some(account.as_str()),
       _ => !schedule.private,

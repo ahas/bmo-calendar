@@ -237,15 +237,13 @@ pub enum Written {
 
 /// A relation written; writing one that stands changes nothing.
 pub async fn write(app: &App, tuple: &Tuple) -> Result<Written, ApiError> {
-  if app.relations_written.lock().is_ok_and(|written| written.contains(&tuple.key())) {
+  if app.written().contains(&tuple.key()) {
     return Ok(Written::Stands);
   }
   let reach = peers::accounts(&app.settings).map_err(|fault| unchecked(&fault))?;
   match peers::call::<Value>(&app.http, &reach, Method::PUT, "/relations", &[], Some(&tuple.body())).await {
     Ok(_) => {
-      if let Ok(mut written) = app.relations_written.lock() {
-        written.insert(tuple.key());
-      }
+      app.written().insert(tuple.key());
       Ok(Written::Stands)
     }
     Err(fault) if fault.status() == Some(404) => Ok(Written::NoSubject),
@@ -263,9 +261,7 @@ pub async fn write_all(app: &App, tuples: &[Tuple]) -> Result<(), ApiError> {
 
 /// A relation removed; removing one that does not stand changes nothing.
 pub async fn remove(app: &App, tuple: &Tuple) -> Result<(), ApiError> {
-  if let Ok(mut written) = app.relations_written.lock() {
-    written.remove(&tuple.key());
-  }
+  app.written().remove(&tuple.key());
   let reach = peers::accounts(&app.settings).map_err(|fault| unchecked(&fault))?;
   peers::call::<Value>(&app.http, &reach, Method::DELETE, "/relations", &[], Some(&tuple.body()))
     .await
@@ -274,7 +270,11 @@ pub async fn remove(app: &App, tuple: &Tuple) -> Result<(), ApiError> {
 }
 
 /// The relations a realm's live memories stand in, and what of it has no owner to write.
-fn realm_tuples(realm: &RealmKey, memories: &[Memory], ownerless: &mut Vec<String>) -> Vec<Tuple> {
+fn realm_tuples(
+  realm: &RealmKey,
+  memories: &[Memory],
+  ownerless: &mut Vec<String>,
+) -> Result<Vec<Tuple>, ApiError> {
   let mut tuples = Vec::new();
   match realm {
     RealmKey::Mine(account) => {
@@ -289,33 +289,29 @@ fn realm_tuples(realm: &RealmKey, memories: &[Memory], ownerless: &mut Vec<Strin
         None => ownerless.push(format!("company {company}, named by no unit id,")),
       }
       for memory in memories {
-        let id = memory.own_id().unwrap_or_default();
+        let id = memory.id_of()?;
         let mut owner = |creator: &str, what: &str, object: String| match user(creator) {
           Some(subject) => tuples.push(Tuple::new(subject, OWNER, object)),
           None => ownerless.push(format!("{what} {id} of company {company}")),
         };
-        if memory.kind == crate::model::CALENDAR_TYPE
-          && let Some(calendar) = calendar_of(memory, Realm::Organization, Some(company.clone()), None)
-        {
+        if memory.kind == crate::model::CALENDAR_TYPE {
+          let calendar = calendar_of(memory, Realm::Organization, Some(company.clone()), None)?;
           owner(&calendar.creator, "calendar", calendar_object(company, id));
           if let (Some(relation), Some(unit)) = (calendar.writers.and_then(writers_relation), &unit) {
             tuples.push(Tuple::new(unit.clone(), relation, calendar_object(company, id)));
           }
-        } else if memory.kind == crate::model::EVENT_TYPE
-          && let Some(event) = event_of(memory, Realm::Organization, Some(company.clone()), None)
-        {
+        } else if memory.kind == crate::model::EVENT_TYPE {
+          let event = event_of(memory, Realm::Organization, Some(company.clone()), None)?;
           owner(&event.creator, "event", event_object(company, id));
-        } else if memory.kind == crate::model::RESOURCE_TYPE
-          && let Some(resource) = resource_of(memory, company)
-        {
+        } else if memory.kind == crate::model::RESOURCE_TYPE {
+          let resource = resource_of(memory, company)?;
           for keeper in &resource.keepers {
             if let Some(subject) = user(keeper) {
               tuples.push(Tuple::new(subject, EDITOR, resource_object(company, id)));
             }
           }
-        } else if memory.kind == crate::model::BOOKING_TYPE
-          && let Some(booking) = booking_of(memory, Realm::Organization, company)
-        {
+        } else if memory.kind == crate::model::BOOKING_TYPE {
+          let booking = booking_of(memory, Realm::Organization, company)?;
           owner(&booking.booker, "booking", booking_object(company, id));
         }
       }
@@ -323,17 +319,13 @@ fn realm_tuples(realm: &RealmKey, memories: &[Memory], ownerless: &mut Vec<Strin
     RealmKey::Platform => {
       for memory in memories {
         if memory.kind == crate::model::CALENDAR_TYPE || memory.kind == crate::model::EVENT_TYPE {
-          ownerless.push(format!(
-            "{} {} of the platform's own realm",
-            memory.kind,
-            memory.own_id().unwrap_or_default()
-          ));
+          ownerless.push(format!("{} {} of the platform's own realm", memory.kind, memory.id_of()?));
         }
       }
     }
     RealmKey::NoCompany => {}
   }
-  tuples
+  Ok(tuples)
 }
 
 /// The relations of everything the calendar held before it asked the relation store, written once: each
@@ -376,7 +368,7 @@ pub async fn migrate(app: &Arc<App>) -> Result<(), ApiError> {
   let mut written = 0usize;
   let mut gone = 0usize;
   for (realm, memories) in &realms {
-    for tuple in realm_tuples(realm, memories, &mut ownerless) {
+    for tuple in realm_tuples(realm, memories, &mut ownerless)? {
       match write(app, &tuple).await? {
         Written::Stands => written += 1,
         Written::NoSubject => {

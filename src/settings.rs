@@ -90,7 +90,7 @@ pub struct Peer {
 impl Settings {
   /// The settings of this process: its settings folder, then its environment.
   pub fn load() -> Result<Self, String> {
-    Self::read(&folder(), None)
+    Self::read(&folder()?, None)
   }
 
   /// The settings read from `dir`, then from `environment` where it is given and from the process's own
@@ -102,24 +102,28 @@ impl Settings {
       .try_parsing(true)
       .source(environment);
 
-    Config::builder()
+    let mut settings: Self = Config::builder()
       .add_source(File::from_str(DEFAULTS, FileFormat::Toml))
       .add_source(File::from(dir.join(SETTINGS_FILE)).format(FileFormat::Toml).required(false))
       .add_source(File::from(dir.join(LOCAL_SETTINGS_FILE)).format(FileFormat::Toml).required(false))
       .add_source(environment)
       .build()
       .and_then(Config::try_deserialize)
-      .map_err(|why| format!("the settings could not be read: {why}"))
+      .map_err(|why| format!("the settings could not be read: {why}"))?;
+    if settings.server.data_root.as_os_str().is_empty() {
+      let home = std::env::var_os("HOME").filter(|home| !home.is_empty()).ok_or_else(|| {
+        format!(
+          "no data root: `server.data_root` ({ENVIRONMENT_PREFIX}_SERVER__DATA_ROOT) is empty and HOME is not set"
+        )
+      })?;
+      settings.server.data_root = PathBuf::from(home).join(".local/share/bmo/data");
+    }
+    Ok(settings)
   }
 
-  /// The data root: the settings', else the deployment's conventional one under the home.
+  /// The data root, the settings' or the deployment's conventional one under the home, settled as they are read.
   pub fn data_root(&self) -> PathBuf {
-    if !self.server.data_root.as_os_str().is_empty() {
-      return self.server.data_root.clone();
-    }
-    std::env::var_os("HOME")
-      .map(|home| PathBuf::from(home).join(".local/share/bmo/data"))
-      .unwrap_or_else(|| PathBuf::from("data"))
+    self.server.data_root.clone()
   }
 
   /// The service's own base address, as a caller on this machine reaches it.
@@ -136,14 +140,17 @@ impl Settings {
 
 /// The settings folder: the one the environment names, else the folder above the one holding the binary, a
 /// deployment's root.
-fn folder() -> PathBuf {
-  std::env::var_os(SETTINGS_FOLDER)
-    .filter(|named| !named.is_empty())
-    .map(PathBuf::from)
-    .or_else(|| {
-      let binary = std::env::current_exe().ok()?;
-
-      Some(binary.parent()?.parent()?.to_path_buf())
-    })
-    .unwrap_or_else(|| PathBuf::from("."))
+fn folder() -> Result<PathBuf, String> {
+  if let Some(named) = std::env::var_os(SETTINGS_FOLDER).filter(|named| !named.is_empty()) {
+    return Ok(PathBuf::from(named));
+  }
+  let binary = std::env::current_exe().map_err(|why| {
+    format!("no settings folder: {SETTINGS_FOLDER} is not set and the binary's own place is unknown: {why}")
+  })?;
+  binary.parent().and_then(Path::parent).map(Path::to_path_buf).ok_or_else(|| {
+    format!(
+      "no settings folder: {SETTINGS_FOLDER} is not set and {} has no folder above its own",
+      binary.display()
+    )
+  })
 }

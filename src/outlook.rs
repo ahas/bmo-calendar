@@ -277,7 +277,7 @@ async fn graph_day(app: &App, account: &str, day: &NodeDay) -> Answer<Vec<Found>
     // Graph stands on another machine, so the road the base gives its address is the address itself.
     let response = app
       .http
-      .client(base)
+      .client(base)?
       .get(&page_address)
       .bearer_auth(&token)
       .header("Prefer", &zone)
@@ -290,33 +290,57 @@ async fn graph_day(app: &App, account: &str, day: &NodeDay) -> Answer<Vec<Found>
       let message = page["error"]["message"].as_str().unwrap_or("no reason given");
       return Err(refused(format!("{status}: {message}")));
     }
-    let events = page["value"].as_array().map(Vec::as_slice).unwrap_or_default();
-    found.extend(events.iter().filter(|event| event["isCancelled"] != true).map(graph_event));
+    let Some(events) = page["value"].as_array() else {
+      return Err(misshapen("a page without its `value` list"));
+    };
+    for event in events {
+      let cancelled = event["isCancelled"]
+        .as_bool()
+        .ok_or_else(|| misshapen("an event without `isCancelled`"))?;
+      if !cancelled {
+        found.push(graph_event(event)?);
+      }
+    }
     next = page["@odata.nextLink"].as_str().map(str::to_owned);
   }
   Ok(found)
 }
 
+/// A Graph answer that is not the shape its document states: what it lacked.
+fn misshapen(what: &str) -> ApiError {
+  ApiError::upstream(format!("Microsoft Graph answered {what}, which its document states."))
+}
+
 /// One Graph event as the command on the node would have read it from Outlook.
-fn graph_event(event: &Value) -> Found {
-  let text = |value: &Value| value.as_str().unwrap_or("").to_owned();
-  let local = |value: &Value| value.as_str().unwrap_or("").chars().take(LOCAL_LENGTH).collect();
-  let address = |value: &Value| value["emailAddress"]["address"].as_str().unwrap_or("").to_lowercase();
-  let organizer = address(&event["organizer"]);
-  let attendees = event["attendees"]
-    .as_array()
-    .map(Vec::as_slice)
-    .unwrap_or_default()
-    .iter()
-    .filter(|attendee| attendee["type"] != "resource" && address(attendee) != organizer)
-    .count();
-  Found {
-    title: text(&event["subject"]),
-    start: local(&event["start"]["dateTime"]),
-    end: local(&event["end"]["dateTime"]),
-    all_day: event["isAllDay"].as_bool().unwrap_or(false),
-    organizer: text(&event["organizer"]["emailAddress"]["name"]),
-    attendees: u32::try_from(attendees).unwrap_or(u32::MAX),
-    room: text(&event["location"]["displayName"]),
+fn graph_event(event: &Value) -> Result<Found, ApiError> {
+  let text = |value: &Value, what: &str| {
+    value
+      .as_str()
+      .map(str::to_owned)
+      .ok_or_else(|| misshapen(&format!("an event without {what}")))
+  };
+  let local = |value: &Value, what: &str| {
+    text(value, what).map(|text| text.chars().take(LOCAL_LENGTH).collect::<String>())
+  };
+  let address =
+    |value: &Value| text(&value["emailAddress"]["address"], "an address").map(|text| text.to_lowercase());
+  let organizer = address(&event["organizer"])?;
+  let Some(listed) = event["attendees"].as_array() else {
+    return Err(misshapen("an event without its `attendees` list"));
+  };
+  let mut attendees = 0usize;
+  for attendee in listed {
+    if attendee["type"] != "resource" && address(attendee)? != organizer {
+      attendees += 1;
+    }
   }
+  Ok(Found {
+    title: text(&event["subject"], "`subject`")?,
+    start: local(&event["start"]["dateTime"], "`start.dateTime`")?,
+    end: local(&event["end"]["dateTime"], "`end.dateTime`")?,
+    all_day: event["isAllDay"].as_bool().ok_or_else(|| misshapen("an event without `isAllDay`"))?,
+    organizer: text(&event["organizer"]["emailAddress"]["name"], "an organizer name")?,
+    attendees: u32::try_from(attendees).unwrap_or(u32::MAX),
+    room: text(&event["location"]["displayName"], "`location.displayName`")?,
+  })
 }

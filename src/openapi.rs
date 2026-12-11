@@ -105,9 +105,10 @@ pub fn tool_input(name: &str) -> Value {
     "calendar_book" => include_str!("../tools/calendar/calendar_book.json"),
     "calendar_cancel_booking" => include_str!("../tools/calendar/calendar_cancel_booking.json"),
     "calendar_outlook_day" => include_str!("../tools/calendar/calendar_outlook_day.json"),
-    _ => "null",
+    _ => panic!("no tool entry is called {name}"),
   };
-  serde_json::from_str(text).unwrap_or(Value::Null)
+  serde_json::from_str(text)
+    .unwrap_or_else(|why| panic!("the bundled input schema of {name} does not read: {why}"))
 }
 
 struct Route {

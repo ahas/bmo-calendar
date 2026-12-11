@@ -114,33 +114,35 @@ pub struct Service {
   pub token: String,
 }
 
-/// The data root: the record's, else this process's, else the deployment's conventional one under the home.
-pub fn data_root(session: &Session) -> PathBuf {
-  session
-    .variables
-    .get(DATA_ROOT_VARIABLE)
-    .map(PathBuf::from)
-    .or_else(|| std::env::var(DATA_ROOT_VARIABLE).ok().map(PathBuf::from))
-    .or_else(|| std::env::var("HOME").ok().map(|home| PathBuf::from(home).join(".local/share/bmo/data")))
-    .unwrap_or_else(|| PathBuf::from("/nonexistent"))
+/// The data root: the one the tool host's record hands in as `BMO_DATA_DIR`, and no other.
+pub fn data_root(session: &Session) -> Result<PathBuf, String> {
+  session.variables.get(DATA_ROOT_VARIABLE).filter(|root| !root.is_empty()).map(PathBuf::from).ok_or_else(|| {
+    format!(
+      "no data root: the tool's record names no {DATA_ROOT_VARIABLE}, the data root the tool host hands in"
+    )
+  })
 }
 
-fn env_file(path: &Path) -> BTreeMap<String, String> {
-  std::fs::read_to_string(path)
-    .map(|text| {
+/// The `KEY=value` lines of an env file; none where the file does not stand, and a failure naming the file where
+/// it cannot be read.
+fn env_file(path: &Path) -> Result<BTreeMap<String, String>, String> {
+  match std::fs::read_to_string(path) {
+    Ok(text) => Ok(
       text
         .lines()
         .filter_map(|line| line.split_once('='))
         .map(|(key, value)| (key.trim().to_owned(), value.trim().to_owned()))
-        .collect()
-    })
-    .unwrap_or_default()
+        .collect(),
+    ),
+    Err(why) if why.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+    Err(why) => Err(format!("{} cannot be read: {why}", path.display())),
+  }
 }
 
 /// The service: `CALENDAR_ADDRESS` and `CALENDAR_TOKEN` of the call's environment, else of the data root's
 /// `env/calendar.env`.
 pub fn service(session: &Session) -> Result<Service, String> {
-  let file = env_file(&data_root(session).join(ENV_FILE));
+  let file = env_file(&data_root(session)?.join(ENV_FILE))?;
   let variable = |name: &str| {
     std::env::var(name)
       .ok()
@@ -193,9 +195,11 @@ async fn call(
     .await
     .map_err(|why| format!("the calendar's answer could not be read: {why}"))?;
   if !status.is_success() {
-    let said: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-    let code = said["code"].as_str().unwrap_or("error");
-    let error = said["error"].as_str().unwrap_or(text.as_str());
+    let said: Value = serde_json::from_str(&text)
+      .map_err(|why| format!("the calendar answered {status} with a body that is not JSON: {why}"))?;
+    let (Some(code), Some(error)) = (said["code"].as_str(), said["error"].as_str()) else {
+      return Err(format!("the calendar answered {status} with a body that names no `code` and `error`"));
+    };
     let mut words = error.to_owned();
     if let Some(who) = said["whoMay"].as_str() {
       words.push_str(&format!(" Who may: {who}."));
@@ -215,105 +219,140 @@ fn text<'a>(arguments: &'a Value, name: &str) -> Option<&'a str> {
   arguments[name].as_str().filter(|value| !value.is_empty())
 }
 
+/// The failure of an answer that is not the shape the calendar's document states: what it lacked.
+fn misshapen(of: &str, field: &str) -> String {
+  format!("the calendar answered {of} without `{field}`, which its document states")
+}
+
+fn string<'a>(value: &'a Value, field: &str, of: &str) -> Result<&'a str, String> {
+  value[field].as_str().ok_or_else(|| misshapen(of, field))
+}
+
+fn count(value: &Value, field: &str, of: &str) -> Result<u64, String> {
+  value[field].as_u64().ok_or_else(|| misshapen(of, field))
+}
+
+fn flag(value: &Value, field: &str, of: &str) -> Result<bool, String> {
+  value[field].as_bool().ok_or_else(|| misshapen(of, field))
+}
+
+/// The members a page answers.
+fn items<'a>(page: &'a Value, of: &str) -> Result<&'a Vec<Value>, String> {
+  page["items"].as_array().ok_or_else(|| misshapen(of, "items"))
+}
+
 /// One event as one line.
-pub fn event_line(event: &Value) -> String {
+pub fn event_line(event: &Value) -> Result<String, String> {
+  let of = "an event";
   let mut line = format!(
     "{} to {} · {} · calendar {} · id {}",
-    event["start"].as_str().unwrap_or(""),
-    event["end"].as_str().unwrap_or(""),
-    event["title"].as_str().unwrap_or(""),
-    event["calendarId"].as_str().unwrap_or(""),
-    event["id"].as_str().unwrap_or(""),
+    string(event, "start", of)?,
+    string(event, "end", of)?,
+    string(event, "title", of)?,
+    string(event, "calendarId", of)?,
+    string(event, "id", of)?,
   );
   if let Some(occurrence) = event["occurrence"].as_str() {
     line.push_str(&format!(" · occurrence {occurrence}"));
   }
-  if event["repeat"].as_str().is_some_and(|repeat| repeat != "none") {
-    line.push_str(&format!(" · repeats {}", event["repeat"].as_str().unwrap_or("")));
+  let repeat = string(event, "repeat", of)?;
+  if repeat != "none" {
+    line.push_str(&format!(" · repeats {repeat}"));
   }
-  if event["alarm"].as_str().is_some_and(|alarm| alarm != "none") {
-    line.push_str(&format!(" · alarm {} min before", event["alarm"].as_str().unwrap_or("")));
+  let alarm = string(event, "alarm", of)?;
+  if alarm != "none" {
+    line.push_str(&format!(" · alarm {alarm} min before"));
   }
-  line
+  Ok(line)
 }
 
 /// One event whole, as lines.
-fn event_lines(event: &Value) -> Vec<String> {
-  let mut lines = vec![event_line(event)];
-  if let Some(description) = event["description"].as_str().filter(|text| !text.is_empty()) {
+fn event_lines(event: &Value) -> Result<Vec<String>, String> {
+  let mut lines = vec![event_line(event)?];
+  let description = string(event, "description", "an event")?;
+  if !description.is_empty() {
     lines.push(description.to_owned());
   }
-  lines
+  Ok(lines)
 }
 
 /// One resource as one line.
-pub fn resource_line(resource: &Value) -> String {
+pub fn resource_line(resource: &Value) -> Result<String, String> {
+  let of = "a resource";
   let mut line = format!(
     "{} · {} · {} seats · id {}",
-    resource["name"].as_str().unwrap_or(""),
-    resource["kind"].as_str().unwrap_or(""),
-    resource["seats"].as_u64().unwrap_or(0),
-    resource["id"].as_str().unwrap_or(""),
+    string(resource, "name", of)?,
+    string(resource, "kind", of)?,
+    count(resource, "seats", of)?,
+    string(resource, "id", of)?,
   );
-  if let Some(place) = resource["place"].as_str().filter(|place| !place.is_empty()) {
+  let place = string(resource, "place", of)?;
+  if !place.is_empty() {
     line.push_str(&format!(" · at {place}"));
   }
-  if resource["approval"].as_bool() == Some(true) {
+  if flag(resource, "approval", of)? {
     line.push_str(" · a booking waits for a keeper's approval");
   }
-  line
+  Ok(line)
 }
 
 /// One booking as one line.
-pub fn booking_line(booking: &Value) -> String {
+pub fn booking_line(booking: &Value) -> Result<String, String> {
+  let of = "a booking";
   let mut line = format!(
     "{} to {} · {} · resource {} · {} · id {}",
-    booking["start"].as_str().unwrap_or(""),
-    booking["end"].as_str().unwrap_or(""),
-    booking["title"].as_str().unwrap_or(""),
-    booking["resourceId"].as_str().unwrap_or(""),
-    booking["state"].as_str().unwrap_or(""),
-    booking["id"].as_str().unwrap_or(""),
+    string(booking, "start", of)?,
+    string(booking, "end", of)?,
+    string(booking, "title", of)?,
+    string(booking, "resourceId", of)?,
+    string(booking, "state", of)?,
+    string(booking, "id", of)?,
   );
-  if booking["repeat"].as_str().is_some_and(|repeat| repeat != "none") {
-    line.push_str(&format!(" · repeats {}", booking["repeat"].as_str().unwrap_or("")));
+  let repeat = string(booking, "repeat", of)?;
+  if repeat != "none" {
+    line.push_str(&format!(" · repeats {repeat}"));
   }
-  line
+  Ok(line)
 }
 
 /// One event of an Outlook day as one line.
-pub fn outlook_line(event: &Value) -> String {
-  let time = if event["allDay"].as_bool() == Some(true) {
+pub fn outlook_line(event: &Value) -> Result<String, String> {
+  let of = "an Outlook event";
+  let time = if flag(event, "allDay", of)? {
     "all day".to_owned()
   } else {
-    let clock = |field: &str| event[field].as_str().unwrap_or("").get(11..16).unwrap_or("").to_owned();
-    format!("{} to {}", clock("start"), clock("end"))
+    let clock = |field: &str| {
+      string(event, field, of)?.get(11..16).map(str::to_owned).ok_or_else(|| {
+        format!("the calendar answered an Outlook event whose `{field}` is no local datetime")
+      })
+    };
+    format!("{} to {}", clock("start")?, clock("end")?)
   };
-  let mut line = format!("{time} · {}", event["title"].as_str().unwrap_or(""));
+  let mut line = format!("{time} · {}", string(event, "title", of)?);
   let parts = &event["titleParts"];
-  if let Some(levels) = parts["levels"].as_array().filter(|levels| !levels.is_empty()) {
+  let levels = parts["levels"].as_array().ok_or_else(|| misshapen(of, "titleParts.levels"))?;
+  if !levels.is_empty() {
     let levels: Vec<&str> = levels.iter().filter_map(Value::as_str).collect();
     line.push_str(&format!(" · work code levels {}", levels.join(" ")));
     if let Some(group) = parts["group"].as_str() {
       line.push_str(&format!(" · group {group}"));
     }
-    line.push_str(&format!(" · task {}", parts["task"].as_str().unwrap_or("")));
+    line.push_str(&format!(" · task {}", string(parts, "task", of)?));
   }
-  if let Some(organizer) = event["organizer"].as_str().filter(|organizer| !organizer.is_empty()) {
+  let organizer = string(event, "organizer", of)?;
+  if !organizer.is_empty() {
     line.push_str(&format!(" · organized by {organizer}"));
   }
-  line.push_str(&format!(" · {} attendees", event["attendees"].as_u64().unwrap_or(0)));
-  if let Some(room) = event["room"].as_str().filter(|room| !room.is_empty()) {
+  line.push_str(&format!(" · {} attendees", count(event, "attendees", of)?));
+  let room = string(event, "room", of)?;
+  if !room.is_empty() {
     line.push_str(&format!(" · at {room}"));
   }
-  line
+  Ok(line)
 }
 
-fn resource_lines(page: &Value) -> Vec<String> {
-  page["items"]
-    .as_array()
-    .map(|items| items.iter().map(resource_line).collect())
-    .unwrap_or_default()
+fn resource_lines(page: &Value) -> Result<Vec<String>, String> {
+  items(page, "resources")?.iter().map(resource_line).collect()
 }
 
 /// The end an added event takes where none is given: an hour after the start, or the next day's start where
@@ -384,7 +423,7 @@ async fn booking_entry(
         query.push(("kind", kind.to_owned()));
       }
       let page = call(service, Method::GET, "/organization/resources", &query, None).await?;
-      Ok(Answer::reading(resource_lines(&page), page))
+      Ok(Answer::reading(resource_lines(&page)?, page))
     }
     "calendar_free_resources" => {
       let start = text(arguments, "start").ok_or("start is the span's local start")?;
@@ -406,7 +445,7 @@ async fn booking_entry(
         }
       }
       let page = call(service, Method::GET, "/organization/resources/free", &query, None).await?;
-      Ok(Answer::reading(resource_lines(&page), page))
+      Ok(Answer::reading(resource_lines(&page)?, page))
     }
     "calendar_book" => {
       let mut body = fields(arguments);
@@ -424,7 +463,7 @@ async fn booking_entry(
         }
         _ => "Booked.",
       };
-      Ok(Answer::reading(vec![said.to_owned(), booking_line(&booking)], booking))
+      Ok(Answer::reading(vec![said.to_owned(), booking_line(&booking)?], booking))
     }
     _ => {
       let id = text(arguments, "bookingId").ok_or("bookingId names the booking")?;
@@ -449,19 +488,28 @@ async fn outlook_day(
     query.push(("date", date.to_owned()));
   }
   let day = call(service, reqwest::Method::GET, "/outlook/day", &query, None).await?;
-  let mut lines = vec![format!(
-    "{} on {} ({}), read from {}:",
-    day["date"].as_str().unwrap_or(""),
-    day["node"].as_str().unwrap_or(""),
-    day["zone"].as_str().unwrap_or(""),
-    match day["road"].as_str() {
-      Some("outlook") => "the running Outlook",
-      _ => "Microsoft Graph",
+  let of = "an Outlook day";
+  let road = match string(&day, "road", of)? {
+    "outlook" => "the running Outlook",
+    "graph" => "Microsoft Graph",
+    other => {
+      return Err(format!(
+        "the calendar answered an Outlook day read by the road {other}, which is none it names"
+      ));
     }
+  };
+  let mut lines = vec![format!(
+    "{} on {} ({}), read from {road}:",
+    string(&day, "date", of)?,
+    string(&day, "node", of)?,
+    string(&day, "zone", of)?,
   )];
-  match day["items"].as_array().filter(|items| !items.is_empty()) {
-    Some(items) => lines.extend(items.iter().map(outlook_line)),
-    None => lines.push("No event stands on that day.".to_owned()),
+  let listed = items(&day, of)?;
+  if listed.is_empty() {
+    lines.push("No event stands on that day.".to_owned());
+  }
+  for event in listed {
+    lines.push(outlook_line(event)?);
   }
   Ok(Answer::reading(lines, day))
 }
@@ -484,22 +532,18 @@ async fn event_entry(
   match entry {
     "calendar_list" => {
       let page = call(service, Method::GET, &format!("/{realm}/calendars"), &who, None).await?;
-      let lines = page["items"]
-        .as_array()
-        .map(|items| {
-          items
-            .iter()
-            .map(|calendar| {
-              format!(
-                "{} · {} · {}",
-                calendar["id"].as_str().unwrap_or(""),
-                calendar["name"].as_str().unwrap_or(""),
-                calendar["color"].as_str().unwrap_or("")
-              )
-            })
-            .collect()
+      let lines = items(&page, "the calendars")?
+        .iter()
+        .map(|calendar| {
+          let of = "a calendar";
+          Ok(format!(
+            "{} · {} · {}",
+            string(calendar, "id", of)?,
+            string(calendar, "name", of)?,
+            string(calendar, "color", of)?
+          ))
         })
-        .unwrap_or_default();
+        .collect::<Result<Vec<String>, String>>()?;
       Ok(Answer::reading(lines, page))
     }
     "calendar_events" => {
@@ -525,21 +569,23 @@ async fn event_entry(
         items.truncate(most);
         page["more"] = json!(more);
       }
-      let lines = page["items"]
-        .as_array()
-        .map(|items| items.iter().map(event_line).collect())
-        .unwrap_or_default();
+      let lines = items(&page, "the events")?
+        .iter()
+        .map(event_line)
+        .collect::<Result<Vec<String>, String>>()?;
       Ok(Answer::reading(lines, page))
     }
     "calendar_show" => {
       let event = call(service, Method::GET, &format!("/{realm}/events/{}", id()?), &who, None).await?;
-      Ok(Answer::reading(event_lines(&event), event))
+      Ok(Answer::reading(event_lines(&event)?, event))
     }
     "calendar_add" => {
       let mut body = fields(arguments);
       if text(arguments, "calendarId").is_none() {
         let page = call(service, Method::GET, &format!("/{realm}/calendars"), &who, None).await?;
-        let first = page["items"][0]["id"].as_str().ok_or("the realm holds no calendar")?;
+        let first = items(&page, "the calendars")?.first().ok_or("the realm holds no calendar").and_then(
+          |calendar| string(calendar, "id", "a calendar").map_err(|_| "a calendar names no id"),
+        )?;
         body.insert("calendarId".into(), json!(first));
       }
       if text(arguments, "end").is_none() {
@@ -551,7 +597,7 @@ async fn event_entry(
       let event =
         call(service, Method::POST, &format!("/{realm}/events"), &who, Some(&Value::Object(body))).await?;
       let mut lines = vec!["Added.".to_owned()];
-      lines.extend(event_lines(&event));
+      lines.extend(event_lines(&event)?);
       Ok(Answer::reading(lines, event))
     }
     "calendar_change" => {
@@ -562,7 +608,7 @@ async fn event_entry(
       let path = format!("/{realm}/events/{}", id()?);
       let event = call(service, Method::PATCH, &path, &who, Some(&Value::Object(body))).await?;
       let mut lines = vec!["Changed.".to_owned()];
-      lines.extend(event_lines(&event));
+      lines.extend(event_lines(&event)?);
       Ok(Answer::reading(lines, event))
     }
     "calendar_cancel" => {
@@ -595,7 +641,13 @@ pub async fn run() -> std::process::ExitCode {
     },
     Err(why) => Answer::refusal(why),
   };
-  let text = serde_json::to_string(&answer).unwrap_or_default();
+  let text = match serde_json::to_string(&answer) {
+    Ok(text) => text,
+    Err(why) => {
+      eprintln!("the answer could not be rendered: {why}");
+      return std::process::ExitCode::FAILURE;
+    }
+  };
   match std::io::stdout().lock().write_all(text.as_bytes()) {
     Ok(()) => std::process::ExitCode::SUCCESS,
     Err(why) => {

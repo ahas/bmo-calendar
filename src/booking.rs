@@ -4,8 +4,10 @@
 
 use chrono::{Datelike, NaiveDateTime};
 
+use crate::error::ApiError;
 use crate::model::{
-  Labels, Memory, accounts_in, label_word, local_text, number, parse_local, skipped, spans_between,
+  Labels, Memory, accounts_in, label_word, local_text, number, parse_local, read_word, skipped,
+  spans_between,
 };
 use crate::wire::{Booking, BookingState, Realm, Repeat, Resource};
 
@@ -26,24 +28,22 @@ pub fn booking_key(id: &str) -> String {
   format!("booking:{id}")
 }
 
-/// A label's words read as one of an enum's words.
-fn word<T: for<'a> serde::Deserialize<'a>>(word: &str) -> Option<T> {
-  serde_json::from_value(serde_json::Value::String(word.to_owned())).ok()
-}
-
 /// A resource read from its memory, kept in a company's brain.
-pub fn resource_of(memory: &Memory, company: &str) -> Option<Resource> {
-  Some(Resource {
-    id: memory.own_id()?.to_owned(),
+pub fn resource_of(memory: &Memory, company: &str) -> Result<Resource, ApiError> {
+  let seats = memory.needs("seats")?;
+  Ok(Resource {
+    id: memory.id_of()?.to_owned(),
     company: company.to_owned(),
     name: memory.text.clone(),
     kind: memory.label("kind").to_owned(),
     place: memory.label("place").to_owned(),
-    seats: memory.label("seats").parse().unwrap_or(1),
+    seats: seats
+      .parse()
+      .map_err(|_| memory.fault(format!("the label seats holds {seats:?}, which is no number of seats")))?,
     approval: memory.label("approval") == "true",
     keepers: accounts_in(memory, "keepers"),
     creator: memory.label("creator").to_owned(),
-    created_at: number(memory, "createdAt"),
+    created_at: number(memory, "createdAt")?,
     changed_at: memory.created_at,
   })
 }
@@ -62,10 +62,10 @@ pub fn resource_labels(resource: &Resource) -> Labels {
 }
 
 /// A booking read from its memory, whole, as it is read in a realm.
-pub fn booking_of(memory: &Memory, realm: Realm, company: &str) -> Option<Booking> {
+pub fn booking_of(memory: &Memory, realm: Realm, company: &str) -> Result<Booking, ApiError> {
   let optional = |name: &str| Some(memory.label(name)).filter(|text| !text.is_empty()).map(str::to_owned);
-  Some(Booking {
-    id: memory.own_id()?.to_owned(),
+  Ok(Booking {
+    id: memory.id_of()?.to_owned(),
     realm,
     company: company.to_owned(),
     resource_id: memory.label("resource").to_owned(),
@@ -73,15 +73,15 @@ pub fn booking_of(memory: &Memory, realm: Realm, company: &str) -> Option<Bookin
     start: memory.label("start").to_owned(),
     end: memory.label("end").to_owned(),
     all_day: memory.label("allDay") == "true",
-    repeat: word(memory.label("repeat")).unwrap_or(Repeat::None),
+    repeat: read_word(memory, "repeat")?,
     occurrence: None,
     booker: memory.label("booker").to_owned(),
     set_by: optional("setBy"),
-    state: word(memory.label("state")).unwrap_or(BookingState::Booked),
+    state: read_word(memory, "state")?,
     decided_by: optional("decidedBy"),
-    decided_at: optional("decidedAt").and_then(|at| at.parse().ok()),
+    decided_at: moment(memory, "decidedAt")?,
     reason: optional("reason"),
-    created_at: number(memory, "createdAt"),
+    created_at: number(memory, "createdAt")?,
     changed_at: memory.created_at,
   })
 }
@@ -109,9 +109,21 @@ pub fn booking_labels(booking: &Booking, skip: &[String], requested_at: Option<i
   labels
 }
 
+/// A moment a booking's label holds: none where the label is empty, which is how a booking without one is
+/// written, and a failure where it holds anything but a number.
+fn moment(memory: &Memory, name: &str) -> Result<Option<i64>, ApiError> {
+  match memory.label(name) {
+    "" => Ok(None),
+    text => text
+      .parse()
+      .map(Some)
+      .map_err(|_| memory.fault(format!("the label {name} holds {text:?}, which is no moment"))),
+  }
+}
+
 /// The moment a booking last came to stand requested, where it did.
-pub fn requested_at(memory: &Memory) -> Option<i64> {
-  memory.label("requestedAt").parse().ok()
+pub fn requested_at(memory: &Memory) -> Result<Option<i64>, ApiError> {
+  moment(memory, "requestedAt")
 }
 
 /// Whether a booking holds its span: requested or booked.
@@ -140,11 +152,16 @@ impl Times {
   }
 
   /// A standing booking's times, from its memory.
-  pub fn of_memory(memory: &Memory) -> Option<Self> {
-    Some(Self {
-      start: parse_local(memory.label("start"))?,
-      end: parse_local(memory.label("end"))?,
-      repeat: word(memory.label("repeat")).unwrap_or(Repeat::None),
+  pub fn of_memory(memory: &Memory) -> Result<Self, ApiError> {
+    let local = |name: &str| {
+      let text = memory.needs(name)?;
+      parse_local(text)
+        .ok_or_else(|| memory.fault(format!("the label {name} holds {text:?}, which is no local datetime")))
+    };
+    Ok(Self {
+      start: local("start")?,
+      end: local("end")?,
+      repeat: read_word(memory, "repeat")?,
       skip: skipped(memory),
     })
   }

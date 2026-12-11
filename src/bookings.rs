@@ -83,12 +83,11 @@ fn company_word(realm: &RealmKey) -> String {
 }
 
 fn resource_answer(realm: &RealmKey, memory: &Memory) -> Answer<Resource> {
-  resource_of(memory, &company_word(realm)).ok_or_else(|| ApiError::failed("a resource without a key"))
+  resource_of(memory, &company_word(realm))
 }
 
 fn booking_answer(realm: &RealmKey, read_in: Realm, memory: &Memory) -> Answer<Booking> {
   booking_of(memory, read_in, &company_word(realm))
-    .ok_or_else(|| ApiError::failed("a booking without a key"))
 }
 
 /// A realm's brain, made where none stands; a call with no company is refused `no-company`.
@@ -386,7 +385,7 @@ async fn free_resources(
     if resource.seats < seats || given.kind.as_ref().is_some_and(|kind| *kind != resource.kind) {
       continue;
     }
-    if meeting(&bookings, &resource.id, &wanted, &[]).is_none() {
+    if meeting(&bookings, &resource.id, &wanted, &[])?.is_none() {
       items.push(resource);
     }
   }
@@ -433,19 +432,21 @@ fn meeting(
   resource: &str,
   wanted: &Times,
   except: &[&str],
-) -> Option<(Memory, String)> {
+) -> Answer<Option<(Memory, String)>> {
   bookings
     .iter()
     .filter(|memory| memory.label("resource") == resource)
     .filter(|memory| memory.own_id().is_some_and(|id| !except.contains(&id)))
-    .filter(|memory| {
-      booking_of(memory, Realm::Organization, "").is_some_and(|booking| holds_span(booking.state))
-    })
-    .find_map(|memory| {
+    .map(|memory| {
+      let booking = booking_of(memory, Realm::Organization, "")?;
+      if !holds_span(booking.state) {
+        return Ok(None);
+      }
       let other = Times::of_memory(memory)?;
-      let at = first_meeting(wanted, &other)?;
-      Some((memory.clone(), at))
+      Ok(first_meeting(wanted, &other).map(|at| (memory.clone(), at)))
     })
+    .find_map(Result::transpose)
+    .transpose()
 }
 
 /// A booking's span refused where it meets another standing booking of its resource.
@@ -455,7 +456,7 @@ fn refuse_meeting(bookings: &[Memory], booking: &Booking, skip: &[String], excep
   }
   let wanted =
     Times::of(booking, skip.to_vec()).ok_or_else(|| ApiError::bad_request("the times do not read"))?;
-  match meeting(bookings, &booking.resource_id, &wanted, except) {
+  match meeting(bookings, &booking.resource_id, &wanted, except)? {
     Some((other, at)) => Err(ApiError::overlap(format!(
       "The booking meets the booking \"{}\" ({}) of the same resource, first at its occurrence starting {at}.",
       other.text,
@@ -536,10 +537,16 @@ async fn write_booking(
   put(app, (&asked.realm, brain), (BOOKING_TYPE, booking_key(&booking.id)), standing, body).await
 }
 
+/// The live resource a booking stands on, where one stands; a resource whose row does not read is a failure.
+fn standing_resource(app: &App, realm: &RealmKey, id: &str) -> Answer<Option<Resource>> {
+  resource_memory(app, realm, id)?
+    .map(|memory| resource_answer(realm, &memory))
+    .transpose()
+}
+
 /// The live resource a booking is written on, or `unknown-resource`.
 fn live_resource(app: &App, realm: &RealmKey, id: &str) -> Answer<Resource> {
-  let memory = resource_memory(app, realm, id)?.ok_or_else(|| ApiError::unknown_resource(id))?;
-  resource_answer(realm, &memory)
+  standing_resource(app, realm, id)?.ok_or_else(|| ApiError::unknown_resource(id))
 }
 
 async fn create_booking(
@@ -570,7 +577,7 @@ async fn create_booking(
     .map(|memory| booking_answer(&asked.realm, Realm::Organization, memory))
     .transpose()?;
   if let Some(known) = &known {
-    let kept = live_resource(app, &asked.realm, &known.resource_id).ok();
+    let kept = standing_resource(app, &asked.realm, &known.resource_id)?;
     may_change(app, &asked, known, kept.as_ref()).await?;
   } else if let (Some(company), Some(subject)) = (asked.company(), relations::user(&account)) {
     relations::write(
@@ -610,7 +617,7 @@ async fn create_booking(
       booking.decided_by = known.decided_by.clone();
       booking.decided_at = known.decided_at;
       booking.reason = known.reason.clone();
-      requested_at(memory)
+      requested_at(memory)?
     }
     _ => arrive(&mut booking, &resource, keeps_it, now),
   };
@@ -652,7 +659,7 @@ async fn change_booking(
     return Err(ApiError::not_found(format!("The company holds no live booking {id}.")));
   };
   let standing = booking_answer(&asked.realm, Realm::Organization, &memory)?;
-  let kept = live_resource(app, &asked.realm, &standing.resource_id).ok();
+  let kept = standing_resource(app, &asked.realm, &standing.resource_id)?;
   may_change(app, &asked, &standing, kept.as_ref()).await?;
   let resource_id = change.resource_id.clone().unwrap_or_else(|| standing.resource_id.clone());
   let resource = live_resource(app, &asked.realm, &resource_id)?;
@@ -673,7 +680,7 @@ async fn change_booking(
     next.repeat = change.repeat.unwrap_or(next.repeat);
     times(&next.start, &next.end)?;
     whole_days(&mut next);
-    let mut requested = requested_at(&memory);
+    let mut requested = requested_at(&memory)?;
     if moved(&standing, &next) || standing.state == BookingState::Refused {
       let now = next.changed_at;
       requested = arrive(&mut next, &resource, keeps_it, now);
@@ -709,7 +716,7 @@ async fn change_booking(
   own.end = change.end.clone().unwrap_or_else(|| as_it_was.end.clone());
   times(&own.start, &own.end)?;
   whole_days(&mut own);
-  let mut requested = requested_at(&memory);
+  let mut requested = requested_at(&memory)?;
   if moved(&as_it_was, &own) || standing.state == BookingState::Refused {
     let now = own.changed_at;
     requested = arrive(&mut own, &resource, keeps_it, now);
@@ -718,10 +725,10 @@ async fn change_booking(
   let mut after: Vec<Memory> =
     bookings.into_iter().filter(|other| other.own_id() != Some(id.as_str())).collect();
   let mut series_memory = memory.clone();
-  series_memory.labels = booking_labels(&series, &series_skip, requested_at(&memory));
+  series_memory.labels = booking_labels(&series, &series_skip, requested_at(&memory)?);
   after.push(series_memory);
   refuse_meeting(&after, &own, &[], &[own.id.as_str()])?;
-  write_booking(app, &asked, brain, &series, (&series_skip, requested_at(&memory)), Some(&memory)).await?;
+  write_booking(app, &asked, brain, &series, (&series_skip, requested_at(&memory)?), Some(&memory)).await?;
   let written = write_booking(app, &asked, brain, &own, (&[], requested), None).await?;
   if own.state == BookingState::Requested {
     tell_soon(app);
@@ -746,7 +753,7 @@ async fn cancel_booking(
     return Err(ApiError::not_found(format!("The company holds no live booking {id}.")));
   };
   let standing = booking_answer(&asked.realm, Realm::Organization, &memory)?;
-  let kept = live_resource(app, &asked.realm, &standing.resource_id).ok();
+  let kept = standing_resource(app, &asked.realm, &standing.resource_id)?;
   may_change(app, &asked, &standing, kept.as_ref()).await?;
   match given.occurrence {
     None => {
@@ -761,7 +768,7 @@ async fn cancel_booking(
         return Err(ApiError::not_an_occurrence(&occurrence));
       }
       skip.push(occurrence);
-      write_booking(app, &asked, brain, &standing, (&skip, requested_at(&memory)), Some(&memory)).await?;
+      write_booking(app, &asked, brain, &standing, (&skip, requested_at(&memory)?), Some(&memory)).await?;
     }
   }
   Ok(StatusCode::NO_CONTENT)
@@ -786,9 +793,9 @@ async fn decide(
     return Err(ApiError::not_found(format!("The company holds no live booking {id}.")));
   };
   let mut booking = booking_answer(&asked.realm, Realm::Organization, &memory)?;
-  let keeps = match live_resource(app, &asked.realm, &booking.resource_id) {
-    Ok(resource) => keeps(app, &asked, &resource.id, &account).await?,
-    Err(_) => false,
+  let keeps = match standing_resource(app, &asked.realm, &booking.resource_id)? {
+    Some(resource) => keeps(app, &asked, &resource.id, &account).await?,
+    None => false,
   };
   if !keeps {
     return Err(
@@ -813,7 +820,7 @@ async fn decide(
   };
   let skip = skipped(&memory);
   let written =
-    write_booking(app, &asked, brain, &booking, (&skip, requested_at(&memory)), Some(&memory)).await?;
+    write_booking(app, &asked, brain, &booking, (&skip, requested_at(&memory)?), Some(&memory)).await?;
   app.events.publish(
     "booking.decided",
     BookingDecided {
@@ -918,9 +925,8 @@ async fn list_requests(
   let (resources, bookings) = held(app, &asked.realm)?;
   let ids: Vec<String> = resources
     .iter()
-    .filter_map(|memory| resource_answer(&asked.realm, memory).ok())
-    .map(|resource| resource.id)
-    .collect();
+    .map(|memory| resource_answer(&asked.realm, memory).map(|resource| resource.id))
+    .collect::<Answer<_>>()?;
   let (Some(company), Some(subject)) = (asked.company(), relations::user(&account)) else {
     return Ok(Json(Page {
       items: Vec::new(),
@@ -940,7 +946,7 @@ async fn list_requests(
   for memory in &bookings {
     let booking = booking_answer(&asked.realm, Realm::Organization, memory)?;
     if booking.state == BookingState::Requested && kept.contains(&booking.resource_id) {
-      waiting.push((requested_at(memory).unwrap_or(booking.changed_at), booking));
+      waiting.push((requested_at(memory)?.unwrap_or(booking.changed_at), booking));
     }
   }
   waiting.sort_by(|a, b| (a.0, &a.1.id).cmp(&(b.0, &b.1.id)));
@@ -980,12 +986,22 @@ fn due(app: &App) -> Answer<(Vec<Telling>, Vec<Leaving>)> {
       continue;
     };
     for memory in held.bookings.values() {
-      let Some(booking) = booking_of(memory, Realm::Organization, company) else {
-        continue;
+      let read = booking_of(memory, Realm::Organization, company).and_then(|booking| {
+        let resource = held
+          .resources
+          .get(&booking.resource_id)
+          .map(|memory| resource_of(memory, company))
+          .transpose()?;
+        Ok((booking, resource, requested_at(memory)?))
+      });
+      let (booking, resource, requested) = match read {
+        Ok(read) => read,
+        Err(why) => {
+          eprintln!("bmo-calendar: a booking is not told: {}", why.error);
+          continue;
+        }
       };
-      let resource =
-        held.resources.get(&booking.resource_id).and_then(|memory| resource_of(memory, company));
-      let (mark, accounts, voice) = match (booking.state, requested_at(memory), booking.decided_at) {
+      let (mark, accounts, voice) = match (booking.state, requested, booking.decided_at) {
         (BookingState::Requested, Some(at), _) => (
           format!("requested:{at}"),
           resource.as_ref().map(|resource| resource.keepers.clone()).unwrap_or_default(),
