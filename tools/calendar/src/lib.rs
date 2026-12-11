@@ -139,17 +139,11 @@ fn env_file(path: &Path) -> Result<BTreeMap<String, String>, String> {
   }
 }
 
-/// The service: `CALENDAR_ADDRESS` and `CALENDAR_TOKEN` of the call's environment, else of the data root's
-/// `env/calendar.env`.
+/// The service: `CALENDAR_ADDRESS` and `CALENDAR_TOKEN` of the data root's `env/calendar.env`, and nowhere else.
 pub fn service(session: &Session) -> Result<Service, String> {
   let file = env_file(&data_root(session)?.join(ENV_FILE))?;
-  let variable = |name: &str| {
-    std::env::var(name)
-      .ok()
-      .or_else(|| file.get(name).cloned())
-      .map(|value| value.trim().to_owned())
-      .filter(|value| !value.is_empty())
-  };
+  let variable =
+    |name: &str| file.get(name).map(|value| value.trim().to_owned()).filter(|value| !value.is_empty());
   match (variable("CALENDAR_ADDRESS"), variable("CALENDAR_TOKEN")) {
     (Some(url), Some(token)) => Ok(Service {
       url: url.trim_end_matches('/').to_owned(),

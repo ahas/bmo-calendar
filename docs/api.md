@@ -431,7 +431,7 @@ The `mine` realm of a tool call is the account the session's holder acts for: th
 realm, the resources and the bookings of a tool call are that account's company's, and the bookings it makes
 are that account's. `calendar_events` with `n` and no span reads from now to 92 days ahead and answers the
 first `n`. The tool reaches the service with the service token from `env/calendar.env` under the data root
-(`CALENDAR_ADDRESS`, `CALENDAR_TOKEN`; the same names in the call's environment come first), which the
+(`CALENDAR_ADDRESS`, `CALENDAR_TOKEN`; the call's own environment is never read), which the
 deployment writes before the flip with `bmo-calendar tool-env`. The data root is the `BMO_DATA_DIR` the tool
 host's record hands in, and no other: a record that names none, or an env file that exists and cannot be read,
 is a refusal saying so. An answer of the service that lacks a field its line needs, or a refusal that is not
