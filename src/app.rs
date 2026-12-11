@@ -82,7 +82,12 @@ impl App {
     loop {
       let done = match self.read_all().await {
         Ok(()) => match crate::companies::migrate(self).await {
-          Ok(()) => crate::relations::migrate(self).await.map_err(|why| why.error),
+          Ok(()) => async {
+            crate::relations::migrate(self).await?;
+            crate::relations::allow_platform_stream(self).await
+          }
+          .await
+          .map_err(|why| why.error),
           Err(why) => Err(why.error),
         },
         Err(fault) => Err(fault.to_string()),

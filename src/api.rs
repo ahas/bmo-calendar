@@ -55,11 +55,10 @@ pub struct Served {
   pub face: Option<ConsoleFace>,
 }
 
-/// Every route, the unknown ones answered `no-route`: the service's own, the screens' ones under the console
-/// face's guard, and the face's own.
+/// Every route, the unknown ones answered `no-route`: the service's own (the event stream among them, which
+/// judges its console caller itself), the screens' ones under the console face's guard, and the face's own.
 pub fn router(served: Served) -> Router {
   let screens = Router::new()
-    .route("/events", get(events))
     .route("/{realm}/calendars", get(list_calendars).post(create_calendar))
     .route(
       "/{realm}/calendars/{calendarId}",
@@ -75,6 +74,7 @@ pub fn router(served: Served) -> Router {
   let mut routes = Router::new()
     .route("/health", get(health))
     .route("/beats", post(beats))
+    .route("/events", get(events))
     .merge(crate::outlook::routes())
     .merge(crate::removal::routes());
   match &served.face {
@@ -1139,6 +1139,8 @@ fn sent(event: &crate::wire::StreamEvent) -> Sent {
 struct Sight {
   app: Arc<App>,
   reader: Option<String>,
+  /// Whether the reader is given every event: the platform's own read, which the relation store allows.
+  everything: bool,
   kinds: Option<Vec<String>>,
   companies: std::collections::HashMap<String, bool>,
 }
@@ -1147,6 +1149,9 @@ impl Sight {
   async fn sees(&mut self, record: &Record) -> bool {
     if self.kinds.as_ref().is_some_and(|kinds| !kinds.contains(&record.event.kind)) {
       return false;
+    }
+    if self.everything {
+      return true;
     }
     match &record.scope {
       Scope::Everyone => true,
@@ -1172,6 +1177,33 @@ impl Sight {
   }
 }
 
+/// The caller of the event stream, and whether it is given every event. A console call naming no `Owner-Key`
+/// is the platform's own read for nobody signed in: it is given every event where the relation store says
+/// `system:root` views the stream, and is refused where it does not or does not answer; no role it carries is
+/// read.
+async fn stream_caller(app: &App, headers: &HeaderMap) -> Answer<(Caller, bool)> {
+  if credential(app, headers)? == Credential::Console && !headers.contains_key("owner-key") {
+    if !relations::platform_reads_stream(app).await? {
+      return Err(
+        ApiError::forbidden("The platform holds no relation to read the event stream.")
+          .who_may(
+            "the console, once the platform is a viewer of the stream; or for a person, with their key",
+          )
+          .next("Call with the signed-in person's account key in Owner-Key."),
+      );
+    }
+    return Ok((
+      Caller {
+        service: false,
+        key: None,
+        holder: None,
+      },
+      true,
+    ));
+  }
+  Ok((caller(app, headers, None, None)?, false))
+}
+
 async fn events(
   State(served): State<Served>,
   headers: HeaderMap,
@@ -1179,7 +1211,7 @@ async fn events(
 ) -> Answer<Response> {
   let app = Arc::clone(&served.app);
   let given = query(given)?;
-  let caller = caller(&app, &headers, None, None)?;
+  let (caller, everything) = stream_caller(&app, &headers).await?;
   let resumed = header_text(&headers, "last-event-id").and_then(|id| id.parse::<i64>().ok());
   let after = resumed.or(given.after);
   let kinds: Option<Vec<String>> = given
@@ -1189,6 +1221,7 @@ async fn events(
   let sight = Arc::new(tokio::sync::Mutex::new(Sight {
     app: Arc::clone(&app),
     reader: caller.key.clone(),
+    everything,
     kinds,
     companies: std::collections::HashMap::new(),
   }));

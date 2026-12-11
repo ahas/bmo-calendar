@@ -194,3 +194,47 @@ async fn a_reader_is_given_the_organizations_events_and_its_own() {
     .await;
   assert_eq!((status, refusal["code"].as_str()), (410, Some("gone")));
 }
+
+#[tokio::test]
+async fn the_platforms_own_read_is_given_every_event_where_the_relation_stands() {
+  let service = Service::fresh().await;
+  for account in ["2", "3"] {
+    service.console(Method::GET, "/mine/calendars", account, None).await;
+  }
+  assert!(service.stand.related("system:root", "owner", "calendar/stream:events"));
+  let read = async |headers: &[(&str, &str)]| {
+    let mut headers = headers.to_vec();
+    headers.push(("accept", "application/json"));
+    service
+      .ask(Method::GET, "/events?kinds=calendar.changed", Some(CONSOLE), &headers, None)
+      .await
+  };
+
+  // No key and no role: every account's events, and a role it carries is read for nothing.
+  let (status, all) = read(&[]).await;
+  assert_eq!(status, 200, "{all}");
+  let accounts = all["items"].as_array().unwrap().len();
+  assert!(accounts >= 2, "{all}");
+  assert_eq!(read(&[("Owner-Role", "administrator")]).await.1["items"], all["items"]);
+
+  // A named key is still the person's own reading, never everything.
+  let (_, own) = read(&[("Owner-Key", "2")]).await;
+  assert!(own["items"].as_array().unwrap().len() < accounts, "{own}");
+  assert_eq!(read(&[("Owner-Key", "")]).await.0, 403);
+
+  // Without the relation, or without an answer to the check, the read is refused, a role or no.
+  service.stand.peers.lock().unwrap().relations.remove(&(
+    "system:root".to_owned(),
+    "owner".to_owned(),
+    "calendar/stream:events".to_owned(),
+  ));
+  for headers in [&[][..], &[("Owner-Role", "administrator")][..]] {
+    let (status, refusal) = read(headers).await;
+    assert_eq!((status, refusal["code"].as_str()), (403, Some("forbidden")), "{refusal}");
+  }
+  assert_eq!(read(&[("Owner-Key", "2")]).await.0, 200);
+  service.stand.peers.lock().unwrap().relations_down = true;
+  assert_ne!(read(&[]).await.0, 200);
+  let (status, _) = service.ask(Method::GET, "/events", None, &[], None).await;
+  assert_eq!(status, 401);
+}

@@ -372,8 +372,13 @@ the calendar chooses within it.
   layer that build wrote. A folder the face cannot be built from leaves the service
   with no console face, and the console's routes answer 404.
 - **The screens' routes.** The companies, the calendars, the events, the sources, the schedules, the
-  resources, the bookings, the alarms and the event stream, held to the owner key alone for a
-  call carrying the console credential, and then to this document's own terms.
+  resources, the bookings and the alarms, held to the owner key alone for a call carrying the console
+  credential, and then to this document's own terms.
+- **The event stream stands outside that guard.** A console call naming an `Owner-Key` is that person's own
+  reading; one naming none is the platform's own read for the console's notices, given every event only where
+  the account service says `system:root` holds `viewer` on `calendar/stream:events`, and refused 403 where it
+  does not or does not answer. No `Owner-Role` is read. The calendar writes `system:root` as `owner` of that
+  object when it starts, asking again until the account service takes it.
 
 ## Events the calendar publishes
 
@@ -386,7 +391,7 @@ the change is the whole event's), `alarm.told` (`realm`, `company`, `eventId`, `
 (`company`, `bookingId`, `state`, `title`), `company` null in the `mine` realm. A console reader is given every
 source's events, its own account's `mine` events, its own company's `organization` events and the
 `booking.decided` of its own bookings, and every company's `organization` events where the relation store gives
-it `viewer` on the company; the service token reads the events of the account it names, and every source's
+it `viewer` on the company, and the platform's own read, naming no key, every event; the service token reads the events of the account it names, and every source's
 alone where it names none. A private schedule's `schedule.changed` is given to its assignee alone, and to the company's readers as
 well where the change makes it private or opens it to the company. The service keeps the events since it started, at most the last 1000, numbered upward from its start's
 moment in milliseconds times 1000; a resume from before them is 410 `gone`. The console refreshes the

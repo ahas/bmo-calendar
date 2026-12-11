@@ -33,6 +33,10 @@ pub const ADMIN: &str = "admin";
 /// The platform's root, on which the store answers `admin` for a platform administrator.
 pub const PLATFORM_ROOT: &str = "platform:root";
 
+/// The platform's own subject, on which the store allows `owner` alone: the console's read of the event stream,
+/// made for nobody signed in.
+pub const ROOT: &str = "system:root";
+
 /// The key the record of the relations' first writing is kept under in the platform's brain.
 pub const RECORD_KEY: &str = "migration:relations";
 
@@ -78,6 +82,29 @@ pub fn unit(company: &str) -> Option<String> {
 /// An account's own realm.
 pub fn account_object(account: &str) -> String {
   format!("calendar/account:{account}")
+}
+
+/// The event stream, which the platform reads for the console's notices.
+pub const STREAM_OBJECT: &str = "calendar/stream:events";
+
+/// The relation that lets the platform read the whole event stream for nobody signed in.
+fn stream_reader() -> Tuple {
+  Tuple::new(ROOT.to_owned(), OWNER, STREAM_OBJECT.to_owned())
+}
+
+/// Whether the store lets the platform read the whole event stream: `system:root` holds `viewer` on it.
+pub async fn platform_reads_stream(app: &App) -> Result<bool, ApiError> {
+  check(app, Tuple::new(ROOT.to_owned(), VIEWER, STREAM_OBJECT.to_owned())).await
+}
+
+/// Writes the relation that lets the platform read the event stream, asked again by the caller until it stands.
+pub async fn allow_platform_stream(app: &App) -> Result<(), ApiError> {
+  match write(app, &stream_reader()).await? {
+    Written::Stands => Ok(()),
+    Written::NoSubject => {
+      Err(ApiError::upstream("The account service holds no subject for the platform's own read."))
+    }
+  }
 }
 
 /// A company's organization realm, or the platform's own (`platform`).

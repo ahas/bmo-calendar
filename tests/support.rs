@@ -502,6 +502,9 @@ fn subject_set(subject: &str) -> Vec<String> {
     );
     return set;
   }
+  if subject == "system:root" {
+    return vec![subject.to_owned()];
+  }
   if let Some(unit) = subject.strip_prefix("unit:") {
     return units_up(unit).into_iter().map(|unit| format!("unit:{unit}")).collect();
   }
