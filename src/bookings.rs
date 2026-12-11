@@ -125,11 +125,6 @@ async fn put(
   Ok(written)
 }
 
-/// The account a write acts for: a resource is kept and a booking made by an account.
-fn account(asked: &Asked) -> Answer<String> {
-  asked.account.clone().ok_or_else(|| ApiError::no_account("The call names no account."))
-}
-
 /// The tellings of requests and decisions made soon, apart from the call that made them.
 fn tell_soon(app: &Arc<App>) {
   let app = Arc::clone(app);
@@ -233,7 +228,7 @@ async fn write_resource(
 ) -> Answer<Memory> {
   let brain = made_brain(app, &asked.realm).await?;
   let body = json!({
-    "actorName": actor(asked),
+    "actorName": actor(asked)?,
     "text": resource.name,
     "labels": resource_labels(resource),
   });
@@ -292,9 +287,10 @@ async fn create_resource(
     seats: new.seats,
     approval: new.approval,
     keepers: new.keepers,
-    creator: known
-      .as_ref()
-      .map_or_else(|| asked.account.clone().unwrap_or_default(), |known| known.creator.clone()),
+    creator: match &known {
+      Some(known) => known.creator.clone(),
+      None => asked.author()?,
+    },
     created_at: known.as_ref().map_or(now, |known| known.created_at),
     changed_at: now,
   };
@@ -354,7 +350,7 @@ async fn retire_resource(
   may_keep_resources(app, &asked).await?;
   let _writing = app.booking_lock.lock().await;
   let calls = app.brain()?;
-  let actor = actor(&asked);
+  let actor = actor(&asked)?;
   let moved = calls.done(brain, memory.id, &actor, "retired").await?;
   app.take_in(&asked.realm, &moved);
   for booking in held(app, &asked.realm)?.1.into_iter().filter(|booking| booking.label("resource") == id) {
@@ -532,7 +528,7 @@ async fn write_booking(
 ) -> Answer<Memory> {
   let (start, _) = times(&booking.start, &booking.end)?;
   let body = json!({
-    "actorName": actor(asked),
+    "actorName": actor(asked)?,
     "text": booking.title,
     "validFrom": epoch_of(start),
     "labels": booking_labels(booking, skip, requested),
@@ -564,7 +560,7 @@ async fn create_booking(
   }
   let title = one_line(&new.title, "title")?;
   times(&new.start, &new.end)?;
-  let account = account(&asked)?;
+  let account = asked.author()?;
   let brain = made_brain(app, &asked.realm).await?;
   let _writing = app.booking_lock.lock().await;
   let resource = live_resource(app, &asked.realm, &new.resource_id)?;
@@ -650,7 +646,7 @@ async fn change_booking(
   let asked = asked_organization(app, &headers, &realm, named).await?.for_writing()?;
   let change: BookingChange = body(&bytes)?;
   let brain = app.realm(&asked.realm, false).await?;
-  let account = account(&asked)?;
+  let account = asked.author()?;
   let _writing = app.booking_lock.lock().await;
   let (Some(brain), Some(memory)) = (brain, booking_memory(app, &asked.realm, &id)?) else {
     return Err(ApiError::not_found(format!("The company holds no live booking {id}.")));
@@ -744,7 +740,7 @@ async fn cancel_booking(
   let named = Named::of(given.account, given.holder_name, given.company);
   let asked = asked_organization(app, &headers, &realm, named).await?.for_writing()?;
   let brain = app.realm(&asked.realm, false).await?;
-  account(&asked)?;
+  asked.author()?;
   let _writing = app.booking_lock.lock().await;
   let (Some(brain), Some(memory)) = (brain, booking_memory(app, &asked.realm, &id)?) else {
     return Err(ApiError::not_found(format!("The company holds no live booking {id}.")));
@@ -754,7 +750,7 @@ async fn cancel_booking(
   may_change(app, &asked, &standing, kept.as_ref()).await?;
   match given.occurrence {
     None => {
-      let moved = app.brain()?.done(brain, memory.id, &actor(&asked), "cancelled").await?;
+      let moved = app.brain()?.done(brain, memory.id, &actor(&asked)?, "cancelled").await?;
       app.take_in(&asked.realm, &moved);
     }
     Some(occurrence) => {
@@ -784,7 +780,7 @@ async fn decide(
   let asked = asked_organization(app, &headers, &realm, named).await?.for_writing()?;
   let decision: Decision = body(&bytes)?;
   let brain = app.realm(&asked.realm, false).await?;
-  let account = account(&asked)?;
+  let account = asked.author()?;
   let _writing = app.booking_lock.lock().await;
   let (Some(brain), Some(memory)) = (brain, booking_memory(app, &asked.realm, &id)?) else {
     return Err(ApiError::not_found(format!("The company holds no live booking {id}.")));

@@ -68,6 +68,17 @@ async fn a_service_call_naming_no_account_owns_nothing() {
 }
 
 #[tokio::test]
+async fn a_service_write_naming_no_account_is_refused_and_nothing_is_written() {
+  let service = Service::fresh().await;
+  let before = service.stand.peers.lock().unwrap().memories.len();
+  let (status, refusal) = service
+    .post("/organization/calendars", json!({ "name": "Holidays", "color": "info" }))
+    .await;
+  assert_eq!((status, refusal["code"].as_str()), (422, Some("no-account")), "{refusal}");
+  assert_eq!(service.stand.peers.lock().unwrap().memories.len(), before);
+}
+
+#[tokio::test]
 async fn an_unanswered_relation_check_allows_nothing() {
   let service = Service::fresh().await;
   let (status, _) = service.console(Method::GET, "/organization/calendars?company=10", "2", None).await;

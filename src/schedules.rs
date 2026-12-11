@@ -454,7 +454,7 @@ async fn hide(app: &Arc<App>, asked: &Asked, brain: i64, memory: &Memory, hidden
   if labels == memory.labels {
     return Ok(memory.clone());
   }
-  let body = json!({ "actorName": actor(asked), "text": memory.text, "labels": labels });
+  let body = json!({ "actorName": actor(asked)?, "text": memory.text, "labels": labels });
   let key = memory.key.clone().unwrap_or_default();
   put_memory(app, (&RealmKey::Platform, brain), (SOURCE_TYPE, key), Some(memory), body).await
 }

@@ -33,7 +33,9 @@ unit and no account (409 `units-supervisor`), one it registers with neither (409
 calendar takes no other account in a holder's place, the owner's among them. A service-token call in the
 `mine` realm that names neither account nor holder is 422 `no-account`; a receiver that answers nothing, or
 answers something that does not read, is 502 `upstream-failed`. In the `organization` realm the same query
-names the account a write records as its creator and whose `hidden` mark a read answers.
+names the account a write records as its creator and whose `hidden` mark a read answers. A write is recorded
+in the brain as `account:<key>` and its creator is that account: a write that names none is 422 `no-account`
+in either realm, and no creator or actor is ever left empty or given a name of the calendar's own.
 
 ### Companies
 
@@ -48,7 +50,7 @@ the company from the query's `company`: a company's unit id as the account servi
   `calendar/company:<company>` and writes in it where it gives `editor`; nobody writes in `platform`.
   A `company` the caller does not read is answered as if nothing stood there: 404 `not-found`.
 - **No company.** A call with no company, named or its own, reads nothing: its lists are empty; its writes
-  are 422 `no-company`.
+  are 422 `no-company`, or 422 `no-account` where the write also names no account to record it under.
 - **Every organization row names its company:** a calendar, an event, a schedule, a resource and a booking
   read carry `company`, the company's id or `platform`.
 
@@ -477,7 +479,7 @@ Beside the common codes of bmo-chat's `docs/conventions.md` (`bad-request`, `una
 
 | Code | When |
 |---|---|
-| `no-account` | a `mine` call names no account, or its holder's account cannot be found |
+| `no-account` | a `mine` call names no account, a write names none to record it under, or its holder's account cannot be found |
 | `no-company` | an `organization` write with no company, named or its own |
 | `not-a-keeper` | a decision by one who keeps no such resource (answered 403) |
 | `not-in-company` | a resource's keeper who stands in another company or none |

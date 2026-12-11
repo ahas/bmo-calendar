@@ -217,6 +217,15 @@ impl Asked {
     }
   }
 
+  /// The account a write is recorded as made by; a call that names none authors nothing.
+  pub(crate) fn author(&self) -> Answer<String> {
+    self.account.clone().ok_or_else(|| {
+      ApiError::no_account("A write is recorded as an account's, and this call names none.")
+        .who_may("a call that names an account, or a supervisor that has one")
+        .next("Name the account, or call through a supervisor that has an account of its own.")
+    })
+  }
+
   /// The company of an organization realm the asked realm is, for a relation object; none elsewhere.
   pub(crate) fn company(&self) -> Option<&str> {
     match &self.realm {
@@ -370,12 +379,8 @@ pub(crate) async fn asked_organization(
   Ok(asked)
 }
 
-pub(crate) fn actor(asked: &Asked) -> String {
-  asked
-    .account
-    .as_ref()
-    .map(|account| format!("account:{account}"))
-    .unwrap_or_else(|| "calendar".to_owned())
+pub(crate) fn actor(asked: &Asked) -> Answer<String> {
+  asked.author().map(|account| format!("account:{account}"))
 }
 
 pub(crate) fn query<T: DeserializeOwned>(given: Result<Query<T>, QueryRejection>) -> Answer<T> {
@@ -479,7 +484,7 @@ async fn write_calendar(app: &Arc<App>, asked: &Asked, brain: i64, calendar: &Ca
     "key": calendar_key(&calendar.id),
     "type": CALENDAR_TYPE,
     "text": calendar.name,
-    "actorName": actor(asked),
+    "actorName": actor(asked)?,
     "labels": calendar_labels(calendar, &[]),
   });
   record_calendar(app, asked, calendar).await?;
@@ -504,7 +509,7 @@ async fn first_calendar(app: &Arc<App>, asked: &Asked, brain: i64) -> Answer<()>
     writers: organization.then_some(Writers::Creator),
     tell: organization.then_some(Tell::Creator),
     hidden: false,
-    creator: asked.account.clone().unwrap_or_default(),
+    creator: asked.author()?,
     created_at: now_ms(),
   };
   match write_calendar(app, asked, brain, &calendar).await {
@@ -604,7 +609,7 @@ async fn create_calendar(
     writers: organization.then(|| new.writers.unwrap_or(Writers::Creator)),
     tell: organization.then(|| new.tell.unwrap_or(Tell::Creator)),
     hidden: false,
-    creator: asked.account.clone().unwrap_or_default(),
+    creator: asked.author()?,
     created_at: now_ms(),
   };
   let brain = app
@@ -675,7 +680,7 @@ async fn change_calendar(
       relations::write(app, &relations::Tuple::new(unit, relation, object)).await?;
     }
   }
-  let body = json!({ "actorName": actor(&asked), "text": next.name, "labels": labels });
+  let body = json!({ "actorName": actor(&asked)?, "text": next.name, "labels": labels });
   let written = app.brain()?.version(brain, memory.id, &body).await?;
   app.take_in(&asked.realm, &written);
   calendar_of(&written, asked.realm.realm(), asked.realm.company(), asked.account.as_deref())
@@ -701,7 +706,7 @@ async fn retire_calendar(
     .ok_or_else(|| ApiError::failed("no key"))?;
   may_set(app, &asked, &standing.id).await?;
   let calls = app.brain()?;
-  let actor = actor(&asked);
+  let actor = actor(&asked)?;
   let moved = calls.done(brain, memory.id, &actor, "retired").await?;
   app.take_in(&asked.realm, &moved);
   for event in held(app, &asked.realm)?.1.into_iter().filter(|event| event.label("calendar") == id) {
@@ -857,7 +862,7 @@ async fn put_event(
     Some(memory) if memory.labels == labels && memory.text == text => return Ok(memory.clone()),
     Some(memory) => {
       let body =
-        json!({ "actorName": actor(asked), "text": text, "validFrom": epoch_of(start), "labels": labels });
+        json!({ "actorName": actor(asked)?, "text": text, "validFrom": epoch_of(start), "labels": labels });
       calls.version(brain, memory.id, &body).await?
     }
     None => {
@@ -866,7 +871,7 @@ async fn put_event(
         "type": EVENT_TYPE,
         "text": text,
         "validFrom": epoch_of(start),
-        "actorName": actor(asked),
+        "actorName": actor(asked)?,
         "labels": labels,
       });
       calls.write(brain, &body).await?
@@ -924,10 +929,10 @@ async fn create_event(
     alarm: new.alarm.unwrap_or(Alarm::None),
     repeat: new.repeat.unwrap_or(Repeat::None),
     occurrence: None,
-    creator: standing_event
-      .as_ref()
-      .map(|event| event.creator.clone())
-      .unwrap_or_else(|| asked.account.clone().unwrap_or_default()),
+    creator: match &standing_event {
+      Some(event) => event.creator.clone(),
+      None => asked.author()?,
+    },
     // The supervisor that set it keeps it through a change from a screen; a supervisor's change makes it that
     // supervisor's.
     set_by: asked
@@ -1050,7 +1055,7 @@ async fn cancel_event(
   }
   match given.occurrence {
     None => {
-      let moved = app.brain()?.done(brain, memory.id, &actor(&asked), "cancelled").await?;
+      let moved = app.brain()?.done(brain, memory.id, &actor(&asked)?, "cancelled").await?;
       app.take_in(&asked.realm, &moved);
     }
     Some(occurrence) => {
