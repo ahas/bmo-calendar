@@ -9,7 +9,7 @@ use axum::routing::{delete, get};
 use axum::{Json, Router};
 use std::collections::BTreeMap;
 
-use crate::api::{Answer, Credential, Served, credential, reader};
+use crate::api::{Answer, Credential, Served, credential, key_holds, key_refused, reader};
 use crate::app::App;
 use crate::cache::RealmKey;
 use crate::error::ApiError;
@@ -25,11 +25,19 @@ pub fn routes() -> Router<Served> {
     .route("/org-units/{unit}", delete(remove_unit))
 }
 
-/// The service token, or the console credential whose reader the relation store gives `admin` on the
-/// platform's root; anyone else is refused.
-async fn may_remove(app: &App, headers: &HeaderMap) -> Answer<()> {
-  if credential(app, headers)? == Credential::Service {
-    return Ok(());
+/// The service token, a key holding `relation` on the removals, or the console credential whose reader the
+/// relation store gives `admin` on the platform's root; anyone else is refused.
+async fn may_remove(app: &App, headers: &HeaderMap, relation: &str) -> Answer<()> {
+  match credential(app, headers)? {
+    Credential::Service => return Ok(()),
+    Credential::Key(key) => {
+      return if key_holds(app, &key, relation, relations::REMOVALS, None).await? {
+        Ok(())
+      } else {
+        Err(key_refused(&format!("{relation} on {}", relations::REMOVALS)))
+      };
+    }
+    Credential::Console => {}
   }
   let key = reader(headers)?;
   if relations::holds_any(app, Some(&key), &[relations::ADMIN], relations::PLATFORM_ROOT).await? {
@@ -111,7 +119,7 @@ async fn account_removal(
   headers: HeaderMap,
   Path(account): Path<String>,
 ) -> Answer<Json<RemovalCounts>> {
-  may_remove(&served.app, &headers).await?;
+  may_remove(&served.app, &headers, relations::VIEWER).await?;
   let realm = RealmKey::Mine(key(&account)?.to_owned());
   Ok(Json(RemovalCounts {
     counts: held(&served.app, Some(&realm), false).await?,
@@ -123,7 +131,7 @@ async fn remove_account(
   headers: HeaderMap,
   Path(account): Path<String>,
 ) -> Answer<Json<Removed>> {
-  may_remove(&served.app, &headers).await?;
+  may_remove(&served.app, &headers, relations::EDITOR).await?;
   let realm = RealmKey::Mine(key(&account)?.to_owned());
   Ok(Json(Removed {
     removed: let_go(&served.app, Some(&realm), false).await?,
@@ -136,7 +144,7 @@ async fn unit_removal(
   Path(unit): Path<String>,
   Query(query): Query<UnitQuery>,
 ) -> Answer<Json<RemovalCounts>> {
-  may_remove(&served.app, &headers).await?;
+  may_remove(&served.app, &headers, relations::VIEWER).await?;
   let realm = unit_realm(&unit, &query)?;
   Ok(Json(RemovalCounts {
     counts: held(&served.app, realm.as_ref(), true).await?,
@@ -149,7 +157,7 @@ async fn remove_unit(
   Path(unit): Path<String>,
   Query(query): Query<UnitQuery>,
 ) -> Answer<Json<Removed>> {
-  may_remove(&served.app, &headers).await?;
+  may_remove(&served.app, &headers, relations::EDITOR).await?;
   let realm = unit_realm(&unit, &query)?;
   Ok(Json(Removed {
     removed: let_go(&served.app, realm.as_ref(), true).await?,

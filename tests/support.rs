@@ -2,7 +2,7 @@
 //! The page-token service and Microsoft Graph on one loopback port, the service started over them in this process, and
 //! calls of its routes.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::convert::Infallible;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -12,6 +12,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, header};
+use axum::middleware::{self, Next};
 use axum::response::sse::{Event as Sent, KeepAlive, Sse};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, patch, post};
@@ -55,6 +56,19 @@ pub const CALLER_TOKEN: &str = "calendar-caller-token";
 /// The page token the stand-in hands out.
 pub const PAGE_TOKEN: &str = "page-token";
 
+/// The keys of the units calling the service under a key of their own, each the namespace the account service
+/// answers it belongs to; `KEY_OTHER` belongs to a unit whose design gives it nothing here.
+pub const KEY_WEB: &str = "key-web";
+pub const KEY_AGENCY: &str = "key-agency";
+pub const KEY_RESEARCH: &str = "key-research";
+pub const KEY_PROJECT: &str = "key-project";
+pub const KEY_ATTENDANCE: &str = "key-attendance";
+pub const KEY_WORK: &str = "key-work";
+pub const KEY_TESTBED: &str = "key-testbed";
+pub const KEY_OTHER: &str = "key-other";
+/// A key the account service does not know.
+pub const KEY_UNKNOWN: &str = "key-unknown";
+
 /// What the stand-ins hold and were asked.
 #[derive(Default)]
 pub struct Peers {
@@ -92,6 +106,79 @@ pub struct Peers {
   pub chosen_asks: Vec<(String, String)>,
   /// The node services declared to the account service: the key, the body and the bearer.
   pub node_services: Vec<(String, Value, String)>,
+  /// The keys the account service knows, each the namespace of the unit it belongs to.
+  pub keys: BTreeMap<String, String>,
+  /// What units declared (`PUT /relations/designed`): each the namespace of the key it was made under, and its lines.
+  pub declared: Vec<(String, Vec<Value>)>,
+  /// The statuses the next declarations are answered with, in order, before one is taken.
+  pub declare_answers: VecDeque<u16>,
+  /// How many declarations came, taken or not.
+  pub declare_calls: usize,
+  /// Whether the caller check fails.
+  pub callers_fail: bool,
+  /// The `Caller-Key` each call to the account service carried.
+  pub caller_keys_seen: Vec<String>,
+}
+
+/// Whether a declared relation given hands on `asked`: the same one, or one that implies it.
+fn implies(given: &str, asked: &str) -> bool {
+  let rank = |relation: &str| match relation {
+    "owner" | "admin" => Some(3),
+    "editor" => Some(2),
+    "viewer" => Some(1),
+    _ => None,
+  };
+  given == asked || matches!((rank(given), rank(asked)), (Some(given), Some(asked)) if given >= asked)
+}
+
+impl Peers {
+  /// Whether the declared lines give `subject` the relation on the object, or on every object of its kind.
+  fn declared_gives(&self, subject: &str, relation: &str, object: &str) -> bool {
+    let kind = object.rsplit_once(':').map(|(kind, _)| format!("{kind}:*"));
+    self.declared.iter().flat_map(|(_, lines)| lines).any(|line| {
+      line["subject"] == subject
+        && implies(line["relation"].as_str().unwrap_or_default(), relation)
+        && (line["object"] == object
+          || Some(line["object"].as_str().unwrap_or_default().to_owned()) == kind)
+    })
+  }
+
+  /// What `POST /callers/check` answers: the namespace of the key and whether it holds the relation, for the person
+  /// where one is named also whether it acts for them and they hold it.
+  fn caller_holds(
+    &self,
+    key: &str,
+    relation: &str,
+    object: &str,
+    person: Option<&str>,
+  ) -> (Option<String>, bool) {
+    let Some(namespace) = self.keys.get(key) else {
+      return (None, false);
+    };
+    let service = format!("service:{namespace}");
+    let holds = match person {
+      None => self.declared_gives(&service, relation, object),
+      Some(_) => {
+        let own = object.split_once('/').map_or("", |(own, _)| own);
+        self.declared_gives(&service, "act_for", &format!("{own}/user:*"))
+          && self.declared_gives(&service, relation, object)
+          && self.declared_gives("user:*", relation, object)
+      }
+    };
+    (Some(namespace.clone()), holds)
+  }
+
+  /// Lays the unit's own declaration down as the account service holds it, as a start would have declared it.
+  pub fn take_design(&mut self) {
+    let lines = bmo_calendar::declared::lines().unwrap();
+    let lines = lines
+      .into_iter()
+      .map(|line| {
+        json!({ "subject": line.subject, "relation": line.relation, "object": line.object, "why": line.why })
+      })
+      .collect();
+    self.declared.push(("calendar".to_owned(), lines));
+  }
 }
 
 /// The stand-ins and the address they answer at.
@@ -589,6 +676,61 @@ async fn relation_checks(State(stand): State<Stand>, Json(body): Json<Value>) ->
   Json(json!({ "allowed": allowed })).into_response()
 }
 
+/// `POST /callers/check`.
+async fn callers_check(State(stand): State<Stand>, Json(body): Json<Value>) -> Response {
+  let peers = stand.peers.lock().unwrap();
+  if peers.callers_fail {
+    return refused(StatusCode::INTERNAL_SERVER_ERROR, "failed");
+  }
+  let text = |name: &str| body[name].as_str().unwrap_or_default().to_owned();
+  let (caller, holds) =
+    peers.caller_holds(&text("key"), &text("relation"), &text("object"), body["for"].as_str());
+  Json(json!({ "caller": caller, "holds": holds })).into_response()
+}
+
+/// `PUT /relations/designed`: taken under a key the account service knows, after the answers a test queued.
+async fn relations_designed(
+  State(stand): State<Stand>,
+  headers: axum::http::HeaderMap,
+  Json(body): Json<Value>,
+) -> Response {
+  let key = headers
+    .get("caller-key")
+    .and_then(|value| value.to_str().ok())
+    .unwrap_or_default()
+    .to_owned();
+  let mut peers = stand.peers.lock().unwrap();
+  peers.declare_calls += 1;
+  if let Some(status) = peers.declare_answers.pop_front() {
+    return refused(StatusCode::from_u16(status).unwrap(), "refused");
+  }
+  let Some(namespace) = peers.keys.get(&key).cloned() else {
+    return refused(StatusCode::UNAUTHORIZED, "unauthorized");
+  };
+  let lines = body["relations"].as_array().cloned().unwrap_or_default();
+  peers.declared.retain(|(held, _)| *held != namespace);
+  peers.declared.push((namespace, lines));
+  Json(json!({})).into_response()
+}
+
+/// Notes the `Caller-Key` a call to the stand-ins carries.
+async fn note_caller_key(
+  State(stand): State<Stand>,
+  request: axum::extract::Request,
+  next: Next,
+) -> Response {
+  let key = request
+    .headers()
+    .get("caller-key")
+    .and_then(|value| value.to_str().ok())
+    .unwrap_or_default()
+    .to_owned();
+  if !key.is_empty() {
+    stand.peers.lock().unwrap().caller_keys_seen.push(key);
+  }
+  next.run(request).await
+}
+
 /// A relation written: 204, or 404 where its user or unit does not stand.
 async fn relation_write(State(stand): State<Stand>, Json(body): Json<Value>) -> Response {
   let mut peers = stand.peers.lock().unwrap();
@@ -751,6 +893,19 @@ pub async fn stand() -> Stand {
       (MEMBER_WITH_ROOM.to_owned(), vec![MEMBER_ROOM]),
     ]),
     private_rooms: BTreeMap::from([(OWNER_ROOM, 1), (MEMBER_ROOM, 2)]),
+    keys: [
+      (KEY_WEB, "web"),
+      (KEY_AGENCY, "agency"),
+      (KEY_RESEARCH, "research"),
+      (KEY_PROJECT, "project"),
+      (KEY_ATTENDANCE, "attendance"),
+      (KEY_WORK, "work"),
+      (KEY_TESTBED, "testbed"),
+      (KEY_OTHER, "agent-b"),
+    ]
+    .iter()
+    .map(|(key, namespace)| ((*key).to_owned(), (*namespace).to_owned()))
+    .collect(),
     ..Peers::default()
   };
   let stand = Stand {
@@ -775,6 +930,8 @@ pub async fn stand() -> Stand {
     .route("/relations", axum::routing::put(relation_write).delete(relation_remove))
     .route("/relations/check", post(relation_check))
     .route("/relations/checks", post(relation_checks))
+    .route("/callers/check", post(callers_check))
+    .route("/relations/designed", axum::routing::put(relations_designed))
     .route("/acting-account", get(acting_account))
     .route("/person-nodes", get(person_nodes))
     .route("/chat/accounts/{account}", get(chat_account))
@@ -782,6 +939,7 @@ pub async fn stand() -> Stand {
     .route("/nodes/{node}/runs", post(node_run))
     .route("/page-tokens", post(page_tokens))
     .route("/me/calendarView", get(calendar_view))
+    .layer(middleware::from_fn_with_state(stand.clone(), note_caller_key))
     .with_state(stand.clone());
   tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
   stand

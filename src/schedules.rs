@@ -16,8 +16,8 @@ use axum::routing::{get, patch, put};
 use serde_json::json;
 
 use crate::api::{
-  Answer, Asked, Credential, Named, Served, actor, asked, body, credential, json_answer, one_line,
-  own_company, query, span,
+  Answer, Asked, Named, Served, actor, asked, body, json_answer, one_line, own_company, query, span,
+  unit_calls,
 };
 use crate::app::App;
 use crate::cache::RealmKey;
@@ -27,6 +27,7 @@ use crate::model::{
   parse_local, schedule_company, schedule_id, schedule_key, schedule_labels, schedule_of, schedule_text,
   source_hidden_label, source_key, source_labels, source_of, valid_id,
 };
+use crate::relations;
 use crate::wire::{
   AccountQuery, Color, Page, Realm, Reconciled, Schedule, ScheduleSet, ScheduleWrite, Source, SourceChange,
   SourceWrite, SpanQuery,
@@ -50,15 +51,19 @@ pub fn routes() -> Router<Served> {
 // The brains, as these routes read and write them
 
 /// The writes are the units' own: the service token's alone.
-fn service_only(app: &App, headers: &HeaderMap) -> Answer<()> {
-  if credential(app, headers)? != Credential::Service {
-    return Err(
-      ApiError::forbidden("Sources and schedules are written by the service token alone.")
-        .who_may("the service token, for the unit that pushes the source")
-        .next("Read the schedules, and change a source in the unit that pushes it."),
-    );
-  }
-  Ok(())
+async fn service_only(app: &App, headers: &HeaderMap, source: &str) -> Answer<()> {
+  unit_calls(
+    app,
+    headers,
+    relations::EDITOR,
+    &relations::source_object(source),
+    ApiError::forbidden("Sources and schedules are written by the service token alone.")
+      .who_may(
+        "the service token, or a key holding `editor` on the sources, for the unit that pushes the source",
+      )
+      .next("Read the schedules, and change a source in the unit that pushes it."),
+  )
+  .await
 }
 
 /// An id a path names, in the shape a key takes.
@@ -283,7 +288,7 @@ async fn put_source(
   bytes: Bytes,
 ) -> Answer<Response> {
   let app = &served.app;
-  service_only(app, &headers)?;
+  service_only(app, &headers, &source).await?;
   let source = checked_id(&source, "source id")?;
   let given: SourceWrite = body(&bytes)?;
   let name = one_line(&given.name, "name")?;
@@ -308,7 +313,7 @@ async fn put_one(
   bytes: Bytes,
 ) -> Answer<Response> {
   let app = &served.app;
-  service_only(app, &headers)?;
+  service_only(app, &headers, &source).await?;
   let source = checked_id(&source, "source id")?;
   let item = checked_id(&item, "item id")?;
   let write: ScheduleWrite = body(&bytes)?;
@@ -329,7 +334,7 @@ async fn remove_one(
   Path((source, item)): Path<(String, String)>,
 ) -> Answer<StatusCode> {
   let app = &served.app;
-  service_only(app, &headers)?;
+  service_only(app, &headers, &source).await?;
   let source = checked_id(&source, "source id")?;
   let item = checked_id(&item, "item id")?;
   if let Some(reason) = app.unready() {
@@ -349,7 +354,7 @@ async fn put_set(
   bytes: Bytes,
 ) -> Answer<Json<Reconciled>> {
   let app = &served.app;
-  service_only(app, &headers)?;
+  service_only(app, &headers, &source).await?;
   let source = checked_id(&source, "source id")?;
   let set: ScheduleSet = body(&bytes)?;
   let mut named = BTreeSet::new();

@@ -76,6 +76,12 @@ set -eu
 bmo pocket put tools/calendar/.placed --placed --service calendar --allow room.tools
 '''
 
+# The key the service calls the account service under, made once and left as it stands.
+[[deploy.step]]
+id = "identity"
+phase = "before-flip"
+command = "bmo-testbed identity calendar"
+
 # This service's standing line in every agent's brain, declared once the service is up (the brain's
 # docs/boundary-api.md, 「Declarations and holders」); a machine with no brain passes.
 [[deploy.step]]

@@ -22,7 +22,8 @@ async fn every_route_is_guarded() {
   };
 
   assert_eq!(get(None, &[]).await, (401, "unauthorized".to_owned()));
-  assert_eq!(get(Some("wrong"), &[]).await, (401, "unauthorized".to_owned()));
+  // A bearer that is neither token is a key, which the account service holds for no unit: refused, not unknown.
+  assert_eq!(get(Some("wrong"), &[]).await, (403, "forbidden".to_owned()));
   // A console call is taken for the account its key names; one naming none is nobody's and is refused, and
   // no role it carries is read.
   assert_eq!(get(Some(CONSOLE), &[("Owner-Role", "member")]).await, (403, "forbidden".to_owned()));
@@ -75,8 +76,10 @@ async fn the_served_manifest_is_read_by_the_contract_on_the_vendored_release() {
   assert_eq!(read["layer"], layer.as_str());
   assert_eq!(read["name"], "calendar");
 
-  // The face is guarded by the console's credential, not the service's own token.
-  assert_eq!(fetch(&service, "/console-manifest", TOKEN, &[]).await.0, 401);
+  // The face is guarded by the console's credential, not the service's own token, which is no key the account
+  // service holds for the console.
+  assert_eq!(fetch(&service, "/console-manifest", TOKEN, &[]).await.0, 403);
+  assert_eq!(service.ask(Method::GET, "/console-manifest", None, &[], None).await.0, 401);
 
   // The words are read for no reader, and name the screen in every locale they hold.
   let (status, _, words) = fetch(&service, read["words"].as_str().unwrap(), CONSOLE, &[]).await;

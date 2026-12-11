@@ -10,6 +10,7 @@ pub mod bookings;
 pub mod cache;
 pub mod companies;
 pub mod console;
+pub mod declared;
 pub mod error;
 pub mod events;
 pub mod model;
@@ -63,12 +64,13 @@ pub async fn serve_on(
   stop: impl Future<Output = ()> + Send + 'static,
 ) -> Result<(), String> {
   let store = Store::open(&settings.store.path)?;
+  let app = App::new(settings, store);
   // An empty console credential reaches nothing, so no face stands to be reached.
-  let face = if settings.console.token.is_empty() {
+  let face = if app.settings.console.token.is_empty() {
     eprintln!("bmo-calendar: the console face is not served: no console credential is set");
     None
   } else {
-    match console::face(&settings.console.folder, &settings.console.token) {
+    match console::face(&app.settings.console.folder, &app) {
       Ok(face) => Some(face),
       Err(why) => {
         eprintln!("bmo-calendar: the console face is not served: {why}");
@@ -76,7 +78,7 @@ pub async fn serve_on(
       }
     }
   };
-  let app = App::new(settings, store);
+  declared::start(&app, Duration::from_secs(5));
   let reading = Arc::clone(&app);
   let beating = tokio::spawn(async move {
     reading.read_brain().await;

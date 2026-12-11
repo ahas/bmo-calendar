@@ -13,11 +13,26 @@ The service listens on the loopback at the address `env/calendar.toml` names (`[
 convention `127.0.0.1:13127`), under `Authorization: Bearer <token>` with the service token
 (`[server] token`). The console reaches it with the console credential (`[console] token`) and the
 signed-in reader's owner key, carried as bmo-ui's console plugin contract states (「Console」). A call with no
-credential or a wrong one is 401 `unauthorized`. A console call is taken for the account its `Owner-Key` names
+credential is 401 `unauthorized`. A console call is taken for the account its `Owner-Key` names
 and for nothing else: one naming no key, which would be nobody's, or a key longer than 200 characters is 403
 `forbidden`. `Owner-Role` is not read on these routes; who reaches what is the account service's relation
 store's to say (「Who reaches what」). A service-token call naming no account and acting for no holder owns
 nothing: it reads no account's realm and no company, and writes none.
+
+A unit may call under its own key instead of a token (`Authorization: Bearer <key>`, the key the account service
+holds for it; this unit's own is `env/identity/calendar.token` of the data root). The account service is asked what
+the key holds (`POST /callers/check`), and the call is judged on the unit's own `relations.toml`: a bearer that is
+neither token is a key, and one the account service does not know or does not hold the relation for is 403
+`forbidden`, an account service that does not answer 503 `access-unchecked`, and nothing is let in. A key that
+carries `Owner-Key` is the console's reader; any other names the account it acts for as the service token does
+(`account`, or a tool holder), and is let in where the key holds `act_for` on the account's people and the
+person holds `viewer` on `calendar/screen:*`, writing only where the key holds `editor` there. The sources are
+written by a key holding `editor` on `calendar/source:<id>`, a person's Outlook day read by one holding `viewer` on
+`calendar/outlook:*` for the holder's person, a removal counted by one holding `viewer` and made by one holding
+`editor` on `calendar/removal:*`, the beat run by one holding `editor` on `calendar/beat:root`, the health read by
+one holding `viewer` on `calendar/health:root`, the event stream read for nobody by one holding `viewer` on
+`calendar/stream:events`, and the console face's own routes by one holding `editor` on `calendar/console:root`.
+The tokens stand as they did.
 
 ## Realms
 
@@ -442,6 +457,7 @@ is a refusal saying so. An answer of the service that lacks a field its line nee
 | What | Route |
 |---|---|
 | the realm's brain, made on first write | brain `GET /brains?accountKey=&agentKey=`, `POST /brains` |
+| the unit's own design | account service `PUT /relations/designed` under the unit's key (`Caller-Key`), the lines of `relations.toml` at the root, declared in the background at every start, again after a pause while the account service does not answer and never again once it refuses; every call to the account service carries the key as `Caller-Key`, and the brain, the receiver, agency and the node service are called with the key as the bearer where the data root holds it |
 | a realm removed for good | brain `DELETE /brains/{brainId}` |
 | calendars, events, sources, schedules, resources, bookings and the move's record read, written, versioned, retired | brain `GET /memories`, `POST /memories`, `POST /memories/{id}/versions`, `PATCH /memories/{id}` |
 | the brain's changes followed | brain `GET /events` (`memory.written`, `memory.moved`, `scope=brain:<id>`) |

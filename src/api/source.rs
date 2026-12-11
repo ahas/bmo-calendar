@@ -14,9 +14,10 @@ use serde_json::{Value, json};
 
 use super::{
   Answer, Credential, Named, Served, asked, credential, event_answer, event_memory, header_text, held,
-  query, rows, span,
+  key_holds, key_refused, query, rows, span,
 };
 use crate::error::ApiError;
+use crate::relations;
 use crate::wire::Event;
 
 /// The one kind of thing the calendar lets a project link.
@@ -33,19 +34,27 @@ pub(super) fn routes() -> Router<Served> {
     .route("/project-source/read", get(read))
 }
 
-/// The reader a source call names: the service token, and the reader's account in `Owner-Key`.
-fn reader(served: &Served, headers: &HeaderMap) -> Answer<String> {
-  if credential(&served.app, headers)? != Credential::Service {
+/// The reader a source call names: the service token, or a key holding the screens for the reader, and the
+/// reader's account in `Owner-Key`.
+async fn reader(served: &Served, headers: &HeaderMap) -> Answer<String> {
+  let credential = credential(&served.app, headers)?;
+  if credential == Credential::Console {
     return Err(
       ApiError::forbidden("A project source read takes the service token.")
-        .who_may("bmo-project, with the service token")
+        .who_may("bmo-project, with the service token or a key")
         .next("Call with the service token and the reader in Owner-Key."),
     );
   }
-  header_text(headers, "owner-key")
+  let reader = header_text(headers, "owner-key")
     .filter(|key| key.chars().count() <= 200)
     .map(str::to_owned)
-    .ok_or_else(|| ApiError::forbidden("The call names no reader in Owner-Key."))
+    .ok_or_else(|| ApiError::forbidden("The call names no reader in Owner-Key."))?;
+  if let Credential::Key(key) = credential
+    && !key_holds(&served.app, &key, relations::VIEWER, relations::SCREENS, Some(&reader)).await?
+  {
+    return Err(key_refused(&format!("viewer on {} for the reader", relations::SCREENS)));
+  }
+  Ok(reader)
 }
 
 /// The event `id` of `realm` as the reader reads it, none where the reader reads no such live event.
@@ -99,7 +108,7 @@ async fn find(
   headers: HeaderMap,
   given: Result<Query<FindQuery>, QueryRejection>,
 ) -> Answer<Json<Value>> {
-  let reader = reader(&served, &headers)?;
+  let reader = reader(&served, &headers).await?;
   let given = query(given)?;
   if given.kind.as_deref().is_some_and(|kind| kind != KIND) {
     return Ok(Json(json!({ "items": [] })));
@@ -150,7 +159,7 @@ async fn resolve(
   headers: HeaderMap,
   Json(body): Json<Resolving>,
 ) -> Answer<Json<Value>> {
-  let reader = reader(&served, &headers)?;
+  let reader = reader(&served, &headers).await?;
   let mut items = Vec::new();
   for reference in body.refs.iter().take(200) {
     let event = match parts(reference) {
@@ -185,7 +194,7 @@ async fn read(
   headers: HeaderMap,
   given: Result<Query<ReadQuery>, QueryRejection>,
 ) -> Answer<Json<Value>> {
-  let reader = reader(&served, &headers)?;
+  let reader = reader(&served, &headers).await?;
   let given = query(given)?;
   let missing = || ApiError::not_found("The reader reads no such live event.");
   let (realm, id) = parts(&given.reference).ok_or_else(missing)?;

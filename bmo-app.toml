@@ -5,6 +5,8 @@
 
 app = 1
 name = "bmo-calendar"
+# The namespace the unit's objects and its key stand in at the account service.
+namespace = "calendar"
 description = "dated events kept in the brain, their alarms told to the supervisor"
 env_prefix = "BMO_CALENDAR"
 deploy_root = "~/.local/share/bmo-calendar"

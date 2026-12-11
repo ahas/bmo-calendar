@@ -19,6 +19,7 @@ use crate::api::{self, Answer, Served};
 use crate::app::App;
 use crate::error::ApiError;
 use crate::peers;
+use crate::relations;
 use crate::title;
 use crate::wire::{OutlookDay, OutlookDayQuery, OutlookEvent, OutlookRoad};
 
@@ -160,6 +161,11 @@ async fn outlook_day(
   let account = api::account_of(app, &caller)
     .await?
     .ok_or_else(|| ApiError::no_account("The call names no tool session's holder."))?;
+  if let Some(key) = &caller.via
+    && !api::key_holds(app, key, relations::VIEWER, relations::OUTLOOK, Some(&account)).await?
+  {
+    return Err(api::key_refused(&format!("viewer on {} for the account", relations::OUTLOOK)));
+  }
   let place = place(app, &account).await?;
   let mut read = node_day(app, &place, date.as_deref()).await?;
   let (road, found) = if read.outlook == OutlookState::Running {

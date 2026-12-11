@@ -95,6 +95,9 @@ pub(crate) struct Caller {
   pub(crate) key: Option<String>,
   /// The tool session's holder a service-token call names.
   pub(crate) holder: Option<String>,
+  /// The key the call is made under, where it is a unit's own and no token: the account service answers for it
+  /// the person the call acts for, once that person is known.
+  pub(crate) via: Option<String>,
 }
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {
@@ -111,23 +114,71 @@ pub(crate) fn header_text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a 
 }
 
 /// Whose credential a call carries.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Credential {
   Service,
   Console,
+  /// Neither token: the key of a unit, which the account service answers for.
+  Key(String),
 }
 
-/// The credential the call carries: the service's or the console's, else 401.
+/// The credential the call carries: the service's, the console's or a unit's key, else 401.
 pub(crate) fn credential(app: &App, headers: &HeaderMap) -> Answer<Credential> {
-  let given = bearer(headers).ok_or_else(ApiError::unauthorized)?;
+  let given = bearer(headers).filter(|given| !given.is_empty()).ok_or_else(ApiError::unauthorized)?;
   let server = &app.settings.server.token;
   let console = &app.settings.console.token;
-  if !server.is_empty() && given == server {
-    Ok(Credential::Service)
+  Ok(if !server.is_empty() && given == server {
+    Credential::Service
   } else if !console.is_empty() && given == console {
-    Ok(Credential::Console)
+    Credential::Console
   } else {
-    Err(ApiError::unauthorized())
+    Credential::Key(given.to_owned())
+  })
+}
+
+/// Whether the unit a key belongs to holds a relation on an object, for the person where one is named, as the
+/// account service answers; a service that does not answer is the request's fault, and never a yes.
+pub(crate) async fn key_holds(
+  app: &App,
+  key: &str,
+  relation: &str,
+  object: &str,
+  person: Option<&str>,
+) -> Answer<bool> {
+  let person = person.map(|person| format!("user:{person}"));
+  peers::caller_holds(&app.http, &app.settings, key, relation, object, person.as_deref())
+    .await
+    .map_err(|fault| {
+      ApiError::access_unchecked(format!("The account service did not answer a caller check: {fault}"))
+    })
+}
+
+/// The refusal of a key that holds nothing of what the call needs.
+pub(crate) fn key_refused(what: &str) -> ApiError {
+  ApiError::forbidden(format!("The call's key does not hold {what}."))
+    .who_may("a unit whose design gives its key the relation, in the unit's relations")
+    .next("Call with a key the account service holds the relation for.")
+}
+
+/// A route a unit alone calls, with the service token or with a key holding `relation` on `object`: the console's
+/// credential is refused with `refused`.
+pub(crate) async fn unit_calls(
+  app: &App,
+  headers: &HeaderMap,
+  relation: &str,
+  object: &str,
+  refused: ApiError,
+) -> Answer<()> {
+  match credential(app, headers)? {
+    Credential::Service => Ok(()),
+    Credential::Console => Err(refused),
+    Credential::Key(key) => {
+      if key_holds(app, &key, relation, object, None).await? {
+        Ok(())
+      } else {
+        Err(key_refused(&format!("{relation} on {object}")))
+      }
+    }
   }
 }
 
@@ -150,25 +201,56 @@ pub(crate) fn reader(headers: &HeaderMap) -> Answer<String> {
 }
 
 /// The caller of a route the screens use: the service, naming the account it acts for, or the console with a
-/// reader's key.
+/// reader's key. A call under a unit's key is the console's where it carries the reader's key, else the service's.
 pub(crate) fn caller(
   app: &App,
   headers: &HeaderMap,
   account: Option<String>,
   holder: Option<String>,
 ) -> Answer<Caller> {
-  if credential(app, headers)? == Credential::Service {
+  let via = match credential(app, headers)? {
+    Credential::Console => None,
+    Credential::Service => {
+      return Ok(Caller {
+        service: true,
+        key: account.filter(|account| !account.is_empty()),
+        holder: holder.filter(|holder| !holder.is_empty()),
+        via: None,
+      });
+    }
+    Credential::Key(key) => Some(key),
+  };
+  if via.is_some() && header_text(headers, "owner-key").is_none() {
     return Ok(Caller {
       service: true,
       key: account.filter(|account| !account.is_empty()),
       holder: holder.filter(|holder| !holder.is_empty()),
+      via,
     });
   }
   Ok(Caller {
     service: false,
     key: Some(reader(headers)?),
     holder: None,
+    via,
   })
+}
+
+/// Whether a call under a unit's key writes for the person it acts for, where it is let act for them at all: the
+/// unit acts for the people of the screens and the person holds them, the screens read as a viewer and written as
+/// an editor. A call under a token is judged as it always was, and writes.
+pub(crate) async fn keyed_writes(app: &App, caller: &Caller, account: Option<&str>) -> Answer<bool> {
+  let Some(key) = &caller.via else {
+    return Ok(true);
+  };
+  let (reads, writes) = tokio::join!(
+    key_holds(app, key, relations::VIEWER, relations::SCREENS, account),
+    key_holds(app, key, relations::EDITOR, relations::SCREENS, account),
+  );
+  if !reads? {
+    return Err(key_refused(&format!("viewer on {} for the account", relations::SCREENS)));
+  }
+  writes
 }
 
 /// The account a call acts for: its key, else the account the receiver says the tool session's holder acts as;
@@ -332,6 +414,7 @@ pub(crate) async fn asked(app: &App, headers: &HeaderMap, realm: &str, named: Na
   let realm =
     Realm::of(realm).ok_or_else(|| ApiError::not_found(format!("No realm is called {realm}.")))?;
   let account = account_of(app, &caller).await?;
+  let keyed = keyed_writes(app, &caller, account.as_deref()).await?;
   match realm {
     Realm::Mine => {
       let own = account.ok_or_else(|| ApiError::no_account("The call names no account."))?;
@@ -346,7 +429,7 @@ pub(crate) async fn asked(app: &App, headers: &HeaderMap, realm: &str, named: Na
         }
       }
       Ok(Asked {
-        writes: true,
+        writes: keyed,
         realm: RealmKey::Mine(own.clone()),
         account: Some(own),
         caller,
@@ -358,7 +441,7 @@ pub(crate) async fn asked(app: &App, headers: &HeaderMap, realm: &str, named: Na
         realm,
         account,
         caller,
-        writes,
+        writes: writes && keyed,
       })
     }
   }
@@ -399,7 +482,14 @@ pub(crate) fn json_answer(status: StatusCode, value: impl serde::Serialize) -> R
 // Health
 
 async fn health(State(served): State<Served>, headers: HeaderMap) -> Answer<Json<Health>> {
-  credential(&served.app, &headers)?;
+  match credential(&served.app, &headers)? {
+    Credential::Key(key) => {
+      if !key_holds(&served.app, &key, relations::VIEWER, relations::HEALTH, None).await? {
+        return Err(key_refused(&format!("viewer on {}", relations::HEALTH)));
+      }
+    }
+    Credential::Service | Credential::Console => {}
+  }
   let reason = served.app.unready();
   Ok(Json(Health {
     ready: reason.is_none(),
@@ -1106,13 +1196,16 @@ async fn list_alarms(
 }
 
 async fn beats(State(served): State<Served>, headers: HeaderMap) -> Answer<Json<crate::wire::Beat>> {
-  if credential(&served.app, &headers)? != Credential::Service {
-    return Err(
-      ApiError::forbidden("A beat is run by the service token alone.")
-        .who_may("the service token")
-        .next("Leave the beat to the deployment's minute schedule."),
-    );
-  }
+  unit_calls(
+    &served.app,
+    &headers,
+    relations::EDITOR,
+    relations::BEAT,
+    ApiError::forbidden("A beat is run by the service token alone.")
+      .who_may("the service token, or a key holding `editor` on the beat")
+      .next("Leave the beat to the deployment's minute schedule."),
+  )
+  .await?;
   if let Some(reason) = served.app.unready() {
     return Err(ApiError::not_ready(reason));
   }
@@ -1183,7 +1276,25 @@ impl Sight {
 /// `system:root` views the stream, and is refused where it does not or does not answer; no role it carries is
 /// read.
 async fn stream_caller(app: &App, headers: &HeaderMap) -> Answer<(Caller, bool)> {
-  if credential(app, headers)? == Credential::Console && !headers.contains_key("owner-key") {
+  let credential = credential(app, headers)?;
+  let keyed_reads_stream = match &credential {
+    Credential::Key(key) if !headers.contains_key("owner-key") => {
+      key_holds(app, key, relations::VIEWER, relations::STREAM_OBJECT, None).await?
+    }
+    _ => false,
+  };
+  if keyed_reads_stream {
+    return Ok((
+      Caller {
+        service: false,
+        key: None,
+        holder: None,
+        via: None,
+      },
+      true,
+    ));
+  }
+  if credential == Credential::Console && !headers.contains_key("owner-key") {
     if !relations::platform_reads_stream(app).await.unwrap_or(false) {
       return Err(
         ApiError::forbidden("The platform holds no relation to read the event stream.")
@@ -1198,11 +1309,16 @@ async fn stream_caller(app: &App, headers: &HeaderMap) -> Answer<(Caller, bool)>
         service: false,
         key: None,
         holder: None,
+        via: None,
       },
       true,
     ));
   }
   let caller = caller(app, headers, None, None)?;
+  if caller.via.is_some() {
+    // A unit's key reads the stream for the person it names alone, as the console's reader does.
+    keyed_writes(app, &caller, caller.key.as_deref()).await?;
+  }
   if let Some(key) = caller.key.as_deref().filter(|_| !caller.service)
     && !relations::owns_own_account(app, key).await.unwrap_or(false)
   {

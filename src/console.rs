@@ -3,8 +3,14 @@
 //! console's credential.
 
 use std::path::Path;
+use std::sync::Arc;
 
-use bmo_console_face::{BundleFolder, ConsoleFace, ConsoleFaceError};
+use async_trait::async_trait;
+use bmo_console_face::{BundleFolder, Call, Console, ConsoleCredential, ConsoleFace, ConsoleFaceError};
+
+use crate::api::key_holds;
+use crate::app::App;
+use crate::relations;
 
 /// The manifest fields the calendar decides, as bmo-ui's console plugin contract names them.
 pub const DECLARATION: &str = include_str!("console.json");
@@ -14,8 +20,28 @@ const MODULE_FILE: &str = "bundle.js";
 const STYLESHEET_FILE: &str = "bundle.css";
 const WORDS_FILE: &str = "words.json";
 
-/// The face over the bundle built into `folder`, guarded by `credential`, or why it cannot be served.
-pub fn face(folder: &Path, credential: &str) -> Result<ConsoleFace, ConsoleFaceError> {
+/// The console as a unit calling under a key of its own: the unit whose key holds `editor` on the console's own
+/// standing, which no other unit's does.
+struct KeyedConsole {
+  app: Arc<App>,
+}
+
+#[async_trait]
+impl Console for KeyedConsole {
+  async fn admits(&self, key: &str, _call: &Call<'_>) -> bool {
+    key_holds(&self.app, key, relations::EDITOR, relations::CONSOLE, None)
+      .await
+      .unwrap_or(false)
+  }
+}
+
+/// The face over the bundle built into `folder`, guarded by the console's credential or the key of the console the
+/// account service answers for, or why it cannot be served.
+pub fn face(folder: &Path, app: &Arc<App>) -> Result<ConsoleFace, ConsoleFaceError> {
   let bundle = BundleFolder::new(folder, MODULE_FILE, WORDS_FILE).with_stylesheet(STYLESHEET_FILE);
+  let credential =
+    ConsoleCredential::new(&app.settings.console.token).with_console(Arc::new(KeyedConsole {
+      app: Arc::clone(app),
+    }));
   ConsoleFace::new(DECLARATION, &bundle, credential)
 }

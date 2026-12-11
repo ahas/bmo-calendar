@@ -19,6 +19,7 @@ async fn answered_on(base: &str) -> String {
     name: "brain",
     address: base.to_owned(),
     token: "peer-token".to_owned(),
+    key: None,
   };
   let answer: Value = peers::call(&http, &reach, Method::GET, "/road", &[], None)
     .await

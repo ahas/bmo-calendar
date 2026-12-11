@@ -32,6 +32,8 @@ pub struct Reach {
   pub name: &'static str,
   pub address: String,
   pub token: String,
+  /// The unit's own key, sent as `Caller-Key` where the callee is the account service.
+  pub key: Option<String>,
 }
 
 /// Why a call came to nothing.
@@ -121,11 +123,33 @@ fn toml_file(path: &Path) -> Result<toml::Table, CallFault> {
   }
 }
 
+/// The namespace the unit's own objects and its key stand under.
+pub const NAMESPACE: &str = "calendar";
+
+/// The unit's own key, where the data root holds one: what the unit calls under, and what a unit calling it is
+/// judged by.
+pub fn own_key(settings: &Settings) -> Option<String> {
+  bmo_app_service::identity_key(&settings.data_root(), NAMESPACE).ok()
+}
+
+/// A unit the calendar calls with its own key as the bearer where the data root holds one, else with the token
+/// it was given.
+fn under_key(settings: &Settings, reach: Reach) -> Reach {
+  match own_key(settings) {
+    Some(key) => Reach {
+      token: key,
+      ..reach
+    },
+    None => reach,
+  }
+}
+
 fn named(name: &'static str, peer: &Peer) -> Option<Reach> {
   (!peer.address.is_empty()).then(|| Reach {
     name,
     address: address(&peer.address),
     token: peer.token.clone(),
+    key: None,
   })
 }
 
@@ -135,6 +159,7 @@ fn found(name: &'static str, address: Option<String>, token: Option<String>) -> 
       name,
       address,
       token,
+      key: None,
     }),
     _ => Err(CallFault::Broken(format!("the {name}'s address or token is set nowhere"))),
   }
@@ -143,7 +168,7 @@ fn found(name: &'static str, address: Option<String>, token: Option<String>) -> 
 /// The brain: the settings', else `BRAIN_ADDRESS` and `BRAIN_TOKEN` of the data root's `env/brain.env`.
 pub fn brain(settings: &Settings) -> Result<Reach, CallFault> {
   if let Some(reach) = named("brain", &settings.brain) {
-    return Ok(reach);
+    return Ok(under_key(settings, reach));
   }
   let file = env_file(&settings.data_root().join("env/brain.env"))?;
   found(
@@ -151,12 +176,13 @@ pub fn brain(settings: &Settings) -> Result<Reach, CallFault> {
     file.get("BRAIN_ADDRESS").map(|one| address(one)),
     file.get("BRAIN_TOKEN").cloned(),
   )
+  .map(|reach| under_key(settings, reach))
 }
 
 /// The receiver: the settings', else `listen` of `env/receiver.toml` and the token of `env/receiver.token`.
 pub fn receiver(settings: &Settings) -> Result<Reach, CallFault> {
   if let Some(reach) = named("receiver", &settings.receiver) {
-    return Ok(reach);
+    return Ok(under_key(settings, reach));
   }
   let root = settings.data_root();
   let listen = toml_file(&root.join("env/receiver.toml"))?
@@ -164,6 +190,7 @@ pub fn receiver(settings: &Settings) -> Result<Reach, CallFault> {
     .and_then(|v| v.as_str())
     .map(address);
   found("receiver", listen, token_file(&root.join("env/receiver.token"))?)
+    .map(|reach| under_key(settings, reach))
 }
 
 /// A token kept alone in a file, its surrounding whitespace dropped; none where the file does not stand or
@@ -177,7 +204,7 @@ fn token_file(path: &Path) -> Result<Option<String>, CallFault> {
 /// the token of `env/calendar-node.token`.
 pub fn node(settings: &Settings) -> Result<Reach, CallFault> {
   if let Some(reach) = named("node service", &settings.node) {
-    return Ok(reach);
+    return Ok(under_key(settings, reach));
   }
   let root = settings.data_root();
   let listen = toml_file(&root.join("env/node.toml"))?
@@ -185,6 +212,7 @@ pub fn node(settings: &Settings) -> Result<Reach, CallFault> {
     .and_then(|v| v.as_str())
     .map(address);
   found("node service", listen, token_file(&root.join("env/calendar-node.token"))?)
+    .map(|reach| under_key(settings, reach))
 }
 
 /// The optional page-token service, with the calendar's own caller token there: the settings' alone, and none where
@@ -196,6 +224,14 @@ pub fn page_tokens(settings: &Settings) -> Result<Reach, CallFault> {
 
 /// The account service: the settings', else `[server] listen` and `token` of `env/web.toml`.
 pub fn accounts(settings: &Settings) -> Result<Reach, CallFault> {
+  let reach = accounts_named(settings)?;
+  Ok(Reach {
+    key: own_key(settings),
+    ..reach
+  })
+}
+
+fn accounts_named(settings: &Settings) -> Result<Reach, CallFault> {
   if let Some(reach) = named("account service", &settings.accounts) {
     return Ok(reach);
   }
@@ -213,7 +249,7 @@ const AGENCY_PORT: &str = "3220";
 /// token, `AGENCY_CONTROL_TOKEN` or the file `AGENCY_CONTROL_TOKEN_FILE` names.
 pub fn agency(settings: &Settings) -> Result<Reach, CallFault> {
   if let Some(reach) = named("agency", &settings.agency) {
-    return Ok(reach);
+    return Ok(under_key(settings, reach));
   }
   let file = env_file(&settings.data_root().join("env/agency.env"))?;
   let port = file.get("AGENCY_CONTROL_PORT").map_or(AGENCY_PORT, String::as_str);
@@ -227,7 +263,7 @@ pub fn agency(settings: &Settings) -> Result<Reach, CallFault> {
     }
     (None, None) => None,
   };
-  found("agency", Some(format!("http://127.0.0.1:{port}")), token)
+  found("agency", Some(format!("http://127.0.0.1:{port}")), token).map(|reach| under_key(settings, reach))
 }
 
 /// A path segment, percent-encoded.
@@ -329,6 +365,9 @@ pub async fn call<T: DeserializeOwned>(
   let response = send(
     || {
       let mut request = client.request(method.clone(), &url).bearer_auth(&reach.token).query(query);
+      if let Some(key) = &reach.key {
+        request = request.header(bmo_app_service::CALLER_KEY, key);
+      }
       if let Some(body) = body {
         request = request.json(body);
       }
@@ -560,6 +599,28 @@ pub async fn instruct(http: &Http, settings: &Settings, body: &Value) -> Result<
   call(http, &receiver(settings)?, Method::POST, "/instructions", &[], Some(body)).await
 }
 
+/// Whether the unit the `key` belongs to holds `relation` on `object` (`POST /callers/check`), and where
+/// `acting_for` names a person, `user:<id>`, whether it acts for them and they hold it too. A key the account
+/// service does not know holds nothing.
+pub async fn caller_holds(
+  http: &Http,
+  settings: &Settings,
+  key: &str,
+  relation: &str,
+  object: &str,
+  acting_for: Option<&str>,
+) -> Result<bool, CallFault> {
+  let mut body = json!({ "key": key, "relation": relation, "object": object });
+  if let Some(person) = acting_for {
+    body["for"] = json!(person);
+  }
+  let answer: Value =
+    call(http, &accounts(settings)?, Method::POST, "/callers/check", &[], Some(&body)).await?;
+  answer["holds"]
+    .as_bool()
+    .ok_or_else(|| CallFault::Broken("the account service's caller check answered no verdict".to_owned()))
+}
+
 /// A user's name, where the user stands.
 pub async fn user(http: &Http, settings: &Settings, user: &str) -> Result<Option<User>, CallFault> {
   let path = format!("/users/{user}");
@@ -761,7 +822,17 @@ pub async fn picture(
   let reach = accounts(settings)?;
   let url = format!("{}/units/{}/picture", reach.address, segment(unit));
   let client = http.client(&reach.address)?;
-  let response = send(|| client.get(&url).bearer_auth(&reach.token), reach.name).await?;
+  let response = send(
+    || {
+      let request = client.get(&url).bearer_auth(&reach.token);
+      match &reach.key {
+        Some(key) => request.header(bmo_app_service::CALLER_KEY, key),
+        None => request,
+      }
+    },
+    reach.name,
+  )
+  .await?;
   if response.status().is_success() {
     let kind = response
       .headers()

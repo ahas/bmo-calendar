@@ -148,6 +148,7 @@ async fn unit_picture(
   let app = &served.app;
   let given = query(given)?;
   let caller = caller(app, &headers, None, None)?;
+  crate::api::keyed_writes(app, &caller, caller.key.as_deref()).await?;
   let company = peers::unit_company(&app.http, &app.settings, &unit)
     .await?
     .ok_or_else(|| ApiError::not_found("company"))?;

@@ -97,6 +97,28 @@ pub fn account_object(account: &str) -> String {
   format!("calendar/account:{account}")
 }
 
+// The objects a call's key is judged on, one per class of route; the unit's own design gives them
+// (`relations.toml`).
+
+/// The routes the screens and the tool call, as the person a key acts for: every signed-in person holds them, and
+/// what a person then reaches is judged on the realms, calendars and events themselves.
+pub const SCREENS: &str = "calendar/screen:*";
+/// The console's own standing: a key that holds it is the console, whose screens the face guards.
+pub const CONSOLE: &str = "calendar/console:root";
+/// A source of schedules another unit pushes, by the id the unit pushes it under.
+pub fn source_object(source: &str) -> String {
+  format!("calendar/source:{source}")
+}
+
+/// A person's Outlook day, read through the tool.
+pub const OUTLOOK: &str = "calendar/outlook:*";
+/// What a removal of an account's or a company's data reaches.
+pub const REMOVALS: &str = "calendar/removal:*";
+/// The health route.
+pub const HEALTH: &str = "calendar/health:root";
+/// The beat route.
+pub const BEAT: &str = "calendar/beat:root";
+
 /// The event stream, which the platform reads for the console's notices.
 pub const STREAM_OBJECT: &str = "calendar/stream:events";
 
