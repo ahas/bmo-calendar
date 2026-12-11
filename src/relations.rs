@@ -72,6 +72,19 @@ pub fn user(account: &str) -> Option<String> {
     .then(|| format!("user:{account}"))
 }
 
+/// Whether the person owns their own account realm as the store answers `owner` on it, the relation written first
+/// as every call into that realm does. A person the store cannot name holds none.
+pub async fn owns_own_account(app: &App, account: &str) -> Result<bool, ApiError> {
+  let Some(subject) = user(account) else {
+    return Ok(false);
+  };
+  let object = account_object(account);
+  match write(app, &Tuple::new(subject, OWNER, object.clone())).await? {
+    Written::Stands => holds_any(app, Some(account), &[OWNER], &object).await,
+    Written::NoSubject => Ok(false),
+  }
+}
+
 /// A company as a subject, where it is named by the id of a unit the store can name; a company named any other
 /// way has no unit to stand for it.
 pub fn unit(company: &str) -> Option<String> {

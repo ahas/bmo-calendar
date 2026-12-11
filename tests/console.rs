@@ -238,3 +238,30 @@ async fn the_platforms_own_read_is_given_every_event_where_the_relation_stands()
   let (status, _) = service.ask(Method::GET, "/events", None, &[], None).await;
   assert_eq!(status, 401);
 }
+
+#[tokio::test]
+async fn a_keyed_read_is_the_persons_own_relation_and_no_role() {
+  let service = Service::fresh().await;
+  service.console(Method::GET, "/mine/calendars", "2", None).await;
+  let read = async |headers: &[(&str, &str)]| {
+    let mut headers = headers.to_vec();
+    headers.push(("accept", "application/json"));
+    service
+      .ask(Method::GET, "/events?kinds=calendar.changed", Some(CONSOLE), &headers, None)
+      .await
+  };
+
+  // A person the account service names owns their own realm, written before it is asked, and reads their own
+  // events whatever role the call claims.
+  let (status, own) = read(&[("Owner-Key", "2")]).await;
+  assert_eq!(status, 200, "{own}");
+  assert!(!own["items"].as_array().unwrap().is_empty(), "{own}");
+  assert_eq!(read(&[("Owner-Key", "2"), ("Owner-Role", "guest")]).await.1["items"], own["items"]);
+
+  // A key the account service holds no subject for holds no relation: refused, a role claimed or not.
+  for headers in [&[("Owner-Key", "99")][..], &[("Owner-Key", "99"), ("Owner-Role", "administrator")][..]] {
+    let (status, refusal) = read(headers).await;
+    assert_eq!((status, refusal["code"].as_str()), (403, Some("forbidden")), "{refusal}");
+  }
+  assert!(!service.stand.related("user:99", "owner", "calendar/account:99"));
+}

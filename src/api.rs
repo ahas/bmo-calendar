@@ -1177,7 +1177,9 @@ impl Sight {
   }
 }
 
-/// The caller of the event stream, and whether it is given every event. A console call naming no `Owner-Key`
+/// The caller of the event stream, and whether it is given every event. A console call naming an `Owner-Key` is
+/// that person's own reading, allowed where the relation store says the person owns their own account realm and
+/// refused 403 where it does not; no role it carries is read. A console call naming no `Owner-Key`
 /// is the platform's own read for nobody signed in: it is given every event where the relation store says
 /// `system:root` views the stream, and is refused where it does not or does not answer; no role it carries is
 /// read.
@@ -1201,7 +1203,17 @@ async fn stream_caller(app: &App, headers: &HeaderMap) -> Answer<(Caller, bool)>
       true,
     ));
   }
-  Ok((caller(app, headers, None, None)?, false))
+  let caller = caller(app, headers, None, None)?;
+  if let Some(key) = caller.key.as_deref().filter(|_| !caller.service)
+    && !relations::owns_own_account(app, key).await?
+  {
+    return Err(
+      ApiError::forbidden("The account named in Owner-Key holds no relation the event stream gives it.")
+        .who_may("a person the account service names, with their own key")
+        .next("Call with the signed-in person's account key in Owner-Key."),
+    );
+  }
+  Ok((caller, false))
 }
 
 async fn events(

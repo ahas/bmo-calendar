@@ -375,7 +375,10 @@ the calendar chooses within it.
   resources, the bookings and the alarms, held to the owner key alone for a call carrying the console
   credential, and then to this document's own terms.
 - **The event stream stands outside that guard.** A console call naming an `Owner-Key` is that person's own
-  reading; one naming none is the platform's own read for the console's notices, given every event only where
+  reading, given what the person reaches as before and allowed only where the account service says the person
+  holds `owner` on `calendar/account:<key>`, their own realm, which the calendar writes first as every call into
+  that realm does; a key the account service names no subject for is refused 403, and a role claimed beside it
+  is not read. One naming none is the platform's own read for the console's notices, given every event only where
   the account service says `system:root` holds `viewer` on `calendar/stream:events`, and refused 403 where it
   does not or does not answer. No `Owner-Role` is read. The calendar writes `system:root` as `owner` of that
   object when it starts, asking again until the account service takes it.
