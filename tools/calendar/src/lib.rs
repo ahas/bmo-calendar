@@ -1,6 +1,7 @@
 //! The calendar tool (`docs/api.md`, 「The tool」): what the tool host hands a call and what it answers
-//! (bmo-pocket's `docs/mcp-host.md`, 「A call」), and each entry as one call of a calendar route, made with the
-//! service token the deployment writes into the data root's `env/calendar.env`. Every call names the session's
+//! (bmo-pocket's `docs/mcp-host.md`, 「A call」), and each entry as one call of a calendar route, made under the
+//! agency identity key of the data root's `env/identity/agency.token` (the service token of `env/calendar.env` where
+//! that key does not stand). Every call names the session's
 //! holder, and the service acts for that holder's own account alone: that account's own realm, its company's
 //! organization realm, its bookings and its own Outlook day.
 
@@ -32,8 +33,10 @@ pub const ENTRIES: [&str; 11] = [
 
 /// The data root handed in the record's variables.
 pub const DATA_ROOT_VARIABLE: &str = "BMO_DATA_DIR";
-/// The env file under the data root the service's address and token are read from.
+/// The env file under the data root the service's address (and, where no key stands, its token) are read from.
 pub const ENV_FILE: &str = "env/calendar.env";
+/// The key file under the data root the tool host's processes present: one key for every agency process.
+pub const IDENTITY_FILE: &str = "env/identity/agency.token";
 
 /// How many events the next-events reading answers where it names no count.
 const NEXT_DEFAULT: usize = 10;
@@ -111,7 +114,9 @@ impl Answer {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Service {
   pub url: String,
-  pub token: String,
+  /// What the calls present as their bearer: the agency identity key where the deployment made one, else the
+  /// service token of the env file.
+  pub bearer: String,
 }
 
 /// The data root: the one the tool host's record hands in as `BMO_DATA_DIR`, and no other.
@@ -139,20 +144,40 @@ fn env_file(path: &Path) -> Result<BTreeMap<String, String>, String> {
   }
 }
 
-/// The service: `CALENDAR_ADDRESS` and `CALENDAR_TOKEN` of the data root's `env/calendar.env`, and nowhere else.
+/// The agency identity key, as the data root's `env/identity/agency.token` holds it; none where the file does not
+/// stand, and a failure naming the file where it is empty or cannot be read.
+fn identity_key(path: &Path) -> Result<Option<String>, String> {
+  match std::fs::read_to_string(path) {
+    Ok(text) if text.trim().is_empty() => Err(format!("{} is empty", path.display())),
+    Ok(text) => Ok(Some(text.trim().to_owned())),
+    Err(why) if why.kind() == std::io::ErrorKind::NotFound => Ok(None),
+    Err(why) => Err(format!("{} cannot be read: {why}", path.display())),
+  }
+}
+
+/// The service: `CALENDAR_ADDRESS` of the data root's `env/calendar.env`, and the bearer the calls present: the agency
+/// identity key of `env/identity/agency.token` where that file stands, else `CALENDAR_TOKEN` of the env file.
 pub fn service(session: &Session) -> Result<Service, String> {
-  let file = env_file(&data_root(session)?.join(ENV_FILE))?;
+  let root = data_root(session)?;
+  let file = env_file(&root.join(ENV_FILE))?;
   let variable =
     |name: &str| file.get(name).map(|value| value.trim().to_owned()).filter(|value| !value.is_empty());
-  match (variable("CALENDAR_ADDRESS"), variable("CALENDAR_TOKEN")) {
-    (Some(url), Some(token)) => Ok(Service {
-      url: url.trim_end_matches('/').to_owned(),
-      token,
-    }),
-    _ => Err(format!(
-      "the calendar's address or token is set nowhere: no CALENDAR_ADDRESS and CALENDAR_TOKEN in {ENV_FILE}"
-    )),
-  }
+  let key = identity_key(&root.join(IDENTITY_FILE))?;
+  let url = variable("CALENDAR_ADDRESS")
+    .ok_or_else(|| format!("the calendar's address is set nowhere: no CALENDAR_ADDRESS in {ENV_FILE}"))?;
+  let bearer = match (key, variable("CALENDAR_TOKEN")) {
+    (Some(key), _) => key,
+    (None, Some(token)) => token,
+    (None, None) => {
+      return Err(format!(
+        "the calendar's key or token is set nowhere: no {IDENTITY_FILE} and no CALENDAR_TOKEN in {ENV_FILE}"
+      ));
+    }
+  };
+  Ok(Service {
+    url: url.trim_end_matches('/').to_owned(),
+    bearer,
+  })
 }
 
 /// The last part of a full name, `<namespace>/<name>`.
@@ -174,7 +199,7 @@ async fn call(
     .build()
     .map_err(|why| format!("no HTTP client: {why}"))?
     .request(method, format!("{}{path}", service.url))
-    .bearer_auth(&service.token)
+    .bearer_auth(&service.bearer)
     .query(query);
   if let Some(body) = body {
     request = request.json(body);

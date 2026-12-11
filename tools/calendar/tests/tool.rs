@@ -2,13 +2,13 @@
 //! was asked.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Path as Route, RawQuery, State};
-use axum::http::{Method, StatusCode};
+use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::get;
 use calendar_tool::{Answer, ENTRIES, Handed, Service, Session, answer, default_end, service};
@@ -22,6 +22,8 @@ type Asked = (String, String, String, Value);
 #[derive(Clone, Default)]
 struct Stand {
   asked: Arc<Mutex<Vec<Asked>>>,
+  /// The bearer each request carried.
+  bearers: Arc<Mutex<Vec<String>>>,
 }
 
 fn event(id: &str, start: &str) -> Value {
@@ -32,11 +34,19 @@ fn event(id: &str, start: &str) -> Value {
 async fn answer_for(
   State(stand): State<Stand>,
   method: Method,
+  headers: HeaderMap,
   Route(rest): Route<String>,
   RawQuery(query): RawQuery,
   body: Bytes,
 ) -> Response {
   let query = query.unwrap_or_default();
+  let bearer = headers
+    .get("authorization")
+    .and_then(|value| value.to_str().ok())
+    .and_then(|value| value.strip_prefix("Bearer "))
+    .unwrap_or_default()
+    .to_owned();
+  stand.bearers.lock().unwrap().push(bearer);
   let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
   stand
     .asked
@@ -128,7 +138,7 @@ async fn stand() -> (Stand, Service) {
     stand,
     Service {
       url,
-      token: "tool-token".into(),
+      bearer: "tool-token".into(),
     },
   )
 }
@@ -292,7 +302,7 @@ fn the_service_is_found_in_the_data_roots_env_file() {
     service(&session),
     Ok(Service {
       url: "http://[::1]:1".into(),
-      token: "tool-token".into()
+      bearer: "tool-token".into()
     })
   );
   std::fs::remove_dir_all(root).unwrap();
@@ -344,7 +354,7 @@ async fn a_refusal_that_is_not_the_calendars_shape_is_a_failure_and_not_an_inven
   tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
   let service = Service {
     url,
-    token: "tool-token".into(),
+    bearer: "tool-token".into(),
   };
   let answered = answer(&handed("calendar_list", json!({ "realm": "mine" })), &service).await;
   assert!(answered.is_error);
@@ -422,4 +432,76 @@ async fn an_outlook_day_is_read_for_the_holder_one_line_an_event() {
   assert_eq!((asked[0].0.as_str(), asked[0].1.as_str()), ("GET", "/outlook/day"));
   let query = query_of(&asked[0].2);
   assert_eq!((query["date"].as_str(), query["holderName"].as_str()), ("2026-03-04", "agent-a"));
+}
+
+/// A data root holding the env file naming the calendar service's address (and its token where one is given), and the
+/// agency key where one is given.
+fn root_with(name: &str, url: &str, token: Option<&str>, key: Option<&str>) -> (PathBuf, Session) {
+  let root = std::env::temp_dir().join(format!("calendar-tool-{name}-{}", std::process::id()));
+  std::fs::create_dir_all(root.join("env/identity")).unwrap();
+  let mut env = format!("CALENDAR_ADDRESS={url}/\n");
+  if let Some(token) = token {
+    env.push_str(&format!("CALENDAR_TOKEN={token}\n"));
+  }
+  std::fs::write(root.join("env/calendar.env"), env).unwrap();
+  if let Some(key) = key {
+    std::fs::write(root.join("env/identity/agency.token"), format!("{key}\n")).unwrap();
+  }
+  let session = Session {
+    holder_name: "agent-a".into(),
+    variables: [("BMO_DATA_DIR".to_owned(), root.display().to_string())].into(),
+  };
+  (root, session)
+}
+
+#[tokio::test]
+async fn a_call_presents_the_agency_key_where_it_stands_and_names_the_holder() {
+  let (stand, found) = stand().await;
+  let (root, session) = root_with("keyed", &found.url, Some("old-token"), Some("agency-key"));
+  let service = service(&session).unwrap();
+  assert_eq!(service.bearer, "agency-key");
+  let answered = answer(&handed("calendar_list", json!({ "realm": "mine" })), &service).await;
+  assert!(!answered.is_error, "{}", answered.text());
+  assert_eq!(stand.bearers.lock().unwrap().as_slice(), ["agency-key"]);
+  let last = stand.asked.lock().unwrap().last().cloned().unwrap();
+  assert!(last.2.contains("holderName=agent-a"), "{}", last.2);
+  std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn a_call_presents_the_service_token_where_no_key_stands() {
+  let (stand, found) = stand().await;
+  let (root, session) = root_with("token", &found.url, Some("old-token"), None);
+  let service = service(&session).unwrap();
+  assert_eq!(service.bearer, "old-token");
+  let answered = answer(&handed("calendar_list", json!({ "realm": "mine" })), &service).await;
+  assert!(!answered.is_error, "{}", answered.text());
+  assert_eq!(stand.bearers.lock().unwrap().as_slice(), ["old-token"]);
+  std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn the_key_needs_no_token_and_neither_is_a_failure_naming_where_they_were_looked_for() {
+  let (root, session) = root_with("keyonly", "http://[::1]:1", None, Some("agency-key"));
+  assert_eq!(service(&session).unwrap().bearer, "agency-key");
+  std::fs::remove_dir_all(&root).unwrap();
+  let (root, session) = root_with("neither", "http://[::1]:1", None, None);
+  let why = service(&session).unwrap_err();
+  assert!(
+    why.contains("set nowhere") && why.contains("agency.token") && why.contains("CALENDAR_TOKEN"),
+    "{why}"
+  );
+  std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_key_that_is_empty_or_cannot_be_read_is_a_failure_and_the_token_does_not_take_its_place() {
+  let (root, session) = root_with("empty", "http://[::1]:1", Some("old-token"), Some("  "));
+  let why = service(&session).unwrap_err();
+  assert!(why.contains("agency.token") && why.contains("empty"), "{why}");
+  std::fs::remove_file(root.join("env/identity/agency.token")).unwrap();
+  std::fs::create_dir(root.join("env/identity/agency.token")).unwrap();
+  let why = service(&session).unwrap_err();
+  assert!(why.contains("agency.token") && why.contains("cannot be read"), "{why}");
+  std::fs::remove_dir_all(root).unwrap();
 }
