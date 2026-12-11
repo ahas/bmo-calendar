@@ -3,7 +3,7 @@
 //! or the data root's files, and called with no clock on the answer. A call whose connection is refused is asked
 //! again two seconds later.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -34,6 +34,9 @@ pub struct Reach {
   pub token: String,
   /// The unit's own key, sent as `Caller-Key` where the callee is the account service.
   pub key: Option<String>,
+  /// The token the callee took before it took keys, where `token` is the unit's key: asked once more when the
+  /// callee refuses the key (a release of the callee that does not know keys yet).
+  pub old_token: Option<String>,
 }
 
 /// Why a call came to nothing.
@@ -137,6 +140,7 @@ pub fn own_key(settings: &Settings) -> Option<String> {
 fn under_key(settings: &Settings, reach: Reach) -> Reach {
   match own_key(settings) {
     Some(key) => Reach {
+      old_token: Some(reach.token).filter(|old| !old.is_empty() && *old != key),
       token: key,
       ..reach
     },
@@ -150,6 +154,7 @@ fn named(name: &'static str, peer: &Peer) -> Option<Reach> {
     address: address(&peer.address),
     token: peer.token.clone(),
     key: None,
+    old_token: None,
   })
 }
 
@@ -160,6 +165,7 @@ fn found(name: &'static str, address: Option<String>, token: Option<String>) -> 
       address,
       token,
       key: None,
+      old_token: None,
     }),
     _ => Err(CallFault::Broken(format!("the {name}'s address or token is set nowhere"))),
   }
@@ -314,13 +320,47 @@ fn road(address: &str) -> Result<reqwest::Client, CallFault> {
 }
 
 /// One request sent, asked again two seconds after a refused connection.
-pub async fn send(build: impl Fn() -> RequestBuilder, name: &str) -> Result<Response, CallFault> {
+async fn attempt(build: impl Fn() -> RequestBuilder, name: &str) -> Result<Response, CallFault> {
   loop {
     match build().send().await {
       Ok(response) => return Ok(response),
       Err(why) if why.is_connect() => tokio::time::sleep(AGAIN).await,
       Err(why) => return Err(CallFault::Broken(format!("the {name} could not be reached: {why}"))),
     }
+  }
+}
+
+/// Whether an answer refuses the credential the request carried.
+fn refuses_credential(status: StatusCode) -> bool {
+  matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
+}
+
+/// The callees whose refusal of the key has been said in the journal: once for each, for the life of the process.
+static RETRIED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+fn said_retry(name: &str) {
+  let first = RETRIED
+    .lock()
+    .expect("the retried callees are unreadable: a call panicked holding them")
+    .insert(name.to_owned());
+  if first {
+    eprintln!(
+      "bmo-calendar: the {name} refused the unit's key, so its calls are retried under its old token"
+    );
+  }
+}
+
+/// One request of a unit, built for a bearer and sent under the unit's key; where the unit refuses the key (401 or
+/// 403) and an old token is named for it, the same request once more under that token, whose answer then stands. A
+/// refused connection is asked again two seconds later in either try.
+pub async fn send(reach: &Reach, build: impl Fn(&str) -> RequestBuilder) -> Result<Response, CallFault> {
+  let response = attempt(|| build(&reach.token), reach.name).await?;
+  match &reach.old_token {
+    Some(old) if refuses_credential(response.status()) => {
+      said_retry(reach.name);
+      attempt(|| build(old), reach.name).await
+    }
+    _ => Ok(response),
   }
 }
 
@@ -362,19 +402,16 @@ pub async fn call<T: DeserializeOwned>(
 ) -> Result<T, CallFault> {
   let url = format!("{}{path}", reach.address);
   let client = http.client(&reach.address)?;
-  let response = send(
-    || {
-      let mut request = client.request(method.clone(), &url).bearer_auth(&reach.token).query(query);
-      if let Some(key) = &reach.key {
-        request = request.header(bmo_app_service::CALLER_KEY, key);
-      }
-      if let Some(body) = body {
-        request = request.json(body);
-      }
-      request
-    },
-    reach.name,
-  )
+  let response = send(reach, |bearer| {
+    let mut request = client.request(method.clone(), &url).bearer_auth(bearer).query(query);
+    if let Some(key) = &reach.key {
+      request = request.header(bmo_app_service::CALLER_KEY, key);
+    }
+    if let Some(body) = body {
+      request = request.json(body);
+    }
+    request
+  })
   .await?;
   answered(response, reach.name).await
 }
@@ -519,16 +556,9 @@ impl BrainCalls<'_> {
       query.push(("after", after.to_string()));
     }
     let client = self.http.client(&self.reach.address)?;
-    let response = send(
-      || {
-        client
-          .get(&url)
-          .bearer_auth(&self.reach.token)
-          .query(&query)
-          .header("accept", "text/event-stream")
-      },
-      "brain",
-    )
+    let response = send(&self.reach, |bearer| {
+      client.get(&url).bearer_auth(bearer).query(&query).header("accept", "text/event-stream")
+    })
     .await?;
     if response.status() == StatusCode::OK {
       return Ok(response);
@@ -822,16 +852,13 @@ pub async fn picture(
   let reach = accounts(settings)?;
   let url = format!("{}/units/{}/picture", reach.address, segment(unit));
   let client = http.client(&reach.address)?;
-  let response = send(
-    || {
-      let request = client.get(&url).bearer_auth(&reach.token);
-      match &reach.key {
-        Some(key) => request.header(bmo_app_service::CALLER_KEY, key),
-        None => request,
-      }
-    },
-    reach.name,
-  )
+  let response = send(&reach, |bearer| {
+    let request = client.get(&url).bearer_auth(bearer);
+    match &reach.key {
+      Some(key) => request.header(bmo_app_service::CALLER_KEY, key),
+      None => request,
+    }
+  })
   .await?;
   if response.status().is_success() {
     let kind = response

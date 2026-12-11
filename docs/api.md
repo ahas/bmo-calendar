@@ -450,7 +450,8 @@ first `n`. The tool host's processes all stand as `service:agency`: the tool pre
 refusal), and the service judges it on the `service:agency` lines of `relations.toml` for the account the holder
 acts for. Where no key stands the tool presents the service token from `env/calendar.env` (`CALENDAR_ADDRESS`,
 and `CALENDAR_TOKEN`; the call's own environment is never read), which the
-deployment writes before the flip with `bmo-calendar tool-env`. The data root is the `BMO_DATA_DIR` the tool
+deployment writes before the flip with `bmo-calendar tool-env`. Where the key stands and the env file holds a
+token, a call the service refuses 401 or 403 under the key is made once more under that token. The data root is the `BMO_DATA_DIR` the tool
 host's record hands in, and no other: a record that names none, or an env file that exists and cannot be read,
 is a refusal saying so. An answer of the service that lacks a field its line needs, or a refusal that is not
 `{code, error}`, is a refusal naming what was lacking, and no field is read as an empty value.
@@ -460,7 +461,7 @@ is a refusal saying so. An answer of the service that lacks a field its line nee
 | What | Route |
 |---|---|
 | the realm's brain, made on first write | brain `GET /brains?accountKey=&agentKey=`, `POST /brains` |
-| the unit's own design | account service `PUT /relations/designed` under the unit's key (`Caller-Key`), the lines of `relations.toml` at the root, declared in the background at every start, again after a pause while the account service does not answer and never again once it refuses; every call to the account service carries the key as `Caller-Key`, and the brain, the receiver, agency and the node service are called with the key as the bearer where the data root holds it |
+| the unit's own design | account service `PUT /relations/designed` under the unit's key (`Caller-Key`), the lines of `relations.toml` at the root, declared in the background at every start, again after a pause while the account service does not answer and never again once it refuses; every call to the account service carries the key as `Caller-Key`, and the brain, the receiver, agency and the node service are called with the key as the bearer where the data root holds it; where one of them answers 401 or 403 to the key, the same request is made once more under the token the unit was given for it (settings, or the data root's env files), whose answer stands, and the refusal is said in the journal once for each callee |
 | a realm removed for good | brain `DELETE /brains/{brainId}` |
 | calendars, events, sources, schedules, resources, bookings and the move's record read, written, versioned, retired | brain `GET /memories`, `POST /memories`, `POST /memories/{id}/versions`, `PATCH /memories/{id}` |
 | the brain's changes followed | brain `GET /events` (`memory.written`, `memory.moved`, `scope=brain:<id>`) |

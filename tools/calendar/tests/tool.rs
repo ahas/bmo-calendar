@@ -139,6 +139,7 @@ async fn stand() -> (Stand, Service) {
     Service {
       url,
       bearer: "tool-token".into(),
+      old_token: None,
     },
   )
 }
@@ -302,7 +303,8 @@ fn the_service_is_found_in_the_data_roots_env_file() {
     service(&session),
     Ok(Service {
       url: "http://[::1]:1".into(),
-      bearer: "tool-token".into()
+      bearer: "tool-token".into(),
+      old_token: None,
     })
   );
   std::fs::remove_dir_all(root).unwrap();
@@ -355,6 +357,7 @@ async fn a_refusal_that_is_not_the_calendars_shape_is_a_failure_and_not_an_inven
   let service = Service {
     url,
     bearer: "tool-token".into(),
+    old_token: None,
   };
   let answered = answer(&handed("calendar_list", json!({ "realm": "mine" })), &service).await;
   assert!(answered.is_error);
@@ -503,5 +506,94 @@ fn a_key_that_is_empty_or_cannot_be_read_is_a_failure_and_the_token_does_not_tak
   std::fs::create_dir(root.join("env/identity/agency.token")).unwrap();
   let why = service(&session).unwrap_err();
   assert!(why.contains("agency.token") && why.contains("cannot be read"), "{why}");
+  std::fs::remove_dir_all(root).unwrap();
+}
+
+/// A stand-in calendar that takes only the bearers it is given, answers every other with `refusal`, and records
+/// every bearer it saw.
+async fn picky(takes: &'static [&'static str], refusal: StatusCode) -> (String, Arc<Mutex<Vec<String>>>) {
+  let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+  let router = Router::new()
+    .route(
+      "/{*rest}",
+      get(move |State(seen): State<Arc<Mutex<Vec<String>>>>, headers: HeaderMap| async move {
+        let bearer = headers
+          .get("authorization")
+          .and_then(|value| value.to_str().ok())
+          .and_then(|value| value.strip_prefix("Bearer "))
+          .unwrap_or_default()
+          .to_owned();
+        let taken = takes.contains(&bearer.as_str());
+        seen.lock().unwrap().push(bearer);
+        if taken {
+          (StatusCode::OK, Json(json!({ "items": [] }))).into_response()
+        } else {
+          (refusal, Json(json!({ "code": "unauthorized", "error": "Refused." }))).into_response()
+        }
+      }),
+    )
+    .with_state(Arc::clone(&seen));
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let url = format!("http://{}", listener.local_addr().unwrap());
+  tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+  (url, seen)
+}
+
+fn keyed(url: &str, old: Option<&str>) -> Service {
+  Service {
+    url: url.to_owned(),
+    bearer: "agency-key".into(),
+    old_token: old.map(str::to_owned),
+  }
+}
+
+#[tokio::test]
+async fn a_service_that_refuses_the_key_is_asked_once_more_under_the_old_token() {
+  for refusal in [StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN] {
+    let (url, seen) = picky(&["old-token"], refusal).await;
+    let answered =
+      answer(&handed("calendar_list", json!({ "realm": "mine" })), &keyed(&url, Some("old-token"))).await;
+    assert!(!answered.is_error, "{}", answered.text());
+    assert_eq!(seen.lock().unwrap().as_slice(), ["agency-key", "old-token"]);
+  }
+}
+
+#[tokio::test]
+async fn a_service_that_takes_the_key_is_asked_once_and_never_under_the_old_token() {
+  let (url, seen) = picky(&["agency-key"], StatusCode::FORBIDDEN).await;
+  let answered =
+    answer(&handed("calendar_list", json!({ "realm": "mine" })), &keyed(&url, Some("old-token"))).await;
+  assert!(!answered.is_error, "{}", answered.text());
+  assert_eq!(seen.lock().unwrap().as_slice(), ["agency-key"]);
+}
+
+#[tokio::test]
+async fn a_service_that_refuses_both_is_asked_twice_and_its_refusal_stands_and_with_no_old_token_once() {
+  let (url, seen) = picky(&[], StatusCode::FORBIDDEN).await;
+  let answered =
+    answer(&handed("calendar_list", json!({ "realm": "mine" })), &keyed(&url, Some("old-token"))).await;
+  assert!(answered.is_error);
+  assert!(answered.text().contains("unauthorized"), "{}", answered.text());
+  assert_eq!(seen.lock().unwrap().as_slice(), ["agency-key", "old-token"]);
+  for credential in ["agency-key", "old-token"] {
+    assert!(!answered.text().contains(credential), "{}", answered.text());
+  }
+
+  let (url, seen) = picky(&[], StatusCode::UNAUTHORIZED).await;
+  let answered = answer(&handed("calendar_list", json!({ "realm": "mine" })), &keyed(&url, None)).await;
+  assert!(answered.is_error);
+  assert_eq!(seen.lock().unwrap().as_slice(), ["agency-key"]);
+}
+
+#[test]
+fn the_old_token_is_kept_beside_the_key_only_where_both_stand_and_differ() {
+  let (root, session) = root_with("both", "http://[::1]:1", Some("old-token"), Some("agency-key"));
+  assert_eq!(service(&session).unwrap().old_token.as_deref(), Some("old-token"));
+  std::fs::remove_dir_all(&root).unwrap();
+  let (root, session) = root_with("same", "http://[::1]:1", Some("agency-key"), Some("agency-key"));
+  assert_eq!(service(&session).unwrap().old_token, None);
+  std::fs::remove_dir_all(&root).unwrap();
+  let (root, session) = root_with("tokenonly", "http://[::1]:1", Some("old-token"), None);
+  assert_eq!(service(&session).unwrap().old_token, None);
   std::fs::remove_dir_all(root).unwrap();
 }
