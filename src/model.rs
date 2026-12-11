@@ -8,7 +8,7 @@ use chrono::{Datelike, Duration, Local, LocalResult, Months, NaiveDate, NaiveDat
 use serde::{Deserialize, Serialize};
 
 use crate::error::ApiError;
-use crate::wire::{Calendar, Color, Event, Realm, Repeat, Schedule, ScheduleWrite, Source, Tell, Writers};
+use crate::wire::{Calendar, Color, Event, Realm, Repeat, Schedule, ScheduleWrite, Source};
 
 /// The labels of a memory: the caller's own metadata.
 pub type Labels = BTreeMap<String, String>;
