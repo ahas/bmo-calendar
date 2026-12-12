@@ -161,7 +161,6 @@ impl Peers {
       Some(_) => {
         let own = object.split_once('/').map_or("", |(own, _)| own);
         self.declared_gives(&service, "act_for", &format!("{own}/user:*"))
-          && self.declared_gives(&service, relation, object)
           && self.declared_gives("user:*", relation, object)
       }
     };

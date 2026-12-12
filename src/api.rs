@@ -136,8 +136,9 @@ pub(crate) fn credential(app: &App, headers: &HeaderMap) -> Answer<Credential> {
   })
 }
 
-/// Whether the unit a key belongs to holds a relation on an object, for the person where one is named, as the
-/// account service answers; a service that does not answer is the request's fault, and never a yes.
+/// Whether the unit a key belongs to holds a relation on an object, as the account service answers; where a person
+/// is named, the unit holds it of its own, acts for them, and they hold it. A service that does not answer is the
+/// request's fault, and never a yes.
 pub(crate) async fn key_holds(
   app: &App,
   key: &str,
@@ -146,11 +147,18 @@ pub(crate) async fn key_holds(
   person: Option<&str>,
 ) -> Answer<bool> {
   let person = person.map(|person| format!("user:{person}"));
-  peers::caller_holds(&app.http, &app.settings, key, relation, object, person.as_deref())
-    .await
-    .map_err(|fault| {
-      ApiError::access_unchecked(format!("The account service did not answer a caller check: {fault}"))
-    })
+  let asked = |person| peers::caller_holds(&app.http, &app.settings, key, relation, object, person);
+  let held = match person.as_deref() {
+    None => asked(None).await,
+    // The person's own check never reads the unit's line, so the unit's is asked beside it.
+    Some(person) => {
+      let (own, acting) = tokio::join!(asked(None), asked(Some(person)));
+      own.and_then(|own| Ok(acting? && own))
+    }
+  };
+  held.map_err(|fault| {
+    ApiError::access_unchecked(format!("The account service did not answer a caller check: {fault}"))
+  })
 }
 
 /// The refusal of a key that holds nothing of what the call needs.

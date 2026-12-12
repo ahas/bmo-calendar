@@ -223,3 +223,18 @@ async fn a_key_the_account_service_cannot_judge_is_never_let_in() {
   assert_eq!(status, 200);
   service.stop().await;
 }
+
+#[tokio::test]
+async fn acting_for_a_person_gives_a_unit_nothing_its_own_lines_do_not_give() {
+  let (service, stand) = declared().await;
+  // A unit let act for people, with no line of its own on the screens.
+  stand.peers.lock().unwrap().declared.push((
+    "agent-b".to_owned(),
+    vec![json!({ "subject": "service:agent-b", "relation": "act_for", "object": "calendar/user:*" })],
+  ));
+
+  let answer =
+    keyed(&service, KEY_OTHER, Method::GET, "/mine/calendars", &[("Owner-Key", "2")], None).await;
+  assert!(forbidden(&answer), "{answer:?}");
+  service.stop().await;
+}
