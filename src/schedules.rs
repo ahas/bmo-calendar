@@ -1,5 +1,5 @@
 //! The sources and the schedules other units push (`docs/api.md`, 「Sources and schedules」): a unit's
-//! writes under its own source, by the service token alone, the sources kept in the platform's own brain and
+//! writes under its own source, by its key or the service token, the sources kept in the platform's own brain and
 //! each schedule in the brain of the company it names, and the reads of them for both realms. A source is
 //! data: nothing here tells one source from another.
 
@@ -50,14 +50,14 @@ pub fn routes() -> Router<Served> {
 // ---------------------------------------------------------------------------------------------------------
 // The brains, as these routes read and write them
 
-/// The writes are the units' own: the service token's alone.
-async fn service_only(app: &App, headers: &HeaderMap, source: &str) -> Answer<()> {
+/// The writes are the units' own: a key holding `editor` on the source, or the service token.
+async fn units_only(app: &App, headers: &HeaderMap, source: &str) -> Answer<()> {
   unit_calls(
     app,
     headers,
     relations::EDITOR,
     &relations::source_object(source),
-    ApiError::forbidden("Sources and schedules are written by the service token alone.")
+    ApiError::forbidden("Sources and schedules are written by the unit that pushes them, never by the console.")
       .who_may(
         "the service token, or a key holding `editor` on the sources, for the unit that pushes the source",
       )
@@ -288,7 +288,7 @@ async fn put_source(
   bytes: Bytes,
 ) -> Answer<Response> {
   let app = &served.app;
-  service_only(app, &headers, &source).await?;
+  units_only(app, &headers, &source).await?;
   let source = checked_id(&source, "source id")?;
   let given: SourceWrite = body(&bytes)?;
   let name = one_line(&given.name, "name")?;
@@ -313,7 +313,7 @@ async fn put_one(
   bytes: Bytes,
 ) -> Answer<Response> {
   let app = &served.app;
-  service_only(app, &headers, &source).await?;
+  units_only(app, &headers, &source).await?;
   let source = checked_id(&source, "source id")?;
   let item = checked_id(&item, "item id")?;
   let write: ScheduleWrite = body(&bytes)?;
@@ -334,7 +334,7 @@ async fn remove_one(
   Path((source, item)): Path<(String, String)>,
 ) -> Answer<StatusCode> {
   let app = &served.app;
-  service_only(app, &headers, &source).await?;
+  units_only(app, &headers, &source).await?;
   let source = checked_id(&source, "source id")?;
   let item = checked_id(&item, "item id")?;
   if let Some(reason) = app.unready() {
@@ -354,7 +354,7 @@ async fn put_set(
   bytes: Bytes,
 ) -> Answer<Json<Reconciled>> {
   let app = &served.app;
-  service_only(app, &headers, &source).await?;
+  units_only(app, &headers, &source).await?;
   let source = checked_id(&source, "source id")?;
   let set: ScheduleSet = body(&bytes)?;
   let mut named = BTreeSet::new();
@@ -404,6 +404,15 @@ async fn list_sources(
   let app = &served.app;
   let given = query(given)?;
   let asked = asked(app, &headers, &realm, Named::of(given.account, given.holder_name, None)).await?;
+  if let Some(account) = asked.account.as_deref()
+    && !relations::holds_any(app, Some(account), &[relations::VIEWER], relations::SOURCES).await?
+  {
+    return Err(
+      ApiError::forbidden("The account named holds no relation to read the sources.")
+        .who_may("every signed-in person, by the unit's relations")
+        .next("Call with the key of a person the account service knows."),
+    );
+  }
   app.realm(&RealmKey::Platform, false).await?;
   let mut sources: Vec<Source> = sources(app)?
     .iter()

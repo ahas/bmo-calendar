@@ -103,6 +103,8 @@ pub fn account_object(account: &str) -> String {
 /// The routes the screens and the tool call, as the person a key acts for: every signed-in person holds them, and
 /// what a person then reaches is judged on the realms, calendars and events themselves.
 pub const SCREENS: &str = "calendar/screen:*";
+/// Every source the units push, which a person reads.
+pub const SOURCES: &str = "calendar/source:*";
 /// The console's own standing: a key that holds it is the console, whose screens the face guards.
 pub const CONSOLE: &str = "calendar/console:root";
 /// A source of schedules another unit pushes, by the id the unit pushes it under.

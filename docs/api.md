@@ -174,10 +174,10 @@ calendar's code names no unit, and treats every source alike.
 
 | Method | Path | Does |
 |---|---|---|
-| PUT | `/sources/{sourceId}` | Service token only: the source's `name` and `color` (where none is given, the one it has, else `secondary`) — 201 made, 200 otherwise |
-| PUT | `/sources/{sourceId}/schedules/{itemId}` | Service token only: writes or changes one schedule — 201 made, 200 otherwise |
-| DELETE | `/sources/{sourceId}/schedules/{itemId}` | Service token only: removes one schedule — 204, also where none stands |
-| PUT | `/sources/{sourceId}/schedules` | Service token only: the source's whole set, `{items}` — 200, `written`, `unchanged`, `removed` (counts) |
+| PUT | `/sources/{sourceId}` | The service token, or a key holding `editor` on the source: the source's `name` and `color` (where none is given, the one it has, else `secondary`) — 201 made, 200 otherwise |
+| PUT | `/sources/{sourceId}/schedules/{itemId}` | The service token, or a key holding `editor` on the source: writes or changes one schedule — 201 made, 200 otherwise |
+| DELETE | `/sources/{sourceId}/schedules/{itemId}` | The service token, or a key holding `editor` on the source: removes one schedule — 204, also where none stands |
+| PUT | `/sources/{sourceId}/schedules` | The service token, or a key holding `editor` on the source: the source's whole set, `{items}` — 200, `written`, `unchanged`, `removed` (counts) |
 | GET | `/{realm}/sources` | Every source, the caller's `hidden` mark for the realm on each, oldest first — `{items, more}` |
 | PATCH | `/{realm}/sources/{sourceId}` | `hidden` — 200 |
 | GET | `/{realm}/schedules?start=&end=` | The schedules overlapping the span (local ISO datetimes, at most 92 days), by start — `{items, more}` |
@@ -212,9 +212,10 @@ calendar's code names no unit, and treats every source alike.
   name is removed, and the rest is left as it is. An empty set removes every schedule of the source. One
   source's writes are made one at a time, so two sets never interleave. A set the brain fails part way
   through answers 502 and keeps what was written; the same set sent again finishes it.
-- **Who writes.** The writes are the service token's, the units' own credential (`env/calendar.env`,
-  「The tool」); a console call to one is 403 `forbidden`.
-- **Who reads.** Every console reader reads every source. In the `organization` realm a read answers every
+- **Who writes.** The unit that pushes a source writes it, under its own key holding `editor` on
+  `calendar/source:<sourceId>` or under the service token (`env/calendar.env`, 「The tool」); a console call to one
+  is 403 `forbidden`.
+- **Who reads.** Every person reads every source, by `viewer` on `calendar/source:*`. In the `organization` realm a read answers every
   schedule of the company but the private ones (「Companies」); in the `mine` realm only the schedules of the
   account's own company whose `assignee` is the account, private or not (「Realms」), so a private schedule is read
   by its assignee alone. `hidden` is the caller's own for the realm in the path, as a
@@ -298,7 +299,7 @@ A company's resources and their bookings (`docs/design.md`, 「Resources and boo
 | Method | Path | Does |
 |---|---|---|
 | GET | `/{realm}/alarms?from=&to=` | The alarm moments in the span (epoch ms, at most 92 days), by moment — `{items, more}`, each `realm`, `eventId`, `occurrence`, `at`, `told` |
-| POST | `/beats` | Service token only (403 `forbidden` to the console): runs one beat now (the minute's work: tell what is due) — 200, `told`, each alarm told: `realm`, `company` (null in the `mine` realm), `eventId`, `occurrence`, `at`, `lateMs`, `rooms`; and `bookings`, each booking telling made: `company`, `bookingId`, `kind`, `rooms` |
+| POST | `/beats` | The service token, or a key holding `editor` on `calendar/beat:root` (403 `forbidden` to the console): runs one beat now (the minute's work: tell what is due) — 200, `told`, each alarm told: `realm`, `company` (null in the `mine` realm), `eventId`, `occurrence`, `at`, `lateMs`, `rooms`; and `bookings`, each booking telling made: `company`, `bookingId`, `kind`, `rooms` |
 
 The beat runs every minute on the service's own clock and once at start. It tells each due alarm once, and
 each booking telling not yet told (「Resources and bookings」):
@@ -323,8 +324,8 @@ telling the receiver refuses or does not answer keeps no mark, and the next beat
 ## A person's Outlook day
 
 One day of the Outlook calendar of the person a tool session serves, read on that person's own node
-(`docs/design.md`, 「A person's Outlook day」). The service token alone calls it; the console's credential is 403
-`forbidden`.
+(`docs/design.md`, 「A person's Outlook day」). The service token, or a unit's key holding `viewer` on
+`calendar/outlook:*`, calls it; the console's credential is 403 `forbidden`.
 
 | Method | Path | Does |
 |---|---|---|

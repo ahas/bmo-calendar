@@ -2074,7 +2074,7 @@
     },
     "securitySchemes": {
       "bearer": {
-        "description": "The service token, or the console's credential with the reader's Owner-Key; the console bundle's routes take the console's credential alone.",
+        "description": "The service token, a unit's key, or the console's credential with the reader's Owner-Key; the console bundle's routes take the console's credential alone.",
         "scheme": "bearer",
         "type": "http"
       }
@@ -2298,7 +2298,7 @@
             "description": "`not-ready`: the service has not read the brain and moved it into companies yet"
           }
         },
-        "summary": "Run one beat now: tell every alarm due and every booking telling not yet made, once each. The service token alone.",
+        "summary": "Run one beat now: tell every alarm due and every booking telling not yet made, once each. The service token, or a unit's key holding `editor` on the beat.",
         "tags": [
           "alarms"
         ],
@@ -2980,7 +2980,7 @@
             "description": "`not-ready`: the service has not read the brain and moved it into companies yet"
           }
         },
-        "summary": "Name and colour a source, every account's hidden mark kept. The service token alone.",
+        "summary": "Name and colour a source, every account's hidden mark kept. The service token, or a unit's key holding `editor` on the source.",
         "tags": [
           "sources"
         ],
@@ -3089,7 +3089,7 @@
             "description": "`not-ready`: the service has not read the brain and moved it into companies yet"
           }
         },
-        "summary": "A source's whole set: each item that differs written, each standing one the set does not name removed. The service token alone.",
+        "summary": "A source's whole set: each item that differs written, each standing one the set does not name removed. The service token, or a unit's key holding `editor` on the source.",
         "tags": [
           "sources"
         ],
@@ -3181,7 +3181,7 @@
             "description": "`not-ready`: the service has not read the brain and moved it into companies yet"
           }
         },
-        "summary": "Remove one schedule of a source; one that does not stand is no failure. The service token alone.",
+        "summary": "Remove one schedule of a source; one that does not stand is no failure. The service token, or a unit's key holding `editor` on the source.",
         "tags": [
           "sources"
         ],
@@ -3307,7 +3307,7 @@
             "description": "`not-ready`: the service has not read the brain and moved it into companies yet"
           }
         },
-        "summary": "Write or change one schedule of a source, the source made where none stands. The service token alone.",
+        "summary": "Write or change one schedule of a source, the source made where none stands. The service token, or a unit's key holding `editor` on the source.",
         "tags": [
           "sources"
         ],

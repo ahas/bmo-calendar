@@ -356,3 +356,19 @@ async fn a_private_schedule_stands_in_its_assignees_own_realm_alone() {
     assert_eq!((status, refusal["code"].as_str()), (400, Some("bad-request")), "{field}");
   }
 }
+
+#[tokio::test]
+async fn a_person_reads_the_sources_by_the_declared_line_alone() {
+  let service = Service::fresh().await;
+  let asked = || service.console(Method::GET, "/mine/sources", "2", None);
+
+  assert_eq!(asked().await.0, 200);
+
+  service.stand.peers.lock().unwrap().relations.remove(&(
+    "user:*".to_owned(),
+    "viewer".to_owned(),
+    "calendar/source:*".to_owned(),
+  ));
+
+  assert_eq!(asked().await.0, 403);
+}

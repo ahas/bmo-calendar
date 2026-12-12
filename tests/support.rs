@@ -578,7 +578,7 @@ fn subject_set(subject: &str) -> Vec<String> {
     if unit_of(account).is_none() && account != NO_COMPANY {
       return Vec::new();
     }
-    let mut set = vec![subject.to_owned()];
+    let mut set = vec![subject.to_owned(), "user:*".to_owned()];
     set.extend(
       unit_of(account)
         .map(units_up)
@@ -892,6 +892,8 @@ pub async fn stand() -> Stand {
       (MEMBER_WITH_ROOM.to_owned(), vec![MEMBER_ROOM]),
     ]),
     private_rooms: BTreeMap::from([(OWNER_ROOM, 1), (MEMBER_ROOM, 2)]),
+    // The declared line a person's read of the sources stands on.
+    relations: BTreeSet::from([("user:*".to_owned(), "viewer".to_owned(), "calendar/source:*".to_owned())]),
     keys: [
       (KEY_WEB, "web"),
       (KEY_AGENCY, "agency"),

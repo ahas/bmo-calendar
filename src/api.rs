@@ -1209,7 +1209,7 @@ async fn beats(State(served): State<Served>, headers: HeaderMap) -> Answer<Json<
     &headers,
     relations::EDITOR,
     relations::BEAT,
-    ApiError::forbidden("A beat is run by the service token alone.")
+    ApiError::forbidden("A beat is run by a unit or the service token, never by the console.")
       .who_may("the service token, or a key holding `editor` on the beat")
       .next("Leave the beat to the deployment's minute schedule."),
   )
