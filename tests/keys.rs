@@ -169,6 +169,29 @@ async fn only_the_console_key_removes_what_an_account_keeps() {
 }
 
 #[tokio::test]
+async fn a_removal_under_a_key_naming_a_person_asks_that_the_unit_acts_for_them() {
+  let (service, stand) = declared().await;
+  let person = [("Owner-Key", "1")];
+  let counted = || keyed(&service, KEY_OTHER, Method::GET, "/accounts/2/removal", &person, None);
+  // A unit given the removals by its own line, and no leave to act for anyone.
+  stand.peers.lock().unwrap().declared.push((
+    "agent-b".to_owned(),
+    vec![json!({ "subject": "service:agent-b", "relation": "editor", "object": "calendar/removal:*" })],
+  ));
+
+  assert!(forbidden(&counted().await));
+  stand.peers.lock().unwrap().declared.push((
+    "agent-b".to_owned(),
+    vec![json!({ "subject": "service:agent-b", "relation": "act_for", "object": "calendar/user:*" })],
+  ));
+  assert_eq!(counted().await.0, 200);
+  // The console's key holds both, by the unit's own design.
+  let (status, answer) = keyed(&service, KEY_WEB, Method::GET, "/accounts/2/removal", &person, None).await;
+  assert_eq!(status, 200, "{answer}");
+  service.stop().await;
+}
+
+#[tokio::test]
 async fn a_persons_outlook_day_is_read_through_the_tool_hosts_key_alone() {
   let stand = stand().await;
   {

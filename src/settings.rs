@@ -49,7 +49,7 @@ pub struct Outlook {
 pub struct Server {
   /// Where the service answers.
   pub listen: SocketAddr,
-  /// The service token; an empty one lets no caller in.
+  /// The service token; an empty one lets no caller in on it, and units call under their own keys.
   pub token: String,
   /// The data root; the deployment's conventional one under the home where empty.
   pub data_root: PathBuf,
@@ -58,7 +58,7 @@ pub struct Server {
 /// The console bundle and the console's credential.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Console {
-  /// The console's credential; an empty one reaches nothing.
+  /// The console's credential; with an empty one no console face is served.
   pub token: String,
   /// The bundle's built folder; a relative one is read from where the process starts.
   pub folder: PathBuf,

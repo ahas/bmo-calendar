@@ -9,7 +9,7 @@ use axum::routing::{delete, get};
 use axum::{Json, Router};
 use std::collections::BTreeMap;
 
-use crate::api::{Answer, Credential, Served, credential, key_holds, key_refused, reader};
+use crate::api::{Answer, Credential, Served, credential, header_text, key_holds, key_refused, reader};
 use crate::app::App;
 use crate::cache::RealmKey;
 use crate::error::ApiError;
@@ -26,16 +26,22 @@ pub fn routes() -> Router<Served> {
 }
 
 /// The service token, a key holding `relation` on the removals, or the console credential whose reader the
-/// relation store gives `admin` on the platform's root; anyone else is refused.
+/// relation store gives `admin` on the platform's root; anyone else is refused. Nobody holds the removals
+/// themselves, so a key call that names a person in `Owner-Key` also asks the unit's `act_for` on that person.
 async fn may_remove(app: &App, headers: &HeaderMap, relation: &str) -> Answer<()> {
   match credential(app, headers)? {
     Credential::Service => return Ok(()),
     Credential::Key(key) => {
-      return if key_holds(app, &key, relation, relations::REMOVALS, None).await? {
-        Ok(())
-      } else {
-        Err(key_refused(&format!("{relation} on {}", relations::REMOVALS)))
-      };
+      if !key_holds(app, &key, relation, relations::REMOVALS, None).await? {
+        return Err(key_refused(&format!("{relation} on {}", relations::REMOVALS)));
+      }
+      if let Some(person) = header_text(headers, "owner-key") {
+        let object = relations::person_object(person);
+        if !key_holds(app, &key, relations::ACT_FOR, &object, None).await? {
+          return Err(key_refused(&format!("{} on {object}", relations::ACT_FOR)));
+        }
+      }
+      return Ok(());
     }
     Credential::Console => {}
   }
@@ -45,7 +51,10 @@ async fn may_remove(app: &App, headers: &HeaderMap, relation: &str) -> Answer<()
   }
   Err(
     ApiError::forbidden("A removal is for those who govern the platform.")
-      .who_may("those the account service's relations let govern the platform, and the service token")
+      .who_may(
+        "those the account service's relations let govern the platform, the service token, and a unit's key the \
+         relations give the removals",
+      )
       .next("Ask one of the platform's administrators to remove it."),
   )
 }

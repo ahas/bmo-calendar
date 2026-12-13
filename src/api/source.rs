@@ -1,5 +1,5 @@
 //! The calendar as a project's source (`docs/api.md`, 「As a project's source」): the three reads bmo-project's
-//! source contract asks, each for the reader `Owner-Key` names on a service-token call, over the events that reader
+//! source contract asks, each for the reader `Owner-Key` names on a service-token or unit-key call, over the events that reader
 //! reads — their own realm's and their company's.
 
 use axum::Router;
@@ -40,9 +40,11 @@ async fn reader(served: &Served, headers: &HeaderMap) -> Answer<String> {
   let credential = credential(&served.app, headers)?;
   if credential == Credential::Console {
     return Err(
-      ApiError::forbidden("A project source read takes the service token.")
-        .who_may("bmo-project, with the service token or a key")
-        .next("Call with the service token and the reader in Owner-Key."),
+      ApiError::forbidden(
+        "A project source read takes the service token or a unit's key, never the console's.",
+      )
+      .who_may("the service token, or a key holding the screens for the reader")
+      .next("Call with the service token or the unit's key, and the reader in Owner-Key."),
     );
   }
   let reader = header_text(headers, "owner-key")

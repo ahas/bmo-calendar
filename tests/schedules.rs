@@ -361,8 +361,11 @@ async fn a_private_schedule_stands_in_its_assignees_own_realm_alone() {
 async fn a_person_reads_the_sources_by_the_declared_line_alone() {
   let service = Service::fresh().await;
   let asked = || service.console(Method::GET, "/mine/sources", "2", None);
+  let span = "/mine/schedules?start=2026-03-01T00:00:00&end=2026-03-02T00:00:00";
+  let pushed = || service.console(Method::GET, span, "2", None);
 
   assert_eq!(asked().await.0, 200);
+  assert_eq!(pushed().await.0, 200);
 
   service.stand.peers.lock().unwrap().relations.remove(&(
     "user:*".to_owned(),
@@ -371,4 +374,5 @@ async fn a_person_reads_the_sources_by_the_declared_line_alone() {
   ));
 
   assert_eq!(asked().await.0, 403);
+  assert_eq!(pushed().await.0, 403);
 }

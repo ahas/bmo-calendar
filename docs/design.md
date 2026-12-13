@@ -49,8 +49,8 @@ and a console call is taken for the account its owner key names, with no role re
   organization calendar, keeping resources) `admin`. Setting or retiring a calendar is `owner` or `admin` on
   it; adding an event is `editor` or `member` on its calendar, changing one `editor` on the calendar or
   `owner` on the event; deciding a booking is `editor` on its resource, changing one `owner` on it or
-  `editor` on its resource. Removing an account or a company is the service token's, or `admin` on
-  `platform:root`. The store gives `admin` to the platform's administrators and to the heads of the units
+  `editor` on its resource. Removing an account or a company is the service token's, a unit's whose key the
+  calendar's design gives the removals, or `admin` on `platform:root`'s. The store gives `admin` to the platform's administrators and to the heads of the units
   above an owner; the calendar asks nothing about them.
 - **Unanswered is refused.** A check the store does not answer refuses the call (`access-unchecked`).
 - **Once at start** every calendar, event, resource and booking standing in the brain has its relations
@@ -294,10 +294,10 @@ flowchart TD
   Outlook signed in on a common machine is another person's until the account itself names the node; the node
   service judges again, on every run, that the account is among the node's owners.
 - **Whom the node and the page token are asked for.** The account itself, the deployment's own account included.
-- **Only through the node service's runs.** The read is one PowerShell command run on the node as the calendar,
-  a caller of the node service with a token of its own (the node service's `docs/api.md`, 「Runs」): the node's
-  `callers` must name the calendar, and the node service itself refuses a node whose owners do not hold the
-  account. The command takes its day through its environment, never through its text.
+- **Only through the node service's runs.** The read is one PowerShell command run on the node as the calendar
+  (the node service's `docs/api.md`, 「Runs」), under its key, which the node service judges by its relations, or
+  as a caller with a token of its own, which the node's `callers` must name; either way the node service itself
+  refuses a node whose owners do not hold the account. The command takes its day through its environment, never through its text.
 - **The first road: the running Outlook.** Where the classic Outlook process runs on the node, the command attaches
   to it over COM, in the person's interactive session the node's shell runs in, and reads the default calendar's
   items of the day, their repeats unfolded. Where no Outlook process runs, COM is not touched, since asking COM

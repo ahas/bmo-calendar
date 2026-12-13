@@ -153,7 +153,9 @@ async fn outlook_day(
   if !caller.service {
     return Err(
       ApiError::forbidden("A person's Outlook day is read through the tool alone.")
-        .who_may("the service token, for a supervisor's tool")
+        .who_may(
+          "the service token, or a key holding `viewer` on the Outlook days, for a supervisor's tool",
+        )
         .next("Read the day through the calendar_outlook_day tool."),
     );
   }

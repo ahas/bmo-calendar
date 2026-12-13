@@ -4,7 +4,8 @@
 [server]
 # Where the service answers, as host:port.
 listen = "127.0.0.1:13127"
-# The service token every caller but the console presents. A deployment names its own; empty lets no one in.
+# The service token, which a caller with no key of its own presents. A deployment names its own; empty lets no one
+# in on it.
 token = ""
 # The data root whose env/ the peers' addresses and tokens are read from, and under which `tool-env` writes
 # env/calendar.env; the deployment's conventional one under the home where empty.
@@ -12,7 +13,7 @@ data_root = ""
 
 # The console bundle the service serves (docs/api.md, 「Console」).
 [console]
-# The console's credential; empty, the console reaches nothing.
+# The console's credential; empty, no console face is served.
 token = ""
 # The bundle's built folder, which `bun run bundle` writes inside client/; a relative one is read from where the
 # process starts, a deployment's release.

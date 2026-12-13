@@ -1,6 +1,6 @@
 //! The console face the service serves (`docs/api.md`, 「Console」), through bmo-chat's `bmo-console-face`: the
 //! calendar's declaration of the manifest fields it decides, over the bundle build's folder, guarded by the
-//! console's credential.
+//! console's credential or the console's key.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -31,7 +31,13 @@ impl Console for KeyedConsole {
   async fn admits(&self, key: &str, _call: &Call<'_>) -> bool {
     key_holds(&self.app, key, relations::EDITOR, relations::CONSOLE, None)
       .await
-      .unwrap_or(false)
+      .unwrap_or_else(|why| {
+        eprintln!(
+          "bmo-calendar: a key on the console face was not judged, so it is refused: {}",
+          why.error
+        );
+        false
+      })
   }
 }
 

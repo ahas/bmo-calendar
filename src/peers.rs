@@ -221,10 +221,11 @@ pub fn node(settings: &Settings) -> Result<Reach, CallFault> {
     .map(|reach| under_key(settings, reach))
 }
 
-/// The optional page-token service, with the calendar's own caller token there: the settings' alone, and none where
-/// they name no address, so the Graph road does not stand.
+/// The optional page-token service, called under the unit's key with the calendar's own caller token there behind
+/// it: the settings' alone, and none where they name no address, so the Graph road does not stand.
 pub fn page_tokens(settings: &Settings) -> Result<Reach, CallFault> {
   named("page-token service", &settings.page_tokens)
+    .map(|reach| under_key(settings, reach))
     .ok_or_else(|| CallFault::Broken("no page-token service is named in the settings".into()))
 }
 

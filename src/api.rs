@@ -1,4 +1,4 @@
-//! The routes (`docs/api.md`): who calls (the service token or the console's credential with the reader's key), the realms, the calendars, the events, the alarms, the beat, the event stream, the console face
+//! The routes (`docs/api.md`): who calls (the service token, a unit's key, or the console's credential with the reader's key), the realms, the calendars, the events, the alarms, the beat, the event stream, the console face
 //! and the health; the sources and schedules other units push stand in their own module.
 
 mod source;
@@ -89,11 +89,12 @@ pub fn router(served: Served) -> Router {
 /// Who calls.
 #[derive(Clone, Debug)]
 pub(crate) struct Caller {
-  /// The service token's caller, rather than the console's.
+  /// A caller of its own account naming, on the service token or on a unit's key with no `Owner-Key`, rather
+  /// than a reader's.
   pub(crate) service: bool,
-  /// The account the call names: the reader's key, or the service token's `account`.
+  /// The account the call names: the reader's key, or the `account` of a service call.
   pub(crate) key: Option<String>,
-  /// The tool session's holder a service-token call names.
+  /// The tool session's holder a service call names.
   pub(crate) holder: Option<String>,
   /// The key the call is made under, where it is a unit's own and no token: the account service answers for it
   /// the person the call acts for, once that person is known.
@@ -275,7 +276,7 @@ pub(crate) async fn account_of(app: &App, caller: &Caller) -> Answer<Option<Stri
     Some(account) => Ok(Some(account)),
     None => Err(
       ApiError::no_account(format!("The supervisor {holder} has no account of its own to act for."))
-        .who_may("the service token, for a holder of an account")
+        .who_may("the service token or a unit's key, for a holder of an account")
         .next("Have the supervisor's owner account registered in the console, or name the account."),
     ),
   }

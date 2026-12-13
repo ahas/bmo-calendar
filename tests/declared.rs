@@ -171,6 +171,7 @@ async fn the_units_it_calls_are_called_under_the_units_key() {
     peers::receiver(&files),
     peers::agency(&files),
     peers::node(&files),
+    peers::page_tokens(&files),
   ]
   .map(|reach| reach.unwrap().token);
   keep_key(&folder, OWN_KEY);
@@ -179,6 +180,7 @@ async fn the_units_it_calls_are_called_under_the_units_key() {
     peers::receiver(&files),
     peers::agency(&files),
     peers::node(&files),
+    peers::page_tokens(&files),
   ];
   for (reach, old) in after.into_iter().zip(before) {
     let reach = reach.unwrap();
@@ -190,7 +192,4 @@ async fn the_units_it_calls_are_called_under_the_units_key() {
   let accounts = peers::accounts(&files).unwrap();
   assert_eq!((accounts.token.as_str(), accounts.key.as_deref()), ("peer-token", Some(OWN_KEY)));
   assert_eq!(accounts.old_token, None);
-  // A service outside the migrated set keeps its own token.
-  let page_tokens = peers::page_tokens(&files).unwrap();
-  assert_eq!((page_tokens.token.as_str(), page_tokens.old_token), ("calendar-caller-token", None));
 }

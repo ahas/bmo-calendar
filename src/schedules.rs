@@ -57,11 +57,11 @@ async fn units_only(app: &App, headers: &HeaderMap, source: &str) -> Answer<()> 
     headers,
     relations::EDITOR,
     &relations::source_object(source),
-    ApiError::forbidden("Sources and schedules are written by the unit that pushes them, never by the console.")
-      .who_may(
-        "the service token, or a key holding `editor` on the sources, for the unit that pushes the source",
-      )
-      .next("Read the schedules, and change a source in the unit that pushes it."),
+    ApiError::forbidden(
+      "Sources and schedules are written by the unit that pushes them, never by the console.",
+    )
+    .who_may("the service token, or a key holding `editor` on the source, for the unit that pushes it")
+    .next("Read the schedules, and change a source in the unit that pushes it."),
   )
   .await
 }
@@ -273,6 +273,21 @@ fn schedule_read(memory: &Memory, realm: Realm, kept: &RealmKey, reader: Option<
   schedule_of(memory, realm, kept.company().unwrap_or_default(), reader)
 }
 
+/// The sources and what they push are read by a person the relation store gives `viewer` on them; a call naming
+/// no account asks nothing, as it reads no person's.
+async fn reads_sources(app: &App, asked: &Asked) -> Answer<()> {
+  if let Some(account) = asked.account.as_deref()
+    && !relations::holds_any(app, Some(account), &[relations::VIEWER], relations::SOURCES).await?
+  {
+    return Err(
+      ApiError::forbidden("The account named holds no relation to read the sources.")
+        .who_may("every signed-in person, by the unit's relations")
+        .next("Call with the key of a person the account service knows."),
+    );
+  }
+  Ok(())
+}
+
 /// The account a read marks its own schedules for: the account the call acts for.
 fn reader(asked: &Asked) -> Option<&str> {
   asked.account.as_deref()
@@ -404,15 +419,7 @@ async fn list_sources(
   let app = &served.app;
   let given = query(given)?;
   let asked = asked(app, &headers, &realm, Named::of(given.account, given.holder_name, None)).await?;
-  if let Some(account) = asked.account.as_deref()
-    && !relations::holds_any(app, Some(account), &[relations::VIEWER], relations::SOURCES).await?
-  {
-    return Err(
-      ApiError::forbidden("The account named holds no relation to read the sources.")
-        .who_may("every signed-in person, by the unit's relations")
-        .next("Call with the key of a person the account service knows."),
-    );
-  }
+  reads_sources(app, &asked).await?;
   app.realm(&RealmKey::Platform, false).await?;
   let mut sources: Vec<Source> = sources(app)?
     .iter()
@@ -481,6 +488,7 @@ async fn list_schedules(
   let given = query(given)?;
   let asked =
     asked(app, &headers, &realm, Named::of(given.account, given.holder_name, given.company)).await?;
+  reads_sources(app, &asked).await?;
   let (low, high) = span(&given.start, &given.end)?;
   // A reader's own realm shows the schedules assigned to it of its own company alone.
   let kept = match &asked.realm {

@@ -2074,7 +2074,7 @@
     },
     "securitySchemes": {
       "bearer": {
-        "description": "The service token, a unit's key, or the console's credential with the reader's Owner-Key; the console bundle's routes take the console's credential alone.",
+        "description": "The service token, a unit's key, or the console's credential with the reader's Owner-Key; the console bundle's routes take the console's credential or its key alone.",
         "scheme": "bearer",
         "type": "http"
       }
@@ -2153,7 +2153,7 @@
             "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
           }
         },
-        "summary": "Let the account's own realm go for good: its brain, its told marks and what the calendar holds of it.",
+        "summary": "Let the account's own realm go for good: its brain, its told marks and what the calendar holds of it. The service token, a unit's key holding `editor` on the removals, or the console's credential for a platform administrator.",
         "tags": [
           "removal"
         ],
@@ -2231,7 +2231,7 @@
             "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
           }
         },
-        "summary": "What removing the account's own realm for good would take now; nothing changes.",
+        "summary": "What removing the account's own realm for good would take now; nothing changes. The service token, a unit's key holding `viewer` on the removals, or the console's credential for a platform administrator.",
         "tags": [
           "removal"
         ],
@@ -2345,7 +2345,7 @@
             "description": "`forbidden`: the token is right but the caller may not do this"
           }
         },
-        "summary": "The console face's manifest, by bmo-ui's console plugin contract, to the console's credential alone.",
+        "summary": "The console face's manifest, by bmo-ui's console plugin contract, to the console alone, on its credential or its key; any other bearer is 401.",
         "tags": [
           "console"
         ],
@@ -2411,7 +2411,7 @@
             "description": "`not-found`: nothing stands at the key the path names"
           }
         },
-        "summary": "A file of the console bundle at the path the manifest names: the words to the console's credential alone, the module, the stylesheet and every other file to it with the manifest's Owner-Role and Owner-Key.",
+        "summary": "A file of the console bundle at the path the manifest names: the words to the console alone, on its credential or its key, the module, the stylesheet and every other file to it with the manifest's Owner-Role and Owner-Key; any other bearer is 401.",
         "tags": [
           "console"
         ],
@@ -2673,7 +2673,7 @@
             "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
           }
         },
-        "summary": "Let a company's organization realm go for good; nothing for a unit below a company.",
+        "summary": "Let a company's organization realm go for good; nothing for a unit below a company. The service token, a unit's key holding `editor` on the removals, or the console's credential for a platform administrator.",
         "tags": [
           "removal"
         ],
@@ -2762,7 +2762,7 @@
             "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
           }
         },
-        "summary": "What removing a company's organization realm for good would take now; zeros for a unit below a company.",
+        "summary": "What removing a company's organization realm for good would take now; zeros for a unit below a company. The service token, a unit's key holding `viewer` on the removals, or the console's credential for a platform administrator.",
         "tags": [
           "removal"
         ],
@@ -2869,7 +2869,7 @@
             "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
           }
         },
-        "summary": "One day of the Outlook calendar of the person a tool session serves, read on that person's own node: from the running Outlook, else from Microsoft Graph with the person's page token.",
+        "summary": "One day of the Outlook calendar of the person a tool session serves, read on that person's own node: from the running Outlook, else from Microsoft Graph with the person's page token. The service token, or a unit's key holding `viewer` on the Outlook days.",
         "tags": [
           "outlook"
         ],

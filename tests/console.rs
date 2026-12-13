@@ -76,9 +76,9 @@ async fn the_served_manifest_is_read_by_the_contract_on_the_vendored_release() {
   assert_eq!(read["layer"], layer.as_str());
   assert_eq!(read["name"], "calendar");
 
-  // The face is guarded by the console's credential, not the service's own token, which is no key the account
-  // service holds for the console.
-  assert_eq!(fetch(&service, "/console-manifest", TOKEN, &[]).await.0, 403);
+  // The face is guarded by the console's credential: the service's own token is refused as no credential at all,
+  // which is what a deployment's probe of the face holds it to.
+  assert_eq!(fetch(&service, "/console-manifest", TOKEN, &[]).await.0, 401);
   assert_eq!(service.ask(Method::GET, "/console-manifest", None, &[], None).await.0, 401);
 
   // The words are read for no reader, and name the screen in every locale they hold.

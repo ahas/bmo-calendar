@@ -11,7 +11,7 @@ more}` read with `after` and `limit`. `docs/openapi.json` is generated from the 
 
 The service listens on the loopback at the address `env/calendar.toml` names (`[server] listen`, by
 convention `127.0.0.1:13127`), under `Authorization: Bearer <token>` with the service token
-(`[server] token`). The console reaches it with the console credential (`[console] token`) and the
+(`[server] token`) or a unit's own key (below). The console reaches it with the console credential (`[console] token`) and the
 signed-in reader's owner key, carried as bmo-ui's console plugin contract states (「Console」). A call with no
 credential is 401 `unauthorized`. A console call is taken for the account its `Owner-Key` names
 and for nothing else: one naming no key, which would be nobody's, or a key longer than 200 characters is 403
@@ -23,13 +23,14 @@ A unit may call under its own key instead of a token (`Authorization: Bearer <ke
 holds for it; this unit's own is `env/identity/calendar.token` of the data root). The account service is asked what
 the key holds (`POST /callers/check`), and the call is judged on the unit's own `relations.toml`: a bearer that is
 neither token is a key, and one the account service does not know or does not hold the relation for is 403
-`forbidden`, an account service that does not answer 503 `access-unchecked`, and nothing is let in. A key that
+`forbidden`, an account service that does not answer 503 `access-unchecked`, and nothing is let in; the console
+face's own routes alone answer every bearer they do not admit, the service token among them, 401 `unauthorized`. A key that
 carries `Owner-Key` is the console's reader; any other names the account it acts for as the service token does
 (`account`, or a tool holder), and is let in where the key holds `act_for` on the account's people and the
 person holds `viewer` on `calendar/screen:*`, writing only where the key holds `editor` there. The sources are
 written by a key holding `editor` on `calendar/source:<id>`, a person's Outlook day read by one holding `viewer` on
 `calendar/outlook:*` for the holder's person, a removal counted by one holding `viewer` and made by one holding
-`editor` on `calendar/removal:*`, the beat run by one holding `editor` on `calendar/beat:root`, the health read by
+`editor` on `calendar/removal:*` (one naming a person in `Owner-Key` also asks `act_for` on that person), the beat run by one holding `editor` on `calendar/beat:root`, the health read by
 one holding `viewer` on `calendar/health:root`, the event stream read for nobody by one holding `viewer` on
 `calendar/stream:events`, and the console face's own routes by one holding `editor` on `calendar/console:root`.
 The tokens stand as they did.
@@ -91,8 +92,10 @@ nothing where it names none. A check the store does not answer is 503 `access-un
 
 Deleting an account or an organisation unit for good takes the realm the calendar keeps of it
 (`docs/design.md`, 「Two realms, kept apart」). These routes stand outside the console face's guard: the service
-token reaches them, and the console credential only for a reader the relation store gives `admin` on
-`platform:root`; any other caller is 403 `forbidden`. An account, a unit and a company are their ids as the account service names them, positive decimal
+token reaches them, a unit's key holding `viewer` (to count) or `editor` (to remove) on `calendar/removal:*`, and
+`act_for` on the person its `Owner-Key` names where it names one, and the console credential only for a reader the
+relation store gives `admin` on `platform:root`; any other caller is 403 `forbidden`, a call with no credential 401.
+An account, a unit and a company are their ids as the account service names them, positive decimal
 digits; any other is 400 `bad-request`.
 
 | Method | Path | Does |
@@ -215,7 +218,7 @@ calendar's code names no unit, and treats every source alike.
 - **Who writes.** The unit that pushes a source writes it, under its own key holding `editor` on
   `calendar/source:<sourceId>` or under the service token (`env/calendar.env`, 「The tool」); a console call to one
   is 403 `forbidden`.
-- **Who reads.** Every person reads every source, by `viewer` on `calendar/source:*`. In the `organization` realm a read answers every
+- **Who reads.** Every person reads every source and its schedules, by `viewer` on `calendar/source:*`. In the `organization` realm a read answers every
   schedule of the company but the private ones (「Companies」); in the `mine` realm only the schedules of the
   account's own company whose `assignee` is the account, private or not (「Realms」), so a private schedule is read
   by its assignee alone. `hidden` is the caller's own for the realm in the path, as a
@@ -325,7 +328,7 @@ telling the receiver refuses or does not answer keeps no mark, and the next beat
 
 One day of the Outlook calendar of the person a tool session serves, read on that person's own node
 (`docs/design.md`, 「A person's Outlook day」). The service token, or a unit's key holding `viewer` on
-`calendar/outlook:*`, calls it; the console's credential is 403 `forbidden`.
+`calendar/outlook:*` for the holder's account, calls it; the console's credential is 403 `forbidden`.
 
 | Method | Path | Does |
 |---|---|---|
@@ -355,11 +358,11 @@ One day of the Outlook calendar of the person a tool session serves, read on tha
 ## As a project's source
 
 The calendar answers bmo-project's source contract (bmo-project's `docs/api.md`, 「The source contract」), so a
-project links an event. The three reads stand under `/project-source`, each taking the service token and the
-reader's account in `Owner-Key`, read as the `account` of a call in each realm: they answer the events of the
+project links an event. The three reads stand under `/project-source`, each taking the service token, or a
+unit's key holding `viewer` on `calendar/screen:*` for the reader, and the reader's account in `Owner-Key`, read as the `account` of a call in each realm: they answer the events of the
 reader's own realm and of their company's, as that account reads them, and nothing else. An event's reference is
-its realm and its id, `mine:<id>` or `organization:<id>`, and its one kind is `event`. A console call is refused
-403.
+its realm and its id, `mine:<id>` or `organization:<id>`, and its one kind is `event`. A call on the console
+credential is refused 403.
 
 | Method | Path | Does |
 |---|---|---|
@@ -413,8 +416,9 @@ the change is the whole event's), `alarm.told` (`realm`, `company`, `eventId`, `
 (`company`, `bookingId`, `state`, `title`), `company` null in the `mine` realm. A console reader is given every
 source's events, its own account's `mine` events, its own company's `organization` events and the
 `booking.decided` of its own bookings, and every company's `organization` events where the relation store gives
-it `viewer` on the company, and the platform's own read, naming no key, every event; the service token reads the events of the account it names, and every source's
-alone where it names none. A private schedule's `schedule.changed` is given to its assignee alone, and to the company's readers as
+it `viewer` on the company, and the platform's own read, naming no key, every event; a call on the service token, or
+on a unit's key that names no person and holds no `viewer` on the stream, names no account here and is given the
+sources' events alone. A private schedule's `schedule.changed` is given to its assignee alone, and to the company's readers as
 well where the change makes it private or opens it to the company. The service keeps the events since it started, at most the last 1000, numbered upward from its start's
 moment in milliseconds times 1000; a resume from before them is 410 `gone`. The console refreshes the
 visible span on `event.changed`, `schedule.changed` and `booking.changed`, reads the calendars, sources and
@@ -462,7 +466,7 @@ is a refusal saying so. An answer of the service that lacks a field its line nee
 | What | Route |
 |---|---|
 | the realm's brain, made on first write | brain `GET /brains?accountKey=&agentKey=`, `POST /brains` |
-| the unit's own design | account service `PUT /relations/designed` under the unit's key (`Caller-Key`), the lines of `relations.toml` at the root, declared in the background at every start, again after a pause while the account service does not answer and never again once it refuses; every call to the account service carries the key as `Caller-Key`, and the brain, the receiver, agency and the node service are called with the key as the bearer where the data root holds it; where one of them answers 401 or 403 to the key, the same request is made once more under the token the unit was given for it (settings, or the data root's env files), whose answer stands, and the refusal is said in the journal once for each callee |
+| the unit's own design | account service `PUT /relations/designed` under the unit's key (`Caller-Key`), the lines of `relations.toml` at the root, declared in the background at every start, again after a pause while the account service does not answer and never again once it refuses; every call to the account service carries the key as `Caller-Key`, and the brain, the receiver, agency, the node service and the page-token service are called with the key as the bearer where the data root holds it; where one of them answers 401 or 403 to the key, the same request is made once more under the token the unit was given for it (settings, or the data root's env files), whose answer stands, and the refusal is said in the journal once for each callee |
 | a realm removed for good | brain `DELETE /brains/{brainId}` |
 | calendars, events, sources, schedules, resources, bookings and the move's record read, written, versioned, retired | brain `GET /memories`, `POST /memories`, `POST /memories/{id}/versions`, `PATCH /memories/{id}` |
 | the brain's changes followed | brain `GET /events` (`memory.written`, `memory.moved`, `scope=brain:<id>`) |
@@ -476,8 +480,8 @@ is a refusal saying so. An answer of the service that lacks a field its line nee
 | Outlook offered as a service read on a node | the account service `PUT /node-services/outlook` (`key`, `label` `Outlook`, `nodeProbe`), as the calendar starts and again after a growing wait while it is not taken |
 | which node an account chose for Outlook | receiver `GET /chat/accounts/{account}?via=outlook` (its `node` where `mode` is `node`; a 404 is no choice) |
 | an account's own machine, where it chose no node for Outlook | agency `GET /person-nodes` (each `ownerAccount`, `node`, `own`) |
-| a person's Outlook day read on their node | the node service `POST /nodes/{nodeName}/runs` (`account`, `command`, `shell` `powershell`, `env`), as the caller its own token names |
-| a person's page token | the optional page-token service `POST /page-tokens` (`account` as a number, `scopes` `Calendars.Read`, `Calendars.ReadWrite`, `Calendars.Read.Shared`, `Calendars.ReadWrite.Shared`), as the caller its own token names |
+| a person's Outlook day read on their node | the node service `POST /nodes/{nodeName}/runs` (`account`, `command`, `shell` `powershell`, `env`), under the unit's key, else as the caller its own token names |
+| a person's page token | the optional page-token service `POST /page-tokens` (`account` as a number, `scopes` `Calendars.Read`, `Calendars.ReadWrite`, `Calendars.Read.Shared`, `Calendars.ReadWrite.Shared`), under the unit's key, else as the caller its own token names |
 | a person's day from Microsoft Graph | Graph `GET /me/calendarView` (`startDateTime`, `endDateTime`, the fields read alone, `Prefer: outlook.timezone`), with the person's page token, following `@odata.nextLink` |
 
 The brain's address and token are `BRAIN_ADDRESS` and `BRAIN_TOKEN` from `env/brain.env`; the receiver's
@@ -540,9 +544,9 @@ setting where the binary's place is unknown); then
 | Table | Key | What it is |
 |---|---|---|
 | `server` | `listen` | where the service answers, `host:port` |
-| `server` | `token` | the service token; an empty one lets no caller in |
+| `server` | `token` | the service token; an empty one lets no caller in on it |
 | `server` | `data_root` | the data root whose `env/` the peers' addresses and tokens are read from, and under which `tool-env` writes `env/calendar.env`; empty, the deployment's conventional one under the home, and the start stops naming `server.data_root` where HOME is not set either |
-| `console` | `token` | the console credential; empty, the console reaches nothing |
+| `console` | `token` | the console credential; empty, no console face is served |
 | `console` | `folder` | the console bundle's built folder (`client/dist` where none is set; a relative one read from where the process starts) |
 | `store` | `path` | the SQLite file of the told marks |
 | `calendars` | `mine_name`, `organization_name` | the names of the calendar a realm is given when it holds none |

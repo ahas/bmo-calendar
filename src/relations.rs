@@ -29,6 +29,8 @@ pub const VIEWER: &str = "viewer";
 pub const MEMBER: &str = "member";
 /// Governing a thing: the store gives it to the platform administrators and to the heads above its owner.
 pub const ADMIN: &str = "admin";
+/// Calling for a person: a unit's alone, asked where a call under its key names one on a route no person holds.
+pub const ACT_FOR: &str = "act_for";
 
 /// The platform's root, on which the store answers `admin` for a platform administrator.
 pub const PLATFORM_ROOT: &str = "platform:root";
@@ -95,6 +97,11 @@ pub fn unit(company: &str) -> Option<String> {
 /// An account's own realm.
 pub fn account_object(account: &str) -> String {
   format!("calendar/account:{account}")
+}
+
+/// The person a unit acts for, as its `act_for` is asked.
+pub fn person_object(account: &str) -> String {
+  format!("calendar/user:{account}")
 }
 
 // The objects a call's key is judged on, one per class of route; the unit's own design gives them
