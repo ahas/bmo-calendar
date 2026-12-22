@@ -57,7 +57,7 @@ pub const CALLER_TOKEN: &str = "calendar-caller-token";
 pub const PAGE_TOKEN: &str = "page-token";
 
 /// The keys of the units calling the service under a key of their own, each the namespace the account service
-/// answers it belongs to; `KEY_OTHER` belongs to a unit whose design gives it nothing here.
+/// answers it belongs to; `KEY_OTHER` belongs to a unit whose design names it in no line.
 pub const KEY_WEB: &str = "key-web";
 pub const KEY_AGENCY: &str = "key-agency";
 pub const KEY_RESEARCH: &str = "key-research";
@@ -135,8 +135,9 @@ impl Peers {
   /// Whether the declared lines give `subject` the relation on the object, or on every object of its kind.
   fn declared_gives(&self, subject: &str, relation: &str, object: &str) -> bool {
     let kind = object.rsplit_once(':').map(|(kind, _)| format!("{kind}:*"));
+    let every = (subject.starts_with("service:") && relation != "act_for").then_some("service:*");
     self.declared.iter().flat_map(|(_, lines)| lines).any(|line| {
-      line["subject"] == subject
+      (line["subject"] == subject || every.is_some_and(|every| line["subject"] == every))
         && implies(line["relation"].as_str().unwrap_or_default(), relation)
         && (line["object"] == object
           || Some(line["object"].as_str().unwrap_or_default().to_owned()) == kind)

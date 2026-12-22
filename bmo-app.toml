@@ -20,6 +20,17 @@ checkout = "~/repos/ahas/bmo/services/calendar"
 base_libraries = ["bmo-app-transport", "bmo-chat", "bmo-chat-client", "bmo-console-face", "bmo-ui"]
 shared_versions = "bmo-chat"
 
+# What the calendar tells the account service it offers (bmo-app-sdk's docs/attach.md); the skeleton states it as
+# the service starts.
+[attach]
+name = { en = "Calendar", ko = "캘린더" }
+icon = "i-material-symbols-calendar-month-outline"
+
+[[attach.links]]
+kind = "event"
+name = { en = "Event", ko = "일정" }
+icon = "i-material-symbols-event-outline"
+
 [console]
 project = "client"
 install = "bun install --frozen-lockfile"

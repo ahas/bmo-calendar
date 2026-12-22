@@ -127,6 +127,59 @@ async fn a_project_reads_a_readers_events_under_its_key() {
 }
 
 #[tokio::test]
+async fn a_unit_no_line_names_reads_the_named_readers_linked_events_and_nothing_else() {
+  let (service, _) = declared().await;
+  let reader = [("Owner-Key", "2")];
+  let another = [("Owner-Key", "3")];
+  service.get("/mine/calendars?account=2").await;
+  service.get("/mine/calendars?account=3").await;
+  let (status, made) = service.post("/mine/events?account=2", lunch()).await;
+  assert_eq!(status, 201, "{made}");
+  let (status, shared) = service
+    .post(
+      "/organization/events?account=2",
+      json!({ "calendarId": "organization", "title": "Lunch talk", "start": local_in(60), "end": local_in(120) }),
+    )
+    .await;
+  assert_eq!(status, 201, "{shared}");
+  let mine = format!("mine:{}", made["id"].as_str().unwrap());
+  let organization = format!("organization:{}", shared["id"].as_str().unwrap());
+  let find = "/links/find?kind=event&q=lunch";
+  let read = |reference: &str| format!("/links/read?ref={reference}");
+  let resolving = || Some(json!({ "refs": [mine, organization] }));
+
+  let (status, found) = keyed(&service, KEY_OTHER, Method::GET, find, &reader, None).await;
+  assert_eq!((status, found["items"].as_array().map(Vec::len)), (200, Some(2)), "{found}");
+  let (_, resolved) =
+    keyed(&service, KEY_OTHER, Method::POST, "/links/resolve", &reader, resolving()).await;
+  for item in [0, 1] {
+    assert_eq!(resolved["items"][item]["state"], "ok", "{resolved}");
+  }
+  for reference in [&mine, &organization] {
+    let (status, text) = keyed(&service, KEY_OTHER, Method::GET, &read(reference), &reader, None).await;
+    assert_eq!(status, 200, "{text}");
+  }
+
+  let (_, resolved) =
+    keyed(&service, KEY_OTHER, Method::POST, "/links/resolve", &another, resolving()).await;
+  assert_eq!(resolved["items"][0]["state"], "gone", "{resolved}");
+  let (status, _) = keyed(&service, KEY_OTHER, Method::GET, &read(&mine), &another, None).await;
+  assert_eq!(status, 404);
+
+  let refused = keyed(&service, KEY_UNKNOWN, Method::GET, find, &reader, None).await;
+  assert!(forbidden(&refused), "{refused:?}");
+  for named in [&[][..], &[("Owner-Key", "someone")][..]] {
+    let refused = keyed(&service, KEY_OTHER, Method::GET, find, named, None).await;
+    assert!(forbidden(&refused), "{named:?} {refused:?}");
+  }
+  for path in ["/mine/calendars", "/project-source/find", "/health"] {
+    let refused = keyed(&service, KEY_OTHER, Method::GET, path, &reader, None).await;
+    assert!(forbidden(&refused), "{path} {refused:?}");
+  }
+  service.stop().await;
+}
+
+#[tokio::test]
 async fn each_unit_pushes_its_own_source_and_no_other() {
   let (service, _) = declared().await;
   let put = async |key: &str, source: &str| {

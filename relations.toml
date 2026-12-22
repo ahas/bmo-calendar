@@ -2,7 +2,7 @@
 # (docs/api.md, 「Who calls」). Each line's object stands in this unit's own namespace. The classes of route a key
 # is judged on are `calendar/screen:*` (the realms, calendars, events, alarms, schedules and companies), the
 # sources a unit pushes by id, `calendar/outlook:*`, `calendar/removal:*`, the console's own standing, the event
-# stream, the health and the beat; what a person reaches in a realm is judged on the realms, calendars and events
+# stream, the health and the beat, and `calendar/link-read:root` (the three reads of a linked event); what a person reaches in a realm is judged on the realms, calendars and events
 # themselves, written as they are made.
 
 # The console acts for every signed-in person and reads the event stream for its notices.
@@ -80,6 +80,13 @@ subject = "service:project"
 relation = "viewer"
 object = "calendar/screen:*"
 why = "The project unit finds, resolves and reads events."
+
+# What attaches (bmo-app-sdk's docs/attach.md): any registered unit reads the events of the reader it names.
+[[relation]]
+subject = "service:*"
+relation = "viewer"
+object = "calendar/link-read:root"
+why = "Any registered unit finds, resolves and reads an event of the reader's to link it."
 
 # The units that push schedules each write their own source.
 [[relation]]

@@ -33,6 +33,7 @@ written by a key holding `editor` on `calendar/source:<id>`, a person's Outlook 
 `editor` on `calendar/removal:*` (one naming a person in `Owner-Key` also asks `act_for` on that person), the beat run by one holding `editor` on `calendar/beat:root`, the health read by
 one holding `viewer` on `calendar/health:root`, the event stream read for nobody by one holding `viewer` on
 `calendar/stream:events`, and the console face's own routes by one holding `editor` on `calendar/console:root`.
+The reads under `/links` are the one exception to the person's part: the key alone is judged (「Linked events」).
 The tokens stand as they did.
 
 ## Realms
@@ -355,20 +356,21 @@ One day of the Outlook calendar of the person a tool session serves, read on tha
   that reads is 502 `upstream-failed`, saying which. A node whose Outlook is not running, where no page-token service is named, it
   lends no token or Graph refuses the read, is 422 `no-road`, saying why. No answer is kept, and nothing is published.
 
-## As a project's source
+## Linked events
 
-The calendar answers bmo-project's source contract (bmo-project's `docs/api.md`, 「The source contract」), so a
-project links an event. The three reads stand under `/project-source`, each taking the service token, or a
-unit's key holding `viewer` on `calendar/screen:*` for the reader, and the reader's account in `Owner-Key`, read as the `account` of a call in each realm: they answer the events of the
-reader's own realm and of their company's, as that account reads them, and nothing else. An event's reference is
-its realm and its id, `mine:<id>` or `organization:<id>`, and its one kind is `event`. A call on the console
-credential is refused 403.
+The calendar attaches as bmo-app-sdk's `docs/attach.md` states: it offers the one kind `event`, declared in
+`bmo-app.toml`, and answers the three reads under `/links`, each taking the service token, or a unit's key holding
+`viewer` on `calendar/link-read:root`, asked of the key alone, and the reader's account id in `Owner-Key`. They
+answer the events of the reader's own realm and of their company's, as that account reads them, and nothing else.
+An event's reference is its realm and its id, `mine:<id>` or `organization:<id>`. A call on the console credential
+is refused 403. The same reads also stand under `/project-source`, for bmo-project's source contract, where a key
+holds `viewer` on `calendar/screen:*` for the reader.
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/project-source/find?kind=&q=&limit=` | The reader's events of the 30 days behind and the 60 ahead whose titles hold `q`, letters compared without regard to case, by start — `items`, each `ref`, `title` and `summary` (its time); at most 50, 20 where no limit is given |
-| POST | `/project-source/resolve` | For `refs`, each `ref` with `state`: `ok` with `title`, `icon`, `summary`, `changedAt` and `path`, the day view of its start; or `gone` where the reader reads no such live event |
-| GET | `/project-source/read?ref=` | The event as plain text, its title, its time and its description — `text`, `truncated`; 404 where the reader reads no such live event |
+| GET | `/links/find?kind=&q=&limit=` | The reader's events of the 30 days behind and the 60 ahead whose titles hold `q`, letters compared without regard to case, by start — `items`, each `ref`, `title` and `summary` (its time); at most 50, 20 where no limit is given |
+| POST | `/links/resolve` | For `refs`, each `ref` with `state`: `ok` with `title`, `icon`, `summary`, `changedAt` and `path`, the day view of its start; or `gone` where the reader reads no such live event |
+| GET | `/links/read?ref=` | The event as plain text, its title, its time and its description — `text`, `truncated`; 404 where the reader reads no such live event |
 
 ## Console
 
@@ -466,6 +468,7 @@ is a refusal saying so. An answer of the service that lacks a field its line nee
 |---|---|
 | the realm's brain, made on first write | brain `GET /brains?accountKey=&agentKey=`, `POST /brains` |
 | the unit's own design | account service `PUT /relations/designed` under the unit's key (`Caller-Key`), the lines of `relations.toml` at the root, declared in the background at every start, again after a pause while the account service does not answer and never again once it refuses; every call to the account service carries the key as `Caller-Key`, and the brain, the receiver, agency, the node service and the page-token service are called with the key as the bearer where the data root holds it |
+| the attachment | account service `PUT /attachments` under the unit's key, what the calendar offers to be linked, stated at start by the service skeleton at the address `env/web.env` names (bmo-app-sdk's `docs/attach.md`) |
 | a realm removed for good | brain `DELETE /brains/{brainId}` |
 | calendars, events, sources, schedules, resources, bookings and the relations' record read, written, versioned, retired | brain `GET /memories`, `POST /memories`, `POST /memories/{id}/versions`, `PATCH /memories/{id}` |
 | the brain's changes followed | brain `GET /events` (`memory.written`, `memory.moved`, `scope=brain:<id>`) |

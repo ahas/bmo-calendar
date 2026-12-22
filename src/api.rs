@@ -410,35 +410,35 @@ pub(crate) async fn asked(app: &App, headers: &HeaderMap, realm: &str, named: Na
     Realm::of(realm).ok_or_else(|| ApiError::not_found(format!("No realm is called {realm}.")))?;
   let account = account_of(app, &caller).await?;
   let keyed = keyed_writes(app, &caller, account.as_deref()).await?;
+  let (realm, writes) = realm_of(app, realm, account.as_deref(), company.as_deref()).await?;
+  Ok(Asked {
+    realm,
+    account,
+    caller,
+    writes: writes && keyed,
+  })
+}
+
+/// The realm an account reaches, and whether that account writes in it; no key is judged here.
+pub(crate) async fn realm_of(
+  app: &App,
+  realm: Realm,
+  account: Option<&str>,
+  company: Option<&str>,
+) -> Answer<(RealmKey, bool)> {
   match realm {
     Realm::Mine => {
       let own = account.ok_or_else(|| ApiError::no_account("The call names no account."))?;
       // The account owns its own realm; the relation records it, and no call reaches another's.
-      if let Some(subject) = relations::user(&own) {
-        let tuple = relations::Tuple::new(subject, relations::OWNER, relations::account_object(&own));
+      if let Some(subject) = relations::user(own) {
+        let tuple = relations::Tuple::new(subject, relations::OWNER, relations::account_object(own));
         if let Err(why) = relations::write(app, &tuple).await {
-          eprintln!(
-            "bmo-calendar: the realm of account {own} is not recorded as its own yet: {}",
-            why.error
-          );
+          eprintln!("bmo-calendar: the realm of account {own} is not recorded as its own yet: {}", why.error);
         }
       }
-      Ok(Asked {
-        writes: keyed,
-        realm: RealmKey::Mine(own.clone()),
-        account: Some(own),
-        caller,
-      })
+      Ok((RealmKey::Mine(own.to_owned()), true))
     }
-    Realm::Organization => {
-      let (realm, writes) = organization_realm(app, account.as_deref(), company.as_deref()).await?;
-      Ok(Asked {
-        realm,
-        account,
-        caller,
-        writes: writes && keyed,
-      })
-    }
+    Realm::Organization => organization_realm(app, account, company).await,
   }
 }
 

@@ -112,6 +112,8 @@ pub fn person_object(account: &str) -> String {
 pub const SCREENS: &str = "calendar/screen:*";
 /// Every source the units push, which a person reads.
 pub const SOURCES: &str = "calendar/source:*";
+/// The three reads of a linked event, judged on the key alone.
+pub const LINK_READS: &str = "calendar/link-read:root";
 /// The console's own standing: a key that holds it is the console, whose screens the face guards.
 pub const CONSOLE: &str = "calendar/console:root";
 /// A source of schedules another unit pushes, by the id the unit pushes it under.

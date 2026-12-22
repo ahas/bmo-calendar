@@ -43,8 +43,10 @@ fn every_line_stands_in_the_units_own_namespace_with_a_subject_a_declaration_may
     );
     let subject = line.subject.as_str();
     let service = subject.strip_prefix("service:").is_some_and(name);
+    // Every registered service is given viewer or editor, never act_for.
+    let every = subject == "service:*" && ["viewer", "editor"].contains(&line.relation.as_str());
     assert!(
-      service || ["public:anyone", "user:*", "system:root"].contains(&subject),
+      service || every || ["public:anyone", "user:*", "system:root"].contains(&subject),
       "{subject} is no subject a declaration may name"
     );
     // A whole kind takes viewer, editor, member and act_for alone.
