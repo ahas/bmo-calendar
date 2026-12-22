@@ -28,7 +28,7 @@ restart, each in the room its account reaches (`alarms.rs`), a person's Outlook 
 the running Outlook or Graph, refused for a node not their own, and its titles read as the work-code form
 (`outlook.rs`), the console's guard, the console face's manifest
 read through bmo-ui's own reading of the contract, and its events (`console.rs`), the OpenAPI document
-(`openapi.rs`) and the repository's own checks (`repository.rs`). The tool's crate carries its own harness,
+(`openapi.rs`) and the check that no tracked file holds personal data (`repository.rs`). The tool's crate carries its own harness,
 `tools/calendar/tests/main.rs`, against a stand-in calendar service. The console bundle's check is `bun run
 check` inside `client/`.
 

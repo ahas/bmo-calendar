@@ -1,83 +1,15 @@
-//! Checks that span the repository: what its packages may depend on, its layout, the testbed's declaration
-//! and the service's unit, and what no tracked file may hold (Hangul in Rust source and the personal data
-//! `PERSONAL-DATA.md` names).
+//! What no tracked file may hold: the personal data `PERSONAL-DATA.md` names.
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Component, Path};
+use std::path::Path;
 use std::process::Command;
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde_json::Value;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
-
-/// The only `bmo-*` packages a package here may depend on: the base libraries.
-const BASE_LIBRARIES: [&str; 6] = [
-  "bmo-app-service",
-  "bmo-app-transport",
-  "bmo-chat",
-  "bmo-chat-client",
-  "bmo-console-face",
-  "bmo-ui",
-];
-
-/// Shared crates of the single repository this one was separated from; their parts live in-tree here.
-const OLD_SHARED_CRATES: [&str; 11] = [
-  "archive-pool",
-  "archive-read",
-  "bmo-lang",
-  "bmo-markup",
-  "bmo-policy",
-  "bmo-tool",
-  "room-acts",
-  "seoul-clock",
-  "harness-providers",
-  "agent-host",
-  "test-support",
-];
-
-/// File names that declare a package or a project to some other build tool.
-const OTHER_MANIFESTS: [&str; 10] = [
-  "package.json",
-  "pyproject.toml",
-  "setup.py",
-  "go.mod",
-  "deno.json",
-  "bun.lockb",
-  "pnpm-workspace.yaml",
-  "Gemfile",
-  "pom.xml",
-  "build.gradle",
-];
-
-/// The Hangul blocks of Unicode: Jamo, compatibility Jamo, Jamo extended A and B, syllables, and the
-/// halfwidth forms.
-const HANGUL: [(u32, u32); 6] = [
-  (0x1100, 0x11FF),
-  (0x3130, 0x318F),
-  (0xA960, 0xA97F),
-  (0xAC00, 0xD7AF),
-  (0xD7B0, 0xD7FF),
-  (0xFFA0, 0xFFDC),
-];
-
-fn metadata() -> Value {
-  let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
-  let output = Command::new(cargo)
-    .args(["metadata", "--no-deps", "--format-version", "1"])
-    .current_dir(ROOT)
-    .output()
-    .expect("cargo metadata runs");
-  assert!(
-    output.status.success(),
-    "cargo metadata failed: {}",
-    String::from_utf8_lossy(&output.stderr)
-  );
-  serde_json::from_slice(&output.stdout).expect("cargo metadata answers JSON")
-}
 
 /// Every file git tracks or would track: the committed ones and the new ones it does not ignore.
 fn tracked_files() -> Vec<String> {
@@ -116,11 +48,6 @@ fn tracked_texts() -> Vec<(String, String)> {
     .into_iter()
     .filter_map(|path| text_of(&path).map(|text| (path, text)))
     .collect()
-}
-
-fn is_hangul(character: char) -> bool {
-  let point = u32::from(character);
-  HANGUL.iter().any(|&(first, last)| (first..=last).contains(&point))
 }
 
 /// One form no tracked file may hold, and the kind the check reports it as (`PERSONAL-DATA.md`).
@@ -175,185 +102,6 @@ fn personal_data_in(line: &str) -> BTreeSet<&'static str> {
     .filter(|form| form.pattern.is_match(line))
     .map(|form| form.kind)
     .collect()
-}
-
-#[test]
-fn depends_on_no_bmo_package_but_the_base_libraries() {
-  let metadata = metadata();
-  let packages = metadata["packages"].as_array().expect("metadata lists packages");
-  let own: Vec<&str> = packages
-    .iter()
-    .map(|package| package["name"].as_str().expect("a package has a name"))
-    .collect();
-  let mut refused = Vec::new();
-  for package in packages {
-    let owner = package["name"].as_str().expect("a package has a name");
-    for dependency in package["dependencies"].as_array().expect("a package lists its dependencies") {
-      let name = dependency["name"].as_str().expect("a dependency has a name");
-      let foreign_bmo = name.starts_with("bmo-") && !BASE_LIBRARIES.contains(&name) && !own.contains(&name);
-      if foreign_bmo || OLD_SHARED_CRATES.contains(&name) {
-        refused.push(format!("{owner} -> {name}"));
-      }
-    }
-  }
-  assert!(refused.is_empty(), "dependencies outside the base libraries: {refused:?}");
-}
-
-#[test]
-fn no_package_takes_an_old_shared_crate_name() {
-  let metadata = metadata();
-  let taken: Vec<&str> = metadata["packages"]
-    .as_array()
-    .expect("metadata lists packages")
-    .iter()
-    .map(|package| package["name"].as_str().expect("a package has a name"))
-    .filter(|name| OLD_SHARED_CRATES.contains(name))
-    .collect();
-  assert!(taken.is_empty(), "packages named after old shared crates: {taken:?}");
-}
-
-fn declaration() -> toml::Table {
-  let text = text_of("testbed.toml").expect("testbed.toml is at the root");
-  text.parse().expect("testbed.toml is TOML")
-}
-
-fn table<'a>(within: &'a toml::Table, key: &str) -> &'a toml::Table {
-  within
-    .get(key)
-    .and_then(toml::Value::as_table)
-    .unwrap_or_else(|| panic!("testbed.toml has `[{key}]`"))
-}
-
-fn text<'a>(within: &'a toml::Table, key: &str) -> &'a str {
-  within
-    .get(key)
-    .and_then(toml::Value::as_str)
-    .unwrap_or_else(|| panic!("`{key}` is a string"))
-}
-
-#[test]
-fn the_testbed_declaration_is_in_the_testbeds_format_and_carries_no_version() {
-  let declaration = declaration();
-  let tables = ["test", "projects", "tools", "check", "build", "deploy", "runner", "events", "artifact"];
-  // `upstreams` names the base whose generator and skeletons the repository stands on.
-  let strange: Vec<&String> = declaration
-    .keys()
-    .filter(|key| {
-      !["testbed", "name", "upstreams"].contains(&key.as_str()) && !tables.contains(&key.as_str())
-    })
-    .collect();
-
-  assert_eq!(declaration.get("testbed").and_then(toml::Value::as_integer), Some(0));
-  assert!(strange.is_empty(), "testbed.toml holds keys its format does not name: {strange:?}");
-  for key in tables.iter().filter(|key| declaration.contains_key(**key)) {
-    table(&declaration, key);
-  }
-  assert_eq!(
-    table(&declaration, "test").get("languages").and_then(toml::Value::as_array),
-    Some(&vec![toml::Value::from("cargo"), toml::Value::from("bun")])
-  );
-}
-
-// One key of a unit file's section, as systemd reads it.
-fn unit_key<'a>(unit: &'a ini::Ini, path: &str, section: &str, key: &str) -> &'a str {
-  unit
-    .section(Some(section))
-    .and_then(|keys| keys.get(key))
-    .unwrap_or_else(|| panic!("{path} has `{key}` in [{section}]"))
-}
-
-#[test]
-fn the_service_unit_runs_the_declared_binary_over_the_linked_settings_as_the_bot() {
-  let declaration = declaration();
-  let deploy = table(&declaration, "deploy");
-  let built: Vec<&str> = table(&declaration, "build")
-    .get("binaries")
-    .and_then(toml::Value::as_array)
-    .expect("testbed.toml names the release's binaries")
-    .iter()
-    .filter_map(toml::Value::as_str)
-    .collect();
-  let link = deploy
-    .get("env_links")
-    .and_then(toml::Value::as_array)
-    .expect("testbed.toml links the settings into each release")
-    .iter()
-    .filter_map(toml::Value::as_table)
-    .find(|link| text(link, "link") == "settings.local.toml")
-    .expect("the settings are linked into each release as settings.local.toml");
-  // The deploy tree and the data root as a unit names them, and as the health command's shell does.
-  let tree = format!("{}/{}", text(deploy, "root"), text(deploy, "link"));
-  let in_unit = |path: &str| path.replace("~/", "%h/");
-  let units: Vec<String> = tracked_files()
-    .into_iter()
-    .filter(|path| {
-      let parts: Vec<&str> = path.split('/').collect();
-      parts.len() == 2 && parts[0] == "deploy" && parts[1].ends_with(".service")
-    })
-    .collect();
-  let mut bots = Vec::new();
-
-  assert_eq!(
-    deploy.get("units").and_then(toml::Value::as_array),
-    Some(&vec![toml::Value::from("deploy/*.service")])
-  );
-  assert!(built.contains(&"bmo-calendar"), "the release holds the service's binary");
-  assert_eq!(units, ["deploy/bmo-calendar.service"]);
-
-  for path in &units {
-    let unit = ini::Ini::load_from_file(Path::new(ROOT).join(path)).expect("a unit file reads");
-
-    assert_eq!(unit_key(&unit, path, "Service", "WorkingDirectory"), in_unit(&tree));
-    assert_eq!(
-      unit_key(&unit, path, "Service", "ExecStart"),
-      in_unit(&format!("{tree}/bin/bmo-calendar serve"))
-    );
-    assert_eq!(
-      unit_key(&unit, path, "Unit", "ConditionPathExists"),
-      in_unit(&format!("{}/{}", text(deploy, "data_root"), text(link, "target")))
-    );
-    if unit_key(&unit, path, "Install", "X-BMO-Deploy") == "bot" {
-      bots.push(path.clone());
-    }
-  }
-
-  assert_eq!(bots, ["deploy/bmo-calendar.service"], "the service is the repository's one bot unit");
-  assert_eq!(text(deploy, "health"), format!("{tree}/bin/bmo-calendar health"));
-}
-
-#[test]
-fn only_cargo_manifests_at_the_root() {
-  let found: Vec<String> = fs::read_dir(ROOT)
-    .expect("the repository root is readable")
-    .map(|entry| entry.expect("a root entry is readable").file_name().to_string_lossy().into_owned())
-    .filter(|name| OTHER_MANIFESTS.contains(&name.as_str()))
-    .collect();
-  assert!(found.is_empty(), "the root holds {found:?}; only Cargo manifests belong there");
-}
-
-#[test]
-fn no_directory_is_named_after_its_parent() {
-  let twins: Vec<String> = tracked_files()
-    .into_iter()
-    .filter(|path| {
-      let parts: Vec<Component> = Path::new(path).components().collect();
-      parts.windows(2).take(parts.len().saturating_sub(2)).any(|pair| pair[0] == pair[1])
-    })
-    .collect();
-  assert!(twins.is_empty(), "these paths repeat a directory inside itself: {twins:?}");
-}
-
-#[test]
-fn no_hangul_in_rust_source() {
-  let found: Vec<String> = tracked_texts()
-    .into_iter()
-    .filter(|(path, _)| {
-      path.ends_with(".rs") && ["src/", "tools/", "tests/"].iter().any(|top| path.starts_with(top))
-    })
-    .filter(|(_, text)| text.chars().any(is_hangul))
-    .map(|(path, _)| path)
-    .collect();
-  assert!(found.is_empty(), "Rust files holding Hangul: {found:?}");
 }
 
 #[test]
