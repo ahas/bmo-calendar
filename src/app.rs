@@ -150,6 +150,33 @@ impl App {
     self.realm_brain(realm, make).await
   }
 
+  /// A realm's brain, made where none stands yet; a call with no company is refused `no-company`.
+  pub async fn made_brain(self: &Arc<Self>, realm: &RealmKey) -> Result<i64, ApiError> {
+    self.realm(realm, true).await?.ok_or_else(|| ApiError::failed("no brain was made"))
+  }
+
+  /// A memory written: a version over the standing one where one stands, else a first version under its type
+  /// and key; taken in.
+  pub async fn put_memory(
+    &self,
+    (realm, brain): (&RealmKey, i64),
+    (kind, key): (&str, String),
+    standing: Option<&Memory>,
+    mut body: Value,
+  ) -> Result<Memory, ApiError> {
+    let calls = self.brain()?;
+    let written = match standing {
+      Some(memory) => calls.version(brain, memory.id, &body).await?,
+      None => {
+        body["type"] = kind.into();
+        body["key"] = key.into();
+        calls.write(brain, &body).await?
+      }
+    };
+    self.take_in(realm, &written);
+    Ok(written)
+  }
+
   /// [`App::realm`], whether or not the service is ready: the relations written at start read and make brains
   /// before it is.
   pub async fn realm_brain(

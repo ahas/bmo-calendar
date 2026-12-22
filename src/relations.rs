@@ -377,24 +377,22 @@ pub async fn migrate(app: &Arc<App>) -> Result<(), ApiError> {
   {
     return Ok(());
   }
-  let realms: BTreeMap<RealmKey, Vec<Memory>> = match app.cache.lock() {
-    Ok(cache) => cache
-      .realms
-      .iter()
-      .map(|(realm, held)| {
-        let memories = held
-          .calendars
-          .values()
-          .chain(held.events.values())
-          .chain(held.resources.values())
-          .chain(held.bookings.values())
-          .cloned()
-          .collect();
-        (realm.clone(), memories)
-      })
-      .collect(),
-    Err(_) => return Err(ApiError::failed("the cache's lock is poisoned")),
-  };
+  let realms: BTreeMap<RealmKey, Vec<Memory>> = app
+    .cache()
+    .realms
+    .iter()
+    .map(|(realm, held)| {
+      let memories = held
+        .calendars
+        .values()
+        .chain(held.events.values())
+        .chain(held.resources.values())
+        .chain(held.bookings.values())
+        .cloned()
+        .collect();
+      (realm.clone(), memories)
+    })
+    .collect();
   let mut ownerless = Vec::new();
   let mut written = 0usize;
   let mut gone = 0usize;

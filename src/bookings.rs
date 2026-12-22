@@ -16,8 +16,8 @@ use serde_json::{Value, json};
 
 use crate::alarms;
 use crate::api::{
-  Answer, Asked, Named, Served, actor, asked, asked_organization, body, json_answer, one_line, own_company,
-  query, span,
+  Answer, Asked, Named, Served, actor, asked, asked_organization, body, checked_id, json_answer,
+  named_occurrence, one_line, own_company, query, span, times,
 };
 use crate::app::App;
 use crate::booking::{
@@ -28,8 +28,8 @@ use crate::cache::RealmKey;
 use crate::error::ApiError;
 use crate::events::Scope;
 use crate::model::{
-  BOOKING_TYPE, Memory, RESOURCE_TYPE, epoch_of, fresh_id, is_occurrence, local_text, now_ms, parse_local,
-  skipped, spans_between, valid_id,
+  BOOKING_TYPE, Memory, RESOURCE_TYPE, epoch_of, fresh_id, local_text, now_ms, parse_local, skipped,
+  spans_between,
 };
 use crate::peers;
 use crate::relations;
@@ -58,23 +58,21 @@ pub fn routes() -> Router<Served> {
 // The cache, as these routes read it
 
 /// A realm's live resources and bookings as they stand now.
-fn held(app: &App, realm: &RealmKey) -> Answer<(Vec<Memory>, Vec<Memory>)> {
-  let cache = app.cache.lock().map_err(|_| ApiError::failed("the cache's lock is poisoned"))?;
-  Ok(
-    cache
-      .realms
-      .get(realm)
-      .map(|held| (held.resources.values().cloned().collect(), held.bookings.values().cloned().collect()))
-      .unwrap_or_default(),
-  )
+fn held(app: &App, realm: &RealmKey) -> (Vec<Memory>, Vec<Memory>) {
+  app
+    .cache()
+    .realms
+    .get(realm)
+    .map(|held| (held.resources.values().cloned().collect(), held.bookings.values().cloned().collect()))
+    .unwrap_or_default()
 }
 
-fn resource_memory(app: &App, realm: &RealmKey, id: &str) -> Answer<Option<Memory>> {
-  Ok(held(app, realm)?.0.into_iter().find(|memory| memory.own_id() == Some(id)))
+fn resource_memory(app: &App, realm: &RealmKey, id: &str) -> Option<Memory> {
+  held(app, realm).0.into_iter().find(|memory| memory.own_id() == Some(id))
 }
 
-fn booking_memory(app: &App, realm: &RealmKey, id: &str) -> Answer<Option<Memory>> {
-  Ok(held(app, realm)?.1.into_iter().find(|memory| memory.own_id() == Some(id)))
+fn booking_memory(app: &App, realm: &RealmKey, id: &str) -> Option<Memory> {
+  held(app, realm).1.into_iter().find(|memory| memory.own_id() == Some(id))
 }
 
 /// The company word of a realm's rows.
@@ -90,19 +88,13 @@ fn booking_answer(realm: &RealmKey, read_in: Realm, memory: &Memory) -> Answer<B
   booking_of(memory, read_in, &company_word(realm))
 }
 
-/// A realm's brain, made where none stands; a call with no company is refused `no-company`.
-async fn made_brain(app: &Arc<App>, realm: &RealmKey) -> Answer<i64> {
-  app.realm(realm, true).await?.ok_or_else(|| ApiError::failed("no brain was made"))
-}
-
-/// A memory written: a version over the standing one where one stands, else a first version under its type
-/// and key; taken in. Nothing is written where the standing one already holds the words and labels.
+/// A booking's or a resource's memory written, unless the standing one already holds the words and labels.
 async fn put(
-  app: &Arc<App>,
-  (realm, brain): (&RealmKey, i64),
-  (kind, key): (&str, String),
+  app: &App,
+  at: (&RealmKey, i64),
+  named: (&str, String),
   standing: Option<&Memory>,
-  mut body: Value,
+  body: Value,
 ) -> Answer<Memory> {
   if let Some(memory) = standing
     && body["text"].as_str() == Some(memory.text.as_str())
@@ -111,17 +103,7 @@ async fn put(
   {
     return Ok(memory.clone());
   }
-  let calls = app.brain()?;
-  let written = match standing {
-    Some(memory) => calls.version(brain, memory.id, &body).await?,
-    None => {
-      body["type"] = json!(kind);
-      body["key"] = json!(key);
-      calls.write(brain, &body).await?
-    }
-  };
-  app.take_in(realm, &written);
-  Ok(written)
+  app.put_memory(at, named, standing, body).await
 }
 
 /// The tellings of requests and decisions made soon, apart from the call that made them.
@@ -225,7 +207,7 @@ async fn write_resource(
   resource: &Resource,
   standing: Option<&Memory>,
 ) -> Answer<Memory> {
-  let brain = made_brain(app, &asked.realm).await?;
+  let brain = app.made_brain(&asked.realm).await?;
   let body = json!({
     "actorName": actor(asked)?,
     "text": resource.name,
@@ -246,7 +228,7 @@ async fn list_resources(
   let asked = asked_organization(app, &headers, &realm, named).await?;
   app.realm(&asked.realm, false).await?;
   let mut items = Vec::new();
-  for memory in held(app, &asked.realm)?.0 {
+  for memory in held(app, &asked.realm).0 {
     let resource = resource_answer(&asked.realm, &memory)?;
     if given.kind.as_ref().is_none_or(|kind| *kind == resource.kind) {
       items.push(resource);
@@ -270,11 +252,9 @@ async fn create_resource(
   let company = may_keep_resources(app, &asked).await?;
   let new: NewResource = body(&bytes)?;
   let id = new.id.clone().unwrap_or_else(fresh_id);
-  if !valid_id(&id) {
-    return Err(ApiError::bad_request("An id is 1 to 64 letters, digits, '-' and '_'."));
-  }
+  checked_id(&id, "An id")?;
   app.realm(&asked.realm, false).await?;
-  let standing = resource_memory(app, &asked.realm, &id)?;
+  let standing = resource_memory(app, &asked.realm, &id);
   let known = standing.as_ref().map(|memory| resource_answer(&asked.realm, memory)).transpose()?;
   let now = now_ms();
   let mut resource = Resource {
@@ -314,7 +294,7 @@ async fn change_resource(
   let asked = asked_organization(app, &headers, &realm, named).await?.for_writing()?;
   let change: ResourceChange = body(&bytes)?;
   app.realm(&asked.realm, false).await?;
-  let Some(memory) = resource_memory(app, &asked.realm, &id)? else {
+  let Some(memory) = resource_memory(app, &asked.realm, &id) else {
     return Err(ApiError::not_found(format!("The company holds no live resource {id}.")));
   };
   let company = may_keep_resources(app, &asked).await?;
@@ -343,7 +323,7 @@ async fn retire_resource(
   let named = Named::of(given.account, given.holder_name, given.company);
   let asked = asked_organization(app, &headers, &realm, named).await?.for_writing()?;
   let brain = app.realm(&asked.realm, false).await?;
-  let (Some(brain), Some(memory)) = (brain, resource_memory(app, &asked.realm, &id)?) else {
+  let (Some(brain), Some(memory)) = (brain, resource_memory(app, &asked.realm, &id)) else {
     return Err(ApiError::not_found(format!("The company holds no live resource {id}.")));
   };
   may_keep_resources(app, &asked).await?;
@@ -352,7 +332,7 @@ async fn retire_resource(
   let actor = actor(&asked)?;
   let moved = calls.done(brain, memory.id, &actor, "retired").await?;
   app.take_in(&asked.realm, &moved);
-  for booking in held(app, &asked.realm)?.1.into_iter().filter(|booking| booking.label("resource") == id) {
+  for booking in held(app, &asked.realm).1.into_iter().filter(|booking| booking.label("resource") == id) {
     let moved = calls.done(brain, booking.id, &actor, "retired with its resource").await?;
     app.take_in(&asked.realm, &moved);
   }
@@ -378,7 +358,7 @@ async fn free_resources(
   };
   let seats = given.seats.unwrap_or(1);
   app.realm(&asked.realm, false).await?;
-  let (resources, bookings) = held(app, &asked.realm)?;
+  let (resources, bookings) = held(app, &asked.realm);
   let mut items = Vec::new();
   for memory in &resources {
     let resource = resource_answer(&asked.realm, memory)?;
@@ -395,16 +375,6 @@ async fn free_resources(
 
 // ---------------------------------------------------------------------------------------------------------
 // Bookings
-
-/// A start and an end, the end after the start.
-fn times(start: &str, end: &str) -> Answer<(NaiveDateTime, NaiveDateTime)> {
-  let start = parse_local(start).ok_or_else(|| ApiError::bad_request("start is no local ISO datetime"))?;
-  let end = parse_local(end).ok_or_else(|| ApiError::bad_request("end is no local ISO datetime"))?;
-  if end <= start {
-    return Err(ApiError::end_before_start());
-  }
-  Ok((start, end))
-}
 
 /// An all-day booking's span widened to its days whole: from its first day's midnight to the midnight after
 /// its last.
@@ -539,7 +509,7 @@ async fn write_booking(
 
 /// The live resource a booking stands on, where one stands; a resource whose row does not read is a failure.
 fn standing_resource(app: &App, realm: &RealmKey, id: &str) -> Answer<Option<Resource>> {
-  resource_memory(app, realm, id)?
+  resource_memory(app, realm, id)
     .map(|memory| resource_answer(realm, &memory))
     .transpose()
 }
@@ -562,16 +532,14 @@ async fn create_booking(
   let asked = asked_organization(app, &headers, &realm, named).await?.for_writing()?;
   let new: NewBooking = body(&bytes)?;
   let id = new.id.clone().unwrap_or_else(fresh_id);
-  if !valid_id(&id) {
-    return Err(ApiError::bad_request("An id is 1 to 64 letters, digits, '-' and '_'."));
-  }
+  checked_id(&id, "An id")?;
   let title = one_line(&new.title, "title")?;
   times(&new.start, &new.end)?;
   let account = asked.author()?;
-  let brain = made_brain(app, &asked.realm).await?;
+  let brain = app.made_brain(&asked.realm).await?;
   let _writing = app.booking_lock.lock().await;
   let resource = live_resource(app, &asked.realm, &new.resource_id)?;
-  let standing = booking_memory(app, &asked.realm, &id)?;
+  let standing = booking_memory(app, &asked.realm, &id);
   let known = standing
     .as_ref()
     .map(|memory| booking_answer(&asked.realm, Realm::Organization, memory))
@@ -622,7 +590,7 @@ async fn create_booking(
     _ => arrive(&mut booking, &resource, keeps_it, now),
   };
   let skip = standing.as_ref().map(skipped).unwrap_or_default();
-  refuse_meeting(&held(app, &asked.realm)?.1, &booking, &skip, &[id.as_str()])?;
+  refuse_meeting(&held(app, &asked.realm).1, &booking, &skip, &[id.as_str()])?;
   let written = write_booking(app, &asked, brain, &booking, (&skip, requested), standing.as_ref()).await?;
   if booking.state == BookingState::Requested {
     tell_soon(app);
@@ -655,7 +623,7 @@ async fn change_booking(
   let brain = app.realm(&asked.realm, false).await?;
   let account = asked.author()?;
   let _writing = app.booking_lock.lock().await;
-  let (Some(brain), Some(memory)) = (brain, booking_memory(app, &asked.realm, &id)?) else {
+  let (Some(brain), Some(memory)) = (brain, booking_memory(app, &asked.realm, &id)) else {
     return Err(ApiError::not_found(format!("The company holds no live booking {id}.")));
   };
   let standing = booking_answer(&asked.realm, Realm::Organization, &memory)?;
@@ -673,7 +641,7 @@ async fn change_booking(
   next.all_day = change.all_day.unwrap_or(next.all_day);
   next.changed_at = now_ms();
   let skip = skipped(&memory);
-  let bookings = held(app, &asked.realm)?.1;
+  let bookings = held(app, &asked.realm).1;
   let Some(occurrence) = change.occurrence.clone() else {
     next.start = change.start.clone().unwrap_or(next.start);
     next.end = change.end.clone().unwrap_or(next.end);
@@ -694,10 +662,7 @@ async fn change_booking(
   };
   // One occurrence changed on its own: the series skips it, and it stands as a booking of its own.
   let (start, end) = times(&standing.start, &standing.end)?;
-  let at = parse_local(&occurrence).ok_or_else(|| ApiError::not_an_occurrence(&occurrence))?;
-  if standing.repeat == Repeat::None || !is_occurrence(start, standing.repeat, &skip, at) {
-    return Err(ApiError::not_an_occurrence(&occurrence));
-  }
+  let at = named_occurrence(start, standing.repeat, &skip, &occurrence)?;
   let mut series_skip = skip.clone();
   series_skip.push(occurrence);
   let mut series = standing.clone();
@@ -749,7 +714,7 @@ async fn cancel_booking(
   let brain = app.realm(&asked.realm, false).await?;
   asked.author()?;
   let _writing = app.booking_lock.lock().await;
-  let (Some(brain), Some(memory)) = (brain, booking_memory(app, &asked.realm, &id)?) else {
+  let (Some(brain), Some(memory)) = (brain, booking_memory(app, &asked.realm, &id)) else {
     return Err(ApiError::not_found(format!("The company holds no live booking {id}.")));
   };
   let standing = booking_answer(&asked.realm, Realm::Organization, &memory)?;
@@ -763,10 +728,7 @@ async fn cancel_booking(
     Some(occurrence) => {
       let (start, _) = times(&standing.start, &standing.end)?;
       let mut skip = skipped(&memory);
-      let at = parse_local(&occurrence).ok_or_else(|| ApiError::not_an_occurrence(&occurrence))?;
-      if standing.repeat == Repeat::None || !is_occurrence(start, standing.repeat, &skip, at) {
-        return Err(ApiError::not_an_occurrence(&occurrence));
-      }
+      named_occurrence(start, standing.repeat, &skip, &occurrence)?;
       skip.push(occurrence);
       write_booking(app, &asked, brain, &standing, (&skip, requested_at(&memory)?), Some(&memory)).await?;
     }
@@ -789,7 +751,7 @@ async fn decide(
   let brain = app.realm(&asked.realm, false).await?;
   let account = asked.author()?;
   let _writing = app.booking_lock.lock().await;
-  let (Some(brain), Some(memory)) = (brain, booking_memory(app, &asked.realm, &id)?) else {
+  let (Some(brain), Some(memory)) = (brain, booking_memory(app, &asked.realm, &id)) else {
     return Err(ApiError::not_found(format!("The company holds no live booking {id}.")));
   };
   let mut booking = booking_answer(&asked.realm, Realm::Organization, &memory)?;
@@ -846,7 +808,7 @@ async fn read_booking(
   let named = Named::of(given.account, given.holder_name, given.company);
   let asked = asked_organization(app, &headers, &realm, named).await?;
   app.realm(&asked.realm, false).await?;
-  let Some(memory) = booking_memory(app, &asked.realm, &id)? else {
+  let Some(memory) = booking_memory(app, &asked.realm, &id) else {
     return Err(ApiError::not_found(format!("The company holds no live booking {id}.")));
   };
   booking_answer(&asked.realm, Realm::Organization, &memory).map(Json)
@@ -888,7 +850,7 @@ async fn list_bookings(
   };
   app.realm(&kept, false).await?;
   let mut items = Vec::new();
-  for memory in held(app, &kept)?.1 {
+  for memory in held(app, &kept).1 {
     let booking = booking_answer(&kept, asked.realm.realm(), &memory)?;
     let shown = match &asked.realm {
       RealmKey::Mine(account) => booking.booker == *account,
@@ -922,7 +884,7 @@ async fn list_requests(
       more: false,
     }));
   };
-  let (resources, bookings) = held(app, &asked.realm)?;
+  let (resources, bookings) = held(app, &asked.realm);
   let ids: Vec<String> = resources
     .iter()
     .map(|memory| resource_answer(&asked.realm, memory).map(|resource| resource.id))
@@ -978,7 +940,7 @@ struct Telling {
 type Leaving = (RealmKey, i64, Memory);
 
 fn due(app: &App) -> Answer<(Vec<Telling>, Vec<Leaving>)> {
-  let cache = app.cache.lock().map_err(|_| ApiError::failed("the cache's lock is poisoned"))?;
+  let cache = app.cache();
   let mut tellings = Vec::new();
   let mut leaving = Vec::new();
   for (realm, held) in &cache.realms {

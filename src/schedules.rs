@@ -16,8 +16,8 @@ use axum::routing::{get, patch, put};
 use serde_json::json;
 
 use crate::api::{
-  Answer, Asked, Named, Served, actor, asked, body, json_answer, one_line, own_company, query, span,
-  unit_calls,
+  Answer, Asked, Named, Served, actor, asked, body, checked_id, json_answer, one_line, own_company, query,
+  span, unit_calls,
 };
 use crate::app::App;
 use crate::cache::RealmKey;
@@ -25,7 +25,7 @@ use crate::error::ApiError;
 use crate::model::{
   Memory, SCHEDULE_TYPE, SOURCE_TYPE, ScheduleFault, accounts_in, check_schedule, epoch_of, now_ms,
   parse_local, schedule_company, schedule_id, schedule_key, schedule_labels, schedule_of, schedule_text,
-  source_hidden_label, source_key, source_labels, source_of, valid_id,
+  source_hidden_label, source_key, source_labels, source_of,
 };
 use crate::relations;
 use crate::wire::{
@@ -66,69 +66,45 @@ async fn units_only(app: &App, headers: &HeaderMap, source: &str) -> Answer<()> 
   .await
 }
 
-/// An id a path names, in the shape a key takes.
-fn checked_id<'a>(id: &'a str, what: &str) -> Answer<&'a str> {
-  if valid_id(id) {
-    Ok(id)
-  } else {
-    Err(ApiError::bad_request(format!("A {what} is 1 to 64 letters, digits, '-' and '_'.")))
-  }
-}
-
-/// A realm's brain, made where none stands yet.
-async fn made_brain(app: &Arc<App>, realm: &RealmKey) -> Answer<i64> {
-  app.realm(realm, true).await?.ok_or_else(|| ApiError::failed("no brain was made"))
-}
-
 /// The live sources the platform's brain holds now.
-fn sources(app: &App) -> Answer<Vec<Memory>> {
-  let cache = app.cache.lock().map_err(|_| ApiError::failed("the cache's lock is poisoned"))?;
-  Ok(
-    cache
-      .realms
-      .get(&RealmKey::Platform)
-      .map(|held| held.sources.values().cloned().collect())
-      .unwrap_or_default(),
-  )
+fn sources(app: &App) -> Vec<Memory> {
+  app
+    .cache()
+    .realms
+    .get(&RealmKey::Platform)
+    .map(|held| held.sources.values().cloned().collect())
+    .unwrap_or_default()
 }
 
 /// The live schedules of every company and the platform, each with the realm it is kept in.
-fn every_schedule(app: &App) -> Answer<Vec<(RealmKey, Memory)>> {
-  let cache = app.cache.lock().map_err(|_| ApiError::failed("the cache's lock is poisoned"))?;
-  Ok(
-    cache
-      .realms
-      .iter()
-      .filter(|(realm, _)| realm.organization())
-      .flat_map(|(realm, held)| held.schedules.values().map(|memory| (realm.clone(), memory.clone())))
-      .collect(),
-  )
+fn every_schedule(app: &App) -> Vec<(RealmKey, Memory)> {
+  app
+    .cache()
+    .realms
+    .iter()
+    .filter(|(realm, _)| realm.organization())
+    .flat_map(|(realm, held)| held.schedules.values().map(|memory| (realm.clone(), memory.clone())))
+    .collect()
 }
 
 /// The live schedules one realm holds now.
-fn schedules_of(app: &App, realm: &RealmKey) -> Answer<Vec<Memory>> {
-  let cache = app.cache.lock().map_err(|_| ApiError::failed("the cache's lock is poisoned"))?;
-  Ok(
-    cache
-      .realms
-      .get(realm)
-      .map(|held| held.schedules.values().cloned().collect())
-      .unwrap_or_default(),
-  )
+fn schedules_of(app: &App, realm: &RealmKey) -> Vec<Memory> {
+  app
+    .cache()
+    .realms
+    .get(realm)
+    .map(|held| held.schedules.values().cloned().collect())
+    .unwrap_or_default()
 }
 
-fn source_memory(app: &App, source: &str) -> Answer<Option<Memory>> {
-  Ok(sources(app)?.into_iter().find(|memory| memory.own_id() == Some(source)))
+fn source_memory(app: &App, source: &str) -> Option<Memory> {
+  sources(app).into_iter().find(|memory| memory.own_id() == Some(source))
 }
 
 /// The schedule standing at a source's item, in whichever company it is kept, with that company's realm.
-fn schedule_memory(app: &App, source: &str, item: &str) -> Answer<Option<(RealmKey, Memory)>> {
+fn schedule_memory(app: &App, source: &str, item: &str) -> Option<(RealmKey, Memory)> {
   let id = schedule_id(source, item);
-  Ok(
-    every_schedule(app)?
-      .into_iter()
-      .find(|(_, memory)| memory.own_id() == Some(id.as_str())),
-  )
+  every_schedule(app).into_iter().find(|(_, memory)| memory.own_id() == Some(id.as_str()))
 }
 
 /// The realm a schedule written is kept in: its company's, else the platform's.
@@ -139,28 +115,6 @@ fn realm_of_write(write: &ScheduleWrite) -> RealmKey {
 /// The name a unit's writes are recorded under in the brain.
 fn source_actor(source: &str) -> String {
   format!("source:{source}")
-}
-
-/// A memory written: a version over the standing one where one stands, else a first version under its type
-/// and key; taken in.
-async fn put_memory(
-  app: &Arc<App>,
-  (realm, brain): (&RealmKey, i64),
-  (kind, key): (&str, String),
-  standing: Option<&Memory>,
-  mut body: serde_json::Value,
-) -> Answer<Memory> {
-  let calls = app.brain()?;
-  let written = match standing {
-    Some(memory) => calls.version(brain, memory.id, &body).await?,
-    None => {
-      body["type"] = json!(kind);
-      body["key"] = json!(key);
-      calls.write(brain, &body).await?
-    }
-  };
-  app.take_in(realm, &written);
-  Ok(written)
 }
 
 /// A source written with its name and colour, every account's `hidden` mark kept.
@@ -184,14 +138,16 @@ async fn write_source(
     return Ok(memory.clone());
   }
   let body = json!({ "actorName": source_actor(source), "text": name, "labels": labels });
-  put_memory(app, (&RealmKey::Platform, brain), (SOURCE_TYPE, source_key(source)), standing, body).await
+  app
+    .put_memory((&RealmKey::Platform, brain), (SOURCE_TYPE, source_key(source)), standing, body)
+    .await
 }
 
 /// The source a schedule is written under: the one standing, else one made in the platform's brain, named by
 /// its id.
 async fn known_source(app: &Arc<App>, source: &str) -> Answer<()> {
-  if source_memory(app, source)?.is_none() {
-    let brain = made_brain(app, &RealmKey::Platform).await?;
+  if source_memory(app, source).is_none() {
+    let brain = app.made_brain(&RealmKey::Platform).await?;
     write_source(app, brain, source, source, Color::Secondary, None).await?;
   }
   Ok(())
@@ -222,7 +178,7 @@ async fn write_schedule(
   write: &ScheduleWrite,
 ) -> Answer<(RealmKey, Memory, Outcome)> {
   let realm = realm_of_write(write);
-  let standing = schedule_memory(app, source, item)?;
+  let standing = schedule_memory(app, source, item);
   let created_at = standing
     .as_ref()
     .map(|(_, memory)| crate::model::number(memory, "createdAt"))
@@ -241,7 +197,7 @@ async fn write_schedule(
     let moved_to = format!("moved to {}", realm.company().unwrap_or_default());
     remove_schedule(app, kept, source, memory, &moved_to).await?;
   }
-  let brain = made_brain(app, &realm).await?;
+  let brain = app.made_brain(&realm).await?;
   let valid_from = parse_local(&write.start)
     .map(epoch_of)
     .ok_or_else(|| ApiError::bad_request("start is no local ISO datetime"))?;
@@ -249,7 +205,7 @@ async fn write_schedule(
     json!({ "actorName": source_actor(source), "text": text, "validFrom": valid_from, "labels": labels });
   let outcome = if standing.is_some() { Outcome::Changed } else { Outcome::Made };
   let key = schedule_key(source, item);
-  let written = put_memory(app, (&realm, brain), (SCHEDULE_TYPE, key), here, body).await?;
+  let written = app.put_memory((&realm, brain), (SCHEDULE_TYPE, key), here, body).await?;
   Ok((realm, written, outcome))
 }
 
@@ -261,7 +217,7 @@ async fn remove_schedule(
   memory: &Memory,
   reason: &str,
 ) -> Answer<()> {
-  let brain = made_brain(app, realm).await?;
+  let brain = app.made_brain(realm).await?;
   let moved = app.brain()?.done(brain, memory.id, &source_actor(source), reason).await?;
   app.take_in(realm, &moved);
   Ok(())
@@ -299,12 +255,12 @@ async fn put_source(
 ) -> Answer<Response> {
   let app = &served.app;
   units_only(app, &headers, &source).await?;
-  let source = checked_id(&source, "source id")?;
+  let source = checked_id(&source, "A source id")?;
   let given: SourceWrite = body(&bytes)?;
   let name = one_line(&given.name, "name")?;
-  let brain = made_brain(app, &RealmKey::Platform).await?;
+  let brain = app.made_brain(&RealmKey::Platform).await?;
   let _writing = app.schedule_lock.lock().await;
-  let standing = source_memory(app, source)?;
+  let standing = source_memory(app, source);
   let known = standing
     .as_ref()
     .map(|memory| source_of(memory, Realm::Organization, None))
@@ -324,8 +280,8 @@ async fn put_one(
 ) -> Answer<Response> {
   let app = &served.app;
   units_only(app, &headers, &source).await?;
-  let source = checked_id(&source, "source id")?;
-  let item = checked_id(&item, "item id")?;
+  let source = checked_id(&source, "A source id")?;
+  let item = checked_id(&item, "A item id")?;
   let write: ScheduleWrite = body(&bytes)?;
   checked_schedule(&write)?;
   if let Some(reason) = app.unready() {
@@ -345,13 +301,13 @@ async fn remove_one(
 ) -> Answer<StatusCode> {
   let app = &served.app;
   units_only(app, &headers, &source).await?;
-  let source = checked_id(&source, "source id")?;
-  let item = checked_id(&item, "item id")?;
+  let source = checked_id(&source, "A source id")?;
+  let item = checked_id(&item, "A item id")?;
   if let Some(reason) = app.unready() {
     return Err(ApiError::not_ready(reason));
   }
   let _writing = app.schedule_lock.lock().await;
-  if let Some((realm, memory)) = schedule_memory(app, source, item)? {
+  if let Some((realm, memory)) = schedule_memory(app, source, item) {
     remove_schedule(app, &realm, source, &memory, REMOVED).await?;
   }
   Ok(StatusCode::NO_CONTENT)
@@ -365,11 +321,11 @@ async fn put_set(
 ) -> Answer<Json<Reconciled>> {
   let app = &served.app;
   units_only(app, &headers, &source).await?;
-  let source = checked_id(&source, "source id")?;
+  let source = checked_id(&source, "A source id")?;
   let set: ScheduleSet = body(&bytes)?;
   let mut named = BTreeSet::new();
   for item in &set.items {
-    checked_id(&item.item_id, "item id")?;
+    checked_id(&item.item_id, "A item id")?;
     checked_schedule(&item.schedule)?;
     if !named.insert(item.item_id.as_str()) {
       return Err(ApiError::bad_request(format!("The item {} is named twice.", item.item_id)));
@@ -391,7 +347,7 @@ async fn put_set(
       Outcome::Made | Outcome::Changed => done.written += 1,
     }
   }
-  let unnamed: Vec<(RealmKey, Memory)> = every_schedule(app)?
+  let unnamed: Vec<(RealmKey, Memory)> = every_schedule(app)
     .into_iter()
     .filter(|(_, memory)| memory.label("source") == source && !named.contains(memory.label("item")))
     .collect();
@@ -416,7 +372,7 @@ async fn list_sources(
   let asked = asked(app, &headers, &realm, Named::of(given.account, given.holder_name, None)).await?;
   reads_sources(app, &asked).await?;
   app.realm(&RealmKey::Platform, false).await?;
-  let mut sources: Vec<Source> = sources(app)?
+  let mut sources: Vec<Source> = sources(app)
     .iter()
     .map(|memory| source_of(memory, asked.realm.realm(), asked.account.as_deref()))
     .collect::<Answer<_>>()?;
@@ -441,7 +397,7 @@ async fn change_source(
   let change: SourceChange = body(&bytes)?;
   let brain = app.realm(&RealmKey::Platform, false).await?;
   let _writing = app.schedule_lock.lock().await;
-  let (Some(brain), Some(memory)) = (brain, source_memory(app, &source)?) else {
+  let (Some(brain), Some(memory)) = (brain, source_memory(app, &source)) else {
     return Err(ApiError::not_found(format!("The calendar holds no source {source}.")));
   };
   let written = match change.hidden {
@@ -470,7 +426,9 @@ async fn hide(app: &Arc<App>, asked: &Asked, brain: i64, memory: &Memory, hidden
   }
   let body = json!({ "actorName": actor(asked)?, "text": memory.text, "labels": labels });
   let key = memory.key.clone().unwrap_or_default();
-  put_memory(app, (&RealmKey::Platform, brain), (SOURCE_TYPE, key), Some(memory), body).await
+  app
+    .put_memory((&RealmKey::Platform, brain), (SOURCE_TYPE, key), Some(memory), body)
+    .await
 }
 
 async fn list_schedules(
@@ -494,7 +452,7 @@ async fn list_schedules(
   };
   app.realm(&kept, false).await?;
   let reader = asked.account.as_deref();
-  let mut items: Vec<Schedule> = schedules_of(app, &kept)?
+  let mut items: Vec<Schedule> = schedules_of(app, &kept)
     .iter()
     .map(|memory| schedule_read(memory, asked.realm.realm(), &kept, reader))
     .collect::<Answer<Vec<Schedule>>>()?

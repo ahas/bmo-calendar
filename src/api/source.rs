@@ -72,7 +72,7 @@ async fn event_of(
     return Ok(None);
   };
   let brain = app.realm(&asked.realm, false).await?;
-  let (Some(brain), Some(memory)) = (brain, event_memory(app, &asked.realm, id)?) else {
+  let (Some(brain), Some(memory)) = (brain, event_memory(app, &asked.realm, id)) else {
     return Ok(None);
   };
   event_answer(app, brain, &asked.realm, &memory).map(Some)
@@ -129,7 +129,7 @@ async fn find(
       continue;
     };
     let Some(brain) = app.realm(&asked.realm, false).await? else { continue };
-    for memory in held(app, &asked.realm)?.1 {
+    for memory in held(app, &asked.realm).1 {
       let event = event_answer(app, brain, &asked.realm, &memory)?;
       if !event.title.to_lowercase().contains(&words) {
         continue;

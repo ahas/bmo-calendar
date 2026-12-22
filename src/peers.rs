@@ -179,18 +179,25 @@ pub fn brain(settings: &Settings) -> Result<Reach, CallFault> {
   .map(|reach| under_key(settings, reach))
 }
 
-/// The receiver: the settings', else `listen` of `env/receiver.toml` and the token of `env/receiver.token`.
-pub fn receiver(settings: &Settings) -> Result<Reach, CallFault> {
-  if let Some(reach) = named("receiver", &settings.receiver) {
+/// A unit the settings name, else found by `listen` of its TOML file and the token kept alone in a file beside
+/// it, both under the data root.
+fn listening(
+  settings: &Settings,
+  name: &'static str,
+  peer: &Peer,
+  (listen_file, token): (&str, &str),
+) -> Result<Reach, CallFault> {
+  if let Some(reach) = named(name, peer) {
     return Ok(under_key(settings, reach));
   }
   let root = settings.data_root();
-  let listen = toml_file(&root.join("env/receiver.toml"))?
-    .get("listen")
-    .and_then(|v| v.as_str())
-    .map(address);
-  found("receiver", listen, token_file(&root.join("env/receiver.token"))?)
-    .map(|reach| under_key(settings, reach))
+  let listen = toml_file(&root.join(listen_file))?.get("listen").and_then(|v| v.as_str()).map(address);
+  found(name, listen, token_file(&root.join(token))?).map(|reach| under_key(settings, reach))
+}
+
+/// The receiver: the settings', else `listen` of `env/receiver.toml` and the token of `env/receiver.token`.
+pub fn receiver(settings: &Settings) -> Result<Reach, CallFault> {
+  listening(settings, "receiver", &settings.receiver, ("env/receiver.toml", "env/receiver.token"))
 }
 
 /// A token kept alone in a file, its surrounding whitespace dropped; none where the file does not stand or
@@ -203,16 +210,7 @@ fn token_file(path: &Path) -> Result<Option<String>, CallFault> {
 /// The node service, with the calendar's own caller token: the settings', else `listen` of `env/node.toml` and
 /// the token of `env/calendar-node.token`.
 pub fn node(settings: &Settings) -> Result<Reach, CallFault> {
-  if let Some(reach) = named("node service", &settings.node) {
-    return Ok(under_key(settings, reach));
-  }
-  let root = settings.data_root();
-  let listen = toml_file(&root.join("env/node.toml"))?
-    .get("listen")
-    .and_then(|v| v.as_str())
-    .map(address);
-  found("node service", listen, token_file(&root.join("env/calendar-node.token"))?)
-    .map(|reach| under_key(settings, reach))
+  listening(settings, "node service", &settings.node, ("env/node.toml", "env/calendar-node.token"))
 }
 
 /// The optional page-token service, called under the unit's key, else with the calendar's own

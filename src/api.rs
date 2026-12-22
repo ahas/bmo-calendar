@@ -28,7 +28,7 @@ use crate::events::{Record, Scope};
 use crate::model::{
   CALENDAR_TYPE, EVENT_TYPE, Memory, calendar_key, calendar_labels, calendar_of, epoch_of, event_key,
   event_labels, event_of, event_text, fresh_id, hidden_accounts, is_occurrence, local_text, now_ms,
-  parse_local, skipped, starts_between, valid_id,
+  parse_local, skipped, spans_between, valid_id,
 };
 use crate::peers;
 use crate::realm::PLATFORM;
@@ -397,12 +397,7 @@ async fn organization_realm(
   let named = named.map(str::trim).filter(|company| !company.is_empty());
   let own = own_company(app, account).await?;
   let company = match (named, &own) {
-    (Some(named), _) => {
-      if !valid_id(named) {
-        return Err(ApiError::bad_request("A company is 1 to 64 letters, digits, '-' and '_'."));
-      }
-      named.to_owned()
-    }
+    (Some(named), _) => checked_id(named, "A company")?.to_owned(),
     (None, Some(own)) => own.clone(),
     (None, None) => return Ok((RealmKey::NoCompany, true)),
   };
@@ -511,25 +506,21 @@ async fn health(State(served): State<Served>, headers: HeaderMap) -> Answer<Json
 // The cache, as the routes read it
 
 /// A realm's live calendars and events as they stand now.
-fn held(app: &App, realm: &RealmKey) -> Answer<(Vec<Memory>, Vec<Memory>)> {
-  let cache = app.cache.lock().map_err(|_| ApiError::failed("the cache's lock is poisoned"))?;
-  Ok(
-    cache
-      .realms
-      .get(realm)
-      .map(|held| (held.calendars.values().cloned().collect(), held.events.values().cloned().collect()))
-      .unwrap_or_default(),
-  )
+fn held(app: &App, realm: &RealmKey) -> (Vec<Memory>, Vec<Memory>) {
+  app
+    .cache()
+    .realms
+    .get(realm)
+    .map(|held| (held.calendars.values().cloned().collect(), held.events.values().cloned().collect()))
+    .unwrap_or_default()
 }
 
-fn calendar_memory(app: &App, realm: &RealmKey, id: &str) -> Answer<Option<Memory>> {
-  let cache = app.cache.lock().map_err(|_| ApiError::failed("the cache's lock is poisoned"))?;
-  Ok(cache.realms.get(realm).and_then(|held| held.calendars.get(id)).cloned())
+fn calendar_memory(app: &App, realm: &RealmKey, id: &str) -> Option<Memory> {
+  app.cache().realms.get(realm).and_then(|held| held.calendars.get(id)).cloned()
 }
 
-fn event_memory(app: &App, realm: &RealmKey, id: &str) -> Answer<Option<Memory>> {
-  let cache = app.cache.lock().map_err(|_| ApiError::failed("the cache's lock is poisoned"))?;
-  Ok(cache.realms.get(realm).and_then(|held| held.events.get(id)).cloned())
+fn event_memory(app: &App, realm: &RealmKey, id: &str) -> Option<Memory> {
+  app.cache().realms.get(realm).and_then(|held| held.events.get(id)).cloned()
 }
 
 fn told(app: &App, brain: i64, event: &str) -> Answer<Option<String>> {
@@ -644,10 +635,10 @@ async fn list_calendars(
       more: false,
     }));
   };
-  if asked.writes && held(app, &asked.realm)?.0.is_empty() {
+  if asked.writes && held(app, &asked.realm).0.is_empty() {
     first_calendar(app, &asked, brain).await?;
   }
-  let mut calendars: Vec<Calendar> = held(app, &asked.realm)?
+  let mut calendars: Vec<Calendar> = held(app, &asked.realm)
     .0
     .iter()
     .map(|memory| calendar_of(memory, asked.realm.realm(), asked.realm.company(), asked.account.as_deref()))
@@ -707,10 +698,7 @@ async fn create_calendar(
     creator: asked.author()?,
     created_at: now_ms(),
   };
-  let brain = app
-    .realm(&asked.realm, true)
-    .await?
-    .ok_or_else(|| ApiError::failed("no brain was made"))?;
+  let brain = app.made_brain(&asked.realm).await?;
   let written = write_calendar(app, &asked, brain, &calendar).await?;
   let answer = calendar_of(&written, asked.realm.realm(), asked.realm.company(), asked.account.as_deref())?;
   Ok(json_answer(StatusCode::CREATED, answer))
@@ -729,7 +717,7 @@ async fn change_calendar(
   let asked = asked(app, &headers, &realm, named).await?.for_writing()?;
   let change: CalendarChange = body(&bytes)?;
   let brain = app.realm(&asked.realm, false).await?;
-  let (Some(brain), Some(memory)) = (brain, calendar_memory(app, &asked.realm, &id)?) else {
+  let (Some(brain), Some(memory)) = (brain, calendar_memory(app, &asked.realm, &id)) else {
     return Err(ApiError::not_found(format!("The realm holds no live calendar {id}.")));
   };
   let standing =
@@ -792,7 +780,7 @@ async fn retire_calendar(
   let named = Named::of(given.account, given.holder_name, given.company);
   let asked = asked(app, &headers, &realm, named).await?.for_writing()?;
   let brain = app.realm(&asked.realm, false).await?;
-  let (Some(brain), Some(memory)) = (brain, calendar_memory(app, &asked.realm, &id)?) else {
+  let (Some(brain), Some(memory)) = (brain, calendar_memory(app, &asked.realm, &id)) else {
     return Err(ApiError::not_found(format!("The realm holds no live calendar {id}.")));
   };
   let standing = calendar_of(&memory, asked.realm.realm(), asked.realm.company(), None)?;
@@ -801,7 +789,7 @@ async fn retire_calendar(
   let actor = actor(&asked)?;
   let moved = calls.done(brain, memory.id, &actor, "retired").await?;
   app.take_in(&asked.realm, &moved);
-  for event in held(app, &asked.realm)?.1.into_iter().filter(|event| event.label("calendar") == id) {
+  for event in held(app, &asked.realm).1.into_iter().filter(|event| event.label("calendar") == id) {
     let moved = calls.done(brain, event.id, &actor, "retired with its calendar").await?;
     app.take_in(&asked.realm, &moved);
   }
@@ -811,14 +799,50 @@ async fn retire_calendar(
 // ---------------------------------------------------------------------------------------------------------
 // Events
 
-/// A span read from two local datetimes, at most 92 days long.
-pub(crate) fn span(start: &str, end: &str) -> Answer<(NaiveDateTime, NaiveDateTime)> {
+/// The two local datetimes a span or an event names.
+fn two_times(start: &str, end: &str) -> Answer<(NaiveDateTime, NaiveDateTime)> {
   let start = parse_local(start).ok_or_else(|| ApiError::bad_request("start is no local ISO datetime"))?;
   let end = parse_local(end).ok_or_else(|| ApiError::bad_request("end is no local ISO datetime"))?;
+  Ok((start, end))
+}
+
+/// A span read from two local datetimes, at most 92 days long.
+pub(crate) fn span(start: &str, end: &str) -> Answer<(NaiveDateTime, NaiveDateTime)> {
+  let (start, end) = two_times(start, end)?;
   if end <= start || end - start > Duration::days(SPAN_DAYS) {
     return Err(ApiError::span_too_long());
   }
   Ok((start, end))
+}
+
+/// A start and an end, the end after the start.
+pub(crate) fn times(start: &str, end: &str) -> Answer<(NaiveDateTime, NaiveDateTime)> {
+  let (start, end) = two_times(start, end)?;
+  if end <= start {
+    return Err(ApiError::end_before_start());
+  }
+  Ok((start, end))
+}
+
+/// The start of the occurrence a write names, refused where the series holds none there.
+pub(crate) fn named_occurrence(
+  start: NaiveDateTime,
+  repeat: Repeat,
+  skip: &[String],
+  occurrence: &str,
+) -> Answer<NaiveDateTime> {
+  parse_local(occurrence)
+    .filter(|at| repeat != Repeat::None && is_occurrence(start, repeat, skip, *at))
+    .ok_or_else(|| ApiError::not_an_occurrence(occurrence))
+}
+
+/// An id in the shape a key takes, `subject` naming it in the refusal.
+pub(crate) fn checked_id<'a>(id: &'a str, subject: &str) -> Answer<&'a str> {
+  if valid_id(id) {
+    Ok(id)
+  } else {
+    Err(ApiError::bad_request(format!("{subject} is 1 to 64 letters, digits, '-' and '_'.")))
+  }
 }
 
 /// The rows of one event that overlap a span: itself, or one per occurrence of a repeating event.
@@ -826,17 +850,15 @@ fn rows(event: &Event, memory: &Memory, low: NaiveDateTime, high: NaiveDateTime)
   let (Some(start), Some(end)) = (parse_local(&event.start), parse_local(&event.end)) else {
     return Vec::new();
   };
-  let length = end - start;
   if event.repeat == Repeat::None {
     return if start < high && end > low { vec![event.clone()] } else { Vec::new() };
   }
-  starts_between(start, event.repeat, &skipped(memory), low - length, high)
+  spans_between((start, end), event.repeat, &skipped(memory), low, high)
     .into_iter()
-    .filter(|occurrence| *occurrence + length > low)
-    .map(|occurrence| Event {
-      start: local_text(occurrence),
-      end: local_text(occurrence + length),
-      occurrence: Some(local_text(occurrence)),
+    .map(|(at, until)| Event {
+      start: local_text(at),
+      end: local_text(until),
+      occurrence: Some(local_text(at)),
       ..event.clone()
     })
     .collect()
@@ -860,7 +882,7 @@ async fn list_events(
     }));
   };
   let mut items = Vec::new();
-  for memory in held(app, &asked.realm)?.1 {
+  for memory in held(app, &asked.realm).1 {
     let event = event_answer(app, brain, &asked.realm, &memory)?;
     items.extend(rows(&event, &memory, low, high));
   }
@@ -879,7 +901,7 @@ async fn read_event(
   let asked =
     asked(app, &headers, &realm, Named::of(given.account, given.holder_name, given.company)).await?;
   let brain = app.realm(&asked.realm, false).await?;
-  let (Some(brain), Some(memory)) = (brain, event_memory(app, &asked.realm, &id)?) else {
+  let (Some(brain), Some(memory)) = (brain, event_memory(app, &asked.realm, &id)) else {
     return Err(ApiError::not_found(format!("The realm holds no live event {id}.")));
   };
   event_answer(app, brain, &asked.realm, &memory).map(Json)
@@ -923,17 +945,7 @@ async fn record_event(app: &App, asked: &Asked, event: &Event) -> Answer<()> {
 
 /// The live calendar an event is written under, or `unknown-calendar`.
 fn live_calendar(app: &App, asked: &Asked, id: &str) -> Answer<Memory> {
-  calendar_memory(app, &asked.realm, id)?.ok_or_else(|| ApiError::unknown_calendar(id))
-}
-
-/// An event's start and end, the end after the start.
-fn times(start: &str, end: &str) -> Answer<(NaiveDateTime, NaiveDateTime)> {
-  let start = parse_local(start).ok_or_else(|| ApiError::bad_request("start is no local ISO datetime"))?;
-  let end = parse_local(end).ok_or_else(|| ApiError::bad_request("end is no local ISO datetime"))?;
-  if end <= start {
-    return Err(ApiError::end_before_start());
-  }
-  Ok((start, end))
+  calendar_memory(app, &asked.realm, id).ok_or_else(|| ApiError::unknown_calendar(id))
 }
 
 /// An event written: a first version, or a version over the memory standing at its key where one stands and
@@ -949,28 +961,17 @@ async fn put_event(
   let (start, _) = times(&event.start, &event.end)?;
   let labels = event_labels(event, skip);
   let text = event_text(event);
-  let calls = app.brain()?;
-  let written = match standing {
-    Some(memory) if memory.labels == labels && memory.text == text => return Ok(memory.clone()),
-    Some(memory) => {
-      let body =
-        json!({ "actorName": actor(asked)?, "text": text, "validFrom": epoch_of(start), "labels": labels });
-      calls.version(brain, memory.id, &body).await?
-    }
-    None => {
-      let body = json!({
-        "key": event_key(&event.id),
-        "type": EVENT_TYPE,
-        "text": text,
-        "validFrom": epoch_of(start),
-        "actorName": actor(asked)?,
-        "labels": labels,
-      });
-      calls.write(brain, &body).await?
-    }
-  };
-  app.take_in(&asked.realm, &written);
-  Ok(written)
+  if let Some(memory) = standing
+    && memory.labels == labels
+    && memory.text == text
+  {
+    return Ok(memory.clone());
+  }
+  let body =
+    json!({ "actorName": actor(asked)?, "text": text, "validFrom": epoch_of(start), "labels": labels });
+  app
+    .put_memory((&asked.realm, brain), (EVENT_TYPE, event_key(&event.id)), standing, body)
+    .await
 }
 
 async fn create_event(
@@ -986,17 +987,12 @@ async fn create_event(
   let asked = asked(app, &headers, &realm, named).await?.for_writing()?;
   let new: NewEvent = body(&bytes)?;
   let id = new.id.clone().unwrap_or_else(fresh_id);
-  if !valid_id(&id) {
-    return Err(ApiError::bad_request("An id is 1 to 64 letters, digits, '-' and '_'."));
-  }
+  checked_id(&id, "An id")?;
   let title = one_line(&new.title, "title")?;
   times(&new.start, &new.end)?;
-  let brain = app
-    .realm(&asked.realm, true)
-    .await?
-    .ok_or_else(|| ApiError::failed("no brain was made"))?;
+  let brain = app.made_brain(&asked.realm).await?;
   let calendar = live_calendar(app, &asked, &new.calendar_id)?;
-  let standing = event_memory(app, &asked.realm, &id)?;
+  let standing = event_memory(app, &asked.realm, &id);
   let standing_event = standing
     .as_ref()
     .map(|memory| event_of(memory, asked.realm.realm(), asked.realm.company(), None))
@@ -1059,7 +1055,7 @@ async fn change_event(
   let asked = asked(app, &headers, &realm, named).await?.for_writing()?;
   let change: EventChange = body(&bytes)?;
   let brain = app.realm(&asked.realm, false).await?;
-  let (Some(brain), Some(memory)) = (brain, event_memory(app, &asked.realm, &id)?) else {
+  let (Some(brain), Some(memory)) = (brain, event_memory(app, &asked.realm, &id)) else {
     return Err(ApiError::not_found(format!("The realm holds no live event {id}.")));
   };
   let standing = event_of(&memory, asked.realm.realm(), asked.realm.company(), None)?;
@@ -1092,10 +1088,7 @@ async fn change_event(
   };
   // One occurrence changed on its own: the series skips it, and it stands as an event of its own.
   let (start, end) = times(&standing.start, &standing.end)?;
-  let at = parse_local(&occurrence).ok_or_else(|| ApiError::not_an_occurrence(&occurrence))?;
-  if standing.repeat == Repeat::None || !is_occurrence(start, standing.repeat, &skip, at) {
-    return Err(ApiError::not_an_occurrence(&occurrence));
-  }
+  let at = named_occurrence(start, standing.repeat, &skip, &occurrence)?;
   next.id = fresh_id();
   next.repeat = Repeat::None;
   next.start = change.start.clone().unwrap_or_else(|| local_text(at));
@@ -1121,11 +1114,11 @@ async fn cancel_event(
   let named = Named::of(given.account, given.holder_name, given.company);
   let asked = asked(app, &headers, &realm, named).await?.for_writing()?;
   let brain = app.realm(&asked.realm, false).await?;
-  let (Some(brain), Some(memory)) = (brain, event_memory(app, &asked.realm, &id)?) else {
+  let (Some(brain), Some(memory)) = (brain, event_memory(app, &asked.realm, &id)) else {
     return Err(ApiError::not_found(format!("The realm holds no live event {id}.")));
   };
   let standing = event_of(&memory, asked.realm.realm(), asked.realm.company(), None)?;
-  if let Some(calendar) = calendar_memory(app, &asked.realm, &standing.calendar_id)? {
+  if let Some(calendar) = calendar_memory(app, &asked.realm, &standing.calendar_id) {
     may_write(app, &asked, &calendar, Some(&standing.id)).await?;
   } else if let Some(company) = asked.company()
     && !relations::any_of(
@@ -1152,10 +1145,7 @@ async fn cancel_event(
     Some(occurrence) => {
       let (start, _) = times(&standing.start, &standing.end)?;
       let skip = skipped(&memory);
-      let at = parse_local(&occurrence).ok_or_else(|| ApiError::not_an_occurrence(&occurrence))?;
-      if standing.repeat == Repeat::None || !is_occurrence(start, standing.repeat, &skip, at) {
-        return Err(ApiError::not_an_occurrence(&occurrence));
-      }
+      named_occurrence(start, standing.repeat, &skip, &occurrence)?;
       let mut skip = skip;
       skip.push(occurrence);
       put_event(app, &asked, brain, &standing, &skip, Some(&memory)).await?;
@@ -1187,7 +1177,7 @@ async fn list_alarms(
     }));
   };
   let mut items = Vec::new();
-  for memory in held(app, &asked.realm)?.1 {
+  for memory in held(app, &asked.realm).1 {
     let event_id = memory.id_of()?.to_owned();
     for moment in alarms::moments(&memory, given.from, given.to)? {
       let occurrence = local_text(moment.occurrence);
@@ -1286,6 +1276,15 @@ impl Sight {
 /// read.
 async fn stream_caller(app: &App, headers: &HeaderMap) -> Answer<(Caller, bool)> {
   let credential = credential(app, headers)?;
+  let platform_reads = || {
+    let caller = Caller {
+      service: false,
+      key: None,
+      holder: None,
+      via: None,
+    };
+    (caller, true)
+  };
   let keyed_reads_stream = match &credential {
     Credential::Key(key) if !headers.contains_key("owner-key") => {
       key_holds(app, key, relations::VIEWER, relations::STREAM_OBJECT, None).await?
@@ -1293,15 +1292,7 @@ async fn stream_caller(app: &App, headers: &HeaderMap) -> Answer<(Caller, bool)>
     _ => false,
   };
   if keyed_reads_stream {
-    return Ok((
-      Caller {
-        service: false,
-        key: None,
-        holder: None,
-        via: None,
-      },
-      true,
-    ));
+    return Ok(platform_reads());
   }
   if credential == Credential::Console && !headers.contains_key("owner-key") {
     if !relations::platform_reads_stream(app).await.unwrap_or(false) {
@@ -1313,15 +1304,7 @@ async fn stream_caller(app: &App, headers: &HeaderMap) -> Answer<(Caller, bool)>
           .next("Call with the signed-in person's account key in Owner-Key."),
       );
     }
-    return Ok((
-      Caller {
-        service: false,
-        key: None,
-        holder: None,
-        via: None,
-      },
-      true,
-    ));
+    return Ok(platform_reads());
   }
   let caller = caller(app, headers, None, None)?;
   if caller.via.is_some() {

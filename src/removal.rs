@@ -92,7 +92,7 @@ async fn held(app: &Arc<App>, realm: Option<&RealmKey>, company: bool) -> Answer
   if app.realm_brain(realm, false).await?.is_none() {
     return Ok(counts);
   }
-  let cache = app.cache.lock().map_err(|_| ApiError::failed("The cache's lock is poisoned."))?;
+  let cache = app.cache();
   if let Some(held) = cache.realms.get(realm) {
     for (kind, count) in counts.iter_mut() {
       let standing = match kind.as_str() {

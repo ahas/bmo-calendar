@@ -86,7 +86,7 @@ pub async fn beat(app: &Arc<App>) -> Result<Beat, ApiError> {
   let since = app.store.last_beat().map_err(ApiError::failed)?.unwrap_or(now - LATE_FROM_MS);
   let mut due = Vec::new();
   {
-    let cache = app.cache.lock().map_err(|_| ApiError::failed("the cache's lock is poisoned"))?;
+    let cache = app.cache();
     for (realm, held) in &cache.realms {
       for memory in held.events.values() {
         let event = match event_of(memory, realm.realm(), realm.company(), None) {
