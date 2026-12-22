@@ -1,4 +1,4 @@
-//! The calendar as a project's source (`docs/api.md`, 「As a project's source」): the three reads answer the reader
+//! The calendar as a project's source (`docs/api.md`, 「Linked events」): the three reads answer the reader
 //! `Owner-Key` names on a service-token call, over the events that reader reads alone.
 
 use reqwest::Method;
