@@ -14,8 +14,8 @@ use serde_json::{Value, json};
 
 use super::events::rows;
 use super::{
-  Answer, Credential, Served, credential, event_answer, event_memory, header_text, held, key_holds, key_refused,
-  query, realm_of, span,
+  Answer, Credential, Served, credential, event_answer, event_memory, header_text, held, key_holds,
+  key_refused, query, realm_of, span,
 };
 use crate::error::ApiError;
 use crate::relations;

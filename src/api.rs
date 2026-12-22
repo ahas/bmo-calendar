@@ -433,7 +433,10 @@ pub(crate) async fn realm_of(
       if let Some(subject) = relations::user(own) {
         let tuple = relations::Tuple::new(subject, relations::OWNER, relations::account_object(own));
         if let Err(why) = relations::write(app, &tuple).await {
-          eprintln!("bmo-calendar: the realm of account {own} is not recorded as its own yet: {}", why.error);
+          eprintln!(
+            "bmo-calendar: the realm of account {own} is not recorded as its own yet: {}",
+            why.error
+          );
         }
       }
       Ok((RealmKey::Mine(own.to_owned()), true))

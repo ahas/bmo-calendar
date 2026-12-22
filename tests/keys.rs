@@ -133,6 +133,7 @@ async fn a_unit_no_line_names_reads_the_named_readers_linked_events_and_nothing_
   let another = [("Owner-Key", "3")];
   service.get("/mine/calendars?account=2").await;
   service.get("/mine/calendars?account=3").await;
+  service.get("/organization/calendars?account=2").await;
   let (status, made) = service.post("/mine/events?account=2", lunch()).await;
   assert_eq!(status, 201, "{made}");
   let (status, shared) = service
