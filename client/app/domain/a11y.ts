@@ -8,8 +8,7 @@ import type { Translate } from "../../shared/choices";
 import type { CalendarEvent, CalendarView, DateRange } from "../../shared/types";
 
 // What the screen says to a reader who does not see it, and how it moves for one who asked for less
-// movement: the names of the days and the events, the span a step lands on, the day a key walks to, and
-// the move of an event that keeps how long it lasts.
+// movement: the names of the days and the events, the span a step lands on and the day a key walks to.
 
 /** A day of the grid by its full date, whether it is today, and how many events it holds. */
 export function dayName(t: Translate, day: Date, count: number, today: Date, countText: (n: number) => string = String): string {
@@ -67,7 +66,7 @@ export function rangeWords(view: CalendarView, range: DateRange, focus: Date, lo
 }
 
 /** The keys that walk the days of a grid, and where each one lands from a day. */
-export const DAY_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"] as const;
+const DAY_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"] as const;
 
 export type DayKey = (typeof DAY_KEYS)[number];
 

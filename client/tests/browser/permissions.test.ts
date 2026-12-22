@@ -69,14 +69,14 @@ describe("another company's calendar screen", () => {
       const { context, page } = await openOther();
 
       try {
+        expect(await checkbox(page, "Nuri company").isDisabled()).toBe(true);
+        expect(await checkbox(page, "Project schedules").isDisabled()).toBe(true);
+        expect(await checkbox(page, "Personal").isDisabled()).toBe(false);
+
         // Only the reader's own realm offers a calendar to add and its calendar to set.
         expect(await button(page, words.action.add_calendar).count()).toBe(1);
         expect(await button(page, words.aria.settings_named.replace("{name}", "Personal")).count()).toBe(1);
         expect(await button(page, words.aria.settings_named.replace("{name}", "Nuri company")).count()).toBe(0);
-
-        expect(await checkbox(page, "Nuri company").isDisabled()).toBe(true);
-        expect(await checkbox(page, "Project schedules").isDisabled()).toBe(true);
-        expect(await checkbox(page, "Personal").isDisabled()).toBe(false);
       } finally {
         await context.close();
       }

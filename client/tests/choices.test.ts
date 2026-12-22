@@ -5,7 +5,7 @@ import { PACKS, translator, word } from "./words";
 
 // The alarm and repeat an event's form offers, and who writes and who is told on an organization's
 // calendar: each a real value of the service's, the one the service takes where none is named marked as the
-// default and no other, and no choice standing for "the default" in place of a value.
+// default and no other.
 
 const t = translator("ko");
 

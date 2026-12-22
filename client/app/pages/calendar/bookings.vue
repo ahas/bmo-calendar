@@ -254,7 +254,7 @@ const { tab, view, kind, company, date, range, title, shortTitle, prevDate, next
 const { books, manages, leadOf, loadCompanies } = useCompanies();
 
 // The list's own search words, held here because the rows are drawn in the list's place; the narrowing of
-// the entries by them, and what each row leads with.
+// the entries by them.
 const companyWords = ref("");
 const shownCompanies = computed(() =>
   sideEntriesMatching(companyEntries.value ?? [], companyWords.value, countLocale()).filter((entry): entry is SideChoice => !isSideHeading(entry))
