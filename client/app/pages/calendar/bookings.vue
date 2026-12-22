@@ -126,7 +126,7 @@
               @click="choose(entry.value)"
             >
               <span class="flex min-w-0 items-center gap-2">
-                <CompanyFace :lead="leadOf(String(entry.value))" size="3xs" />
+                <CompanyFace :lead="leadOf(String(entry.value))" />
                 <SearchText class="min-w-0 text-sm break-keep text-highlighted [overflow-wrap:anywhere]" :text="entry.label" :query="companyWords" />
               </span>
             </UButton>
@@ -197,7 +197,6 @@ import SearchText from "bmo-ui/app/components/SearchText.vue";
 import ToolBar from "bmo-ui/app/components/ToolBar.vue";
 import { useIsland } from "bmo-ui/app/domain/island";
 import { COUNT_BADGE, countLocale, countText } from "bmo-ui/app/domain/numbers";
-import { relayAddress } from "bmo-ui/app/domain/relay";
 import { useNarrow } from "bmo-ui/app/domain/screen";
 import { isSideHeading, sideEntriesMatching } from "bmo-ui/app/domain/side-parts";
 import { TAB_ROW_LINE, TAB_ROW_UI } from "bmo-ui/app/domain/tabs";
@@ -210,9 +209,9 @@ import BookingTimeline from "../../components/bookings/BookingTimeline.vue";
 import BookingWeek from "../../components/bookings/BookingWeek.vue";
 import ResourceList from "../../components/bookings/ResourceList.vue";
 import CompanyFace from "../../components/calendar/CompanyFace.vue";
+import { VIEW_LABELS } from "../../../shared/choices";
 import { BOOKING_ICON, bookingKey, kindsOf, placesOf } from "../../domain/bookings";
 import { companyQuery } from "../../domain/companies";
-import { companyLead } from "../../domain/company-face";
 import { WEEK_STARTS_ON, eachDay, toCalendarDate, toDate, todayDate } from "../../domain/dates";
 import { refusalText } from "../../domain/store";
 import { useCalendarStream } from "../../domain/stream";
@@ -229,20 +228,11 @@ import type { TabsItem } from "@nuxt/ui";
 import type { BookingDraft } from "../../components/bookings/BookingForm.vue";
 import type { BookingTab, BookingView } from "../../composables/useBookingScreen";
 import type { CalendarStreamEvent } from "../../domain/stream";
-import type { CompanyLead } from "../../domain/company-face";
 import type { SideChoice } from "bmo-ui/app/domain/side-parts";
 import type { Booking } from "../../../shared/types";
 
-const VIEW_LABELS: Record<BookingView, string> = {
-  day: "calendar.label.view_day",
-  week: "calendar.label.view_week",
-  month: "calendar.label.view_month"
-};
-
 /** The hour a new booking made from the create button starts at on a day other than today. */
 const DEFAULT_HOUR = 9;
-/** A burst of changes the stream tells of is gathered before what is shown is read again. */
-const GATHER_MS = 400;
 
 // The company the address names is followed first, so nothing of the organization realm is read before it.
 const { entries: companyEntries, chosen: chosenCompany, listed: companiesListed, choose: chooseCompany } = useCompanyChoice();
@@ -261,7 +251,7 @@ const narrow = useNarrow();
 const consoleBar = inject<object | null>("bmo-console-title-bar", null) !== null;
 
 const { tab, view, kind, company, date, range, title, shortTitle, prevDate, nextDate, pathFor, go } = useBookingScreen();
-const { books, manages, companies, loadCompanies } = useCompanies();
+const { books, manages, leadOf, loadCompanies } = useCompanies();
 
 // The list's own search words, held here because the rows are drawn in the list's place; the narrowing of
 // the entries by them, and what each row leads with.
@@ -270,12 +260,6 @@ const shownCompanies = computed(() =>
   sideEntriesMatching(companyEntries.value ?? [], companyWords.value, countLocale()).filter((entry): entry is SideChoice => !isSideHeading(entry))
 );
 
-/** What a company's row leads with: its picture where it keeps one, the organization's mark where it keeps none. */
-function leadOf(id: string): CompanyLead | undefined {
-  const company = companies.value.find((one) => one.id === id);
-
-  return company === undefined ? undefined : companyLead(company, (path) => relayAddress(SERVICE, path));
-}
 const { loadMe } = usePeople();
 const {
   resources,
@@ -441,29 +425,6 @@ async function refuse(booking: Booking): Promise<void> {
   await act(booking, () => decide(booking, false, reason));
 }
 
-let gathering: ReturnType<typeof setTimeout> | null = null;
-
-function gatherRefresh(): void {
-  if (gathering !== null) clearTimeout(gathering);
-
-  gathering = setTimeout(() => {
-    gathering = null;
-    void refreshBookings();
-  }, GATHER_MS);
-}
-
-function ringDecision(data: Extract<CalendarStreamEvent, { kind: "booking.decided" }>["data"]): void {
-  const approved = data.state === "booked";
-
-  island.say({
-    key: `calendar-booking-${data.bookingId}`,
-    tone: approved ? "success" : "warning",
-    icon: BOOKING_ICON,
-    title: t(approved ? "calendar.message.booking_approved" : "calendar.message.booking_refused"),
-    description: data.title
-  });
-}
-
 // The span in view is read as the address names it (`range`); the rest as the screen opens.
 onMounted(() => {
   void loadCompanies();
@@ -472,6 +433,8 @@ onMounted(() => {
   void loadMine();
   void loadRequests();
 });
+
+const { gatherRefresh, ringDecision } = useStreamRefresh(() => void refreshBookings());
 
 useCalendarStream(
   SERVICE,
@@ -482,8 +445,4 @@ useCalendarStream(
   },
   () => void refreshAll()
 );
-
-onBeforeUnmount(() => {
-  if (gathering !== null) clearTimeout(gathering);
-});
 </script>

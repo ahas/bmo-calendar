@@ -49,7 +49,7 @@
               class="focus-inset absolute inset-y-1 flex min-w-0 select-none flex-col justify-center overflow-hidden rounded-sm ps-3 pe-1 text-start text-sm text-highlighted transition-colors"
               :class="EVENT_FILL[STATE_TINT[block.booking.state]]"
               :style="{ insetInlineStart: share(block.from), width: `calc(${share(block.to - block.from)} - 2px)` }"
-              :aria-label="blockName(block.booking, resource.name)"
+              :aria-label="bookingName(t, block.booking, whenOf(block.booking), resource.name, knownName(block.booking.booker))"
               @click="emit('open', block.booking)"
             >
               <span class="absolute inset-y-1 start-1 w-1 rounded-full" :class="CALENDAR_DOT[STATE_TINT[block.booking.state]]" />
@@ -77,7 +77,7 @@ import { useI18n } from "vue-i18n";
 
 import ResourceCell from "./ResourceCell.vue";
 import { eventWhen } from "../../domain/a11y";
-import { STATE_LABELS, STATE_TINT, bookingKey, dragSpan, freeGap, momentAt, pressSpan, rowBlocks } from "../../domain/bookings";
+import { STATE_TINT, bookingKey, bookingName, dragSpan, freeGap, momentAt, pressSpan, rowBlocks } from "../../domain/bookings";
 import { CALENDAR_DOT, EVENT_FILL } from "../../domain/colors";
 import { formatHour } from "../../domain/dates";
 import { DRAG_THRESHOLD } from "../../domain/layout";
@@ -161,10 +161,6 @@ function share(fraction: number): string {
 
 function whenOf(booking: Booking): string {
   return eventWhen(t, booking);
-}
-
-function blockName(booking: Booking, resource: string): string {
-  return [booking.title, whenOf(booking), resource, knownName(booking.booker), t(STATE_LABELS[booking.state])].filter(Boolean).join(", ");
 }
 
 function momentUnder(clientX: number, track: HTMLElement): Date {

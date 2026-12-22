@@ -2,6 +2,7 @@ import { addDays, addMinutes, differenceInMinutes, startOfDay } from "date-fns";
 
 import { dayKey, fromLocalISO, toLocalISO } from "./dates";
 
+import type { Translate } from "../../shared/choices";
 import type { Booking, BookingState, CalendarColor, DateRange, Resource } from "../../shared/types";
 
 // How the booking screen lays a company's resources and their bookings out (`docs/design.md`, 「Resources
@@ -11,7 +12,7 @@ import type { Booking, BookingState, CalendarColor, DateRange, Resource } from "
 // where the next may begin.
 
 /** The states a booking holds its span in. */
-export const STANDING_STATES: readonly BookingState[] = ["requested", "booked"];
+const STANDING_STATES: readonly BookingState[] = ["requested", "booked"];
 
 /** The words of each state and the mark it is shown by in a list. */
 export const STATE_LABELS: Record<BookingState, string> = {
@@ -69,7 +70,7 @@ export function placesOf(resources: readonly Resource[], kind: string): PlaceGro
 }
 
 /** A booking's span as moments. */
-export function spanOf(booking: Pick<Booking, "start" | "end">): DateRange {
+function spanOf(booking: Pick<Booking, "start" | "end">): DateRange {
   return { start: fromLocalISO(booking.start), end: fromLocalISO(booking.end) };
 }
 
@@ -79,7 +80,7 @@ export function bookingKey(booking: Pick<Booking, "id" | "occurrence">): string 
 }
 
 /** The standing bookings of one resource that overlap a span; spans are half-open. */
-export function standingOn(bookings: readonly Booking[], resourceId: string, span: DateRange): Booking[] {
+function standingOn(bookings: readonly Booking[], resourceId: string, span: DateRange): Booking[] {
   return bookings.filter((booking) => {
     if (booking.resourceId !== resourceId || !standing(booking)) return false;
 
@@ -229,11 +230,14 @@ export function shiftedSeries(series: Pick<Booking, "start" | "end">, before: Pi
 }
 
 /** Bookings by start, the earliest first; rows of one start by title. */
-export function byStart(a: Pick<Booking, "start" | "title">, b: Pick<Booking, "start" | "title">): number {
+function byStart(a: Pick<Booking, "start" | "title">, b: Pick<Booking, "start" | "title">): number {
   return a.start.localeCompare(b.start) || a.title.localeCompare(b.title);
 }
 
-type Translate = (key: string, params?: Record<string, unknown>) => string;
+/** A booking as its block on a resource's row is named: what, when, on what, by whom and its state. */
+export function bookingName(t: Translate, booking: Pick<Booking, "title" | "state">, when: string, resource: string, booker: string | null): string {
+  return [booking.title, when, resource, booker, t(STATE_LABELS[booking.state])].filter(Boolean).join(", ");
+}
 
 /** A resource's terms as a line names them: its place, its seats and whether a booking of it waits. */
 export function resourceTerms(t: Translate, resource: Pick<Resource, "place" | "seats" | "approval">, count: (n: number) => string = String): string {
@@ -245,7 +249,7 @@ export function resourceTerms(t: Translate, resource: Pick<Resource, "place" | "
 }
 
 /** The hour a press on a week's day cell first looks from, so the working day is offered before the night. */
-export const FIRST_FREE_FROM_HOUR = 9;
+const FIRST_FREE_FROM_HOUR = 9;
 
 /**
  * The span a press on a resource's day cell offers: the day's first whole hour no standing booking meets,

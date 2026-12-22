@@ -38,7 +38,6 @@
           <div
             v-for="(day, index) in props.days"
             :key="day.getTime()"
-            data-week-cell
             role="group"
             :aria-label="cellName(resource, day, index)"
             class="flex min-h-16 w-28 shrink-0 flex-col gap-1 border-e border-default p-1 last:border-e-0 sm:min-w-32 sm:flex-1"
@@ -54,7 +53,7 @@
               data-booking
               class="focus-inset flex h-6 min-w-0 select-none items-center gap-1 rounded-sm px-1.5 text-start text-sm text-highlighted transition-colors"
               :class="EVENT_FILL[STATE_TINT[booking.state]]"
-              :aria-label="bookingName(booking, resource.name)"
+              :aria-label="bookingName(t, booking, eventWhen(t, booking), resource.name, knownName(booking.booker))"
               @click.stop="emit('open', booking)"
             >
               <span class="size-2 shrink-0 rounded-full" :class="CALENDAR_DOT[STATE_TINT[booking.state]]" />
@@ -76,7 +75,7 @@ import { countText } from "bmo-ui/app/domain/numbers";
 
 import ResourceCell from "./ResourceCell.vue";
 import { eventWhen } from "../../domain/a11y";
-import { STATE_LABELS, STATE_TINT, bookingKey, dayBookings, firstFreeHour } from "../../domain/bookings";
+import { STATE_TINT, bookingKey, bookingName, dayBookings, firstFreeHour } from "../../domain/bookings";
 import { CALENDAR_DOT, EVENT_FILL } from "../../domain/colors";
 import { formatFullDate, formatMonthDay, formatTime, formatWeekday, fromLocalISO } from "../../domain/dates";
 import { useGridHold } from "../../composables/useGridHold";
@@ -126,10 +125,6 @@ function cellName(resource: Resource, day: Date, index: number): string {
   const held = cellOf(resource.id, index).length;
 
   return [resource.name, formatFullDate(day), held ? t("calendar.aria.bookings_count", { n: countText(held) }) : t("calendar.aria.bookings_none")].join(", ");
-}
-
-function bookingName(booking: Booking, resource: string): string {
-  return [booking.title, eventWhen(t, booking), resource, knownName(booking.booker), t(STATE_LABELS[booking.state])].filter(Boolean).join(", ");
 }
 
 // A press on the cell, not on a booking in it, offers the day's first free hour; on today none already past.

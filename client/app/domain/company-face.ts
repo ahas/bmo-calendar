@@ -10,7 +10,7 @@ import type { AvatarProps } from "@nuxt/ui";
 export type CompanyLead = { avatar: AvatarProps } | { icon: string };
 
 /** A company as the lead reads it: its name and its picture's address where it keeps one. */
-export interface CompanyLeadSource {
+interface CompanyLeadSource {
   name: string;
   picture?: string | null;
 }

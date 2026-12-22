@@ -16,7 +16,7 @@ export interface QuickEvent {
 }
 
 /** The words a language reads a phrase by. */
-export interface QuickWords {
+interface QuickWords {
   relativeDays: Record<string, number>;
   weekdays: string[];
   weekdaySuffix: string;

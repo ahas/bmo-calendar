@@ -6,7 +6,7 @@ import type { Origin } from "../../shared/types";
 // reader's to open.
 
 /** The way to the item a received row stands for, as a button takes it. */
-export interface OriginLink {
+interface OriginLink {
   to: string;
   external?: true;
   target?: "_blank";

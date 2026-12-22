@@ -11,7 +11,7 @@ const _useMotion = () => {
   const reduced = computed(() => preference.value === "reduce");
   const scrollBehavior = computed(() => scrollMotion(reduced.value));
 
-  return { reduced, scrollBehavior };
+  return { scrollBehavior };
 };
 
 export const useMotion = createAppComposable(_useMotion);

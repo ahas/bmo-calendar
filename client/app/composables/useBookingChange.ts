@@ -4,6 +4,7 @@ import { askQuestion } from "bmo-ui/app/domain/question";
 
 import CalendarScopeDialog from "../components/calendar/CalendarScopeDialog.vue";
 import { useBookings } from "./useBookings";
+import { repeating } from "../domain/store";
 
 import type { Booking, BookingWrite, RepeatScope } from "../../shared/types";
 
@@ -11,11 +12,6 @@ import type { Booking, BookingWrite, RepeatScope } from "../../shared/types";
 // bookings」): a repeating booking's row asks first whether it reaches that occurrence alone or the whole
 // booking, and a cancellation of one that does not repeat asks whether to go through with it. A refusal is
 // thrown to the caller, which shows it where the reader is.
-
-/** Whether a booking's row stands for one occurrence of a repeating booking. */
-export function repeats(booking: Pick<Booking, "repeat" | "occurrence">): boolean {
-  return booking.repeat !== "none" || !!booking.occurrence;
-}
 
 export function useBookingChange() {
   const { t } = useI18n();
@@ -34,7 +30,7 @@ export function useBookingChange() {
   /** Answers whether the change was sent; a reader who backed out of the question sent none. A change of the
    *  repeat reaches the whole booking, since one occurrence keeps the repeat it stands in. */
   async function change(before: Booking, after: Omit<BookingWrite, "id" | "occurrence">, whole = false): Promise<boolean> {
-    const scope = repeats(before) && !whole ? await askScope(false, after.repeat !== undefined && after.repeat !== before.repeat) : "all";
+    const scope = repeating(before) && !whole ? await askScope(false, after.repeat !== undefined && after.repeat !== before.repeat) : "all";
 
     if (scope === null) return false;
 
@@ -48,7 +44,7 @@ export function useBookingChange() {
   async function cancel(booking: Booking, whole = false): Promise<boolean> {
     let scope: RepeatScope | null = "all";
 
-    if (repeats(booking) && !whole) {
+    if (repeating(booking) && !whole) {
       scope = await askScope(true);
     } else {
       const taken = await askQuestion({

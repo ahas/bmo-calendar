@@ -81,12 +81,12 @@ import { useNarrow } from "bmo-ui/app/domain/screen";
 
 import BookingActions from "./BookingActions.vue";
 import CalendarDateField from "../calendar/CalendarDateField.vue";
-import { movedEnd } from "../../domain/a11y";
 import { BOOKING_ICON, STATE_COLORS, STATE_ICONS, STATE_LABELS, meets, metBooking, resourceTerms } from "../../domain/bookings";
 import { fromLocalISO, toCalendarDate, toDate, toDateTime, toLocalISO, toTime } from "../../domain/dates";
-import { refusalText } from "../../domain/store";
+import { endOf, movedEnd, span, startOf } from "../../domain/period";
+import { refusalText, repeating } from "../../domain/store";
 import { DEFAULT_REPEAT, REPEAT_CHOICES, choiceItems } from "../../../shared/choices";
-import { repeats, useBookingChange } from "../../composables/useBookingChange";
+import { useBookingChange } from "../../composables/useBookingChange";
 import { isoSpan, useBookings } from "../../composables/useBookings";
 import { useCalendarEvents } from "../../composables/useCalendarEvents";
 import { usePeople } from "../../composables/usePeople";
@@ -168,16 +168,6 @@ function initialState(): FormState {
 // Shallow, so the date and the time keep their own private fields unwrapped.
 const state = shallowReactive<FormState>(initialState());
 
-function span(data: FormState): { start: Date; end: Date } | null {
-  if (!data.startDate || !data.endDate) return null;
-
-  if (data.allDay) return { start: toDate(data.startDate), end: addDays(toDate(data.endDate), 1) };
-
-  if (!data.startTime || !data.endTime) return null;
-
-  return { start: toDateTime(data.startDate, data.startTime), end: toDateTime(data.endDate, data.endTime) };
-}
-
 // What the form holds, as one line, so a field typed back to what is saved is no change.
 function signature(data: FormState): string {
   const period = span(data);
@@ -186,14 +176,6 @@ function signature(data: FormState): string {
 }
 
 let saved = signature(state);
-
-function startOf(data: FormState): Date | null {
-  return data.startDate ? (data.startTime ? toDateTime(data.startDate, data.startTime) : toDate(data.startDate)) : null;
-}
-
-function endOf(data: FormState): Date | null {
-  return data.endDate ? (data.endTime ? toDateTime(data.endDate, data.endTime) : toDate(data.endDate)) : null;
-}
 
 const refused = ref("");
 const saving = ref(false);
@@ -213,7 +195,7 @@ const repeatItems = computed(() => choiceItems(t, REPEAT_CHOICES, DEFAULT_REPEAT
 const known = computed<Booking[]>(() => [...bookings.value, ...mine.value, ...allEvents.value.flatMap((row) => (row.booking ? [row.booking] : []))]);
 
 // A repeat changed on a repeating booking's row can reach only the whole booking.
-const wholeOnly = computed(() => !props.whole && !!props.booking && repeats(props.booking) && state.repeat !== props.booking.repeat);
+const wholeOnly = computed(() => !props.whole && !!props.booking && repeating(props.booking) && state.repeat !== props.booking.repeat);
 
 const meetsStanding = computed(() => {
   const period = span(state);

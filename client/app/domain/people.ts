@@ -21,7 +21,7 @@ export interface ConsolePeople {
 }
 
 /** What the people reading says to the reader: the words' keys, said as a failure of the read. */
-export interface PeopleVoice {
+interface PeopleVoice {
   /** The words an account drawn by no name is given, with its key. */
   unknown: (key: string) => string;
   /** Says that a read failed, under the key of the words naming what failed. */

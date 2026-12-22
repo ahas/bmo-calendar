@@ -10,7 +10,7 @@ import type { ConsolePeople } from "../domain/people";
 // The console's people directory as the screens read it (`domain/people.ts`).
 
 /** The key the console offers its people directory under. */
-export const PEOPLE_KEY = "bmo-console-people";
+const PEOPLE_KEY = "bmo-console-people";
 
 export type { ConsolePerson, ConsolePeople } from "../domain/people";
 

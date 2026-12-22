@@ -4,13 +4,12 @@ import { WEEK_STARTS_ON, formatFullDate, formatMonthDay, formatTime, fromLocalIS
 import { STATE_LABELS } from "./bookings";
 import { REPEAT_CHOICES } from "../../shared/choices";
 
+import type { Translate } from "../../shared/choices";
 import type { CalendarEvent, CalendarView, DateRange } from "../../shared/types";
 
 // What the screen says to a reader who does not see it, and how it moves for one who asked for less
 // movement: the names of the days and the events, the span a step lands on, the day a key walks to, and
 // the move of an event that keeps how long it lasts.
-
-type Translate = (key: string, params?: Record<string, unknown>) => string;
 
 /** A day of the grid by its full date, whether it is today, and how many events it holds. */
 export function dayName(t: Translate, day: Date, count: number, today: Date, countText: (n: number) => string = String): string {
@@ -100,9 +99,4 @@ export function stepDay(day: Date, key: DayKey): Date {
 /** How a scroll the screen makes on its own moves: at once for a reader who asked for less movement. */
 export function scrollMotion(reduced: boolean): "auto" | "smooth" {
   return reduced ? "auto" : "smooth";
-}
-
-/** An event's end once its start is moved: it lasts as long as it did, so moving the start moves it. */
-export function movedEnd(before: { start: Date; end: Date }, start: Date): Date {
-  return addMinutes(start, differenceInMinutes(before.end, before.start));
 }

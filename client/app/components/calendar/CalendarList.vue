@@ -95,7 +95,7 @@
               <!-- Each company leads with its picture where it keeps one, the organization's mark where it
                    keeps none. -->
               <span class="flex min-w-0 flex-1 items-center gap-2">
-                <CompanyFace :lead="leadOf(String(entry.value))" size="3xs" />
+                <CompanyFace :lead="leadOf(String(entry.value))" />
                 <SearchText class="truncate text-sm font-medium text-highlighted" :text="entry.label" :query="words" data-layer-words />
               </span>
             </UButton>
@@ -122,7 +122,6 @@ import { createReusableTemplate } from "@vueuse/core";
 import { computed, ref } from "vue";
 import SearchText from "bmo-ui/app/components/SearchText.vue";
 import { countLocale } from "bmo-ui/app/domain/numbers";
-import { relayAddress } from "bmo-ui/app/domain/relay";
 import { isSideHeading, sideEntriesMatching } from "bmo-ui/app/domain/side-parts";
 
 import CalendarSettingsPopover from "./CalendarSettingsPopover.vue";
@@ -130,7 +129,6 @@ import CompanyFace from "./CompanyFace.vue";
 import { BOOKING_ICON } from "../../domain/bookings";
 import { companyQuery } from "../../domain/companies";
 import { READ_ONLY_ICON, RECEIVED_ICON, REALM_ICON, SENDING_ICON } from "../../domain/colors";
-import { companyLead } from "../../domain/company-face";
 import { BOOKINGS_PATH } from "../../composables/useBookingScreen";
 import { useCalendar } from "../../composables/useCalendar";
 import { useCalendarEvents } from "../../composables/useCalendarEvents";
@@ -138,7 +136,6 @@ import { SERVICE } from "../../composables/useCalendarApi";
 import { useCompanies } from "../../composables/useCompanies";
 
 import type { SideChoice } from "bmo-ui/app/domain/side-parts";
-import type { CompanyLead } from "../../domain/company-face";
 import type { Realm } from "../../../shared/types";
 
 interface Props {
@@ -160,7 +157,7 @@ const COMPANY_SKELETON_ROWS = 3;
 
 const { groups, calendarsRead, calendarsFailed, setHidden, setSourceHidden, sendingLayers, writable } = useCalendarEvents();
 const { company } = useCalendar();
-const { companies } = useCompanies();
+const { leadOf } = useCompanies();
 
 const [DefineRealmMark, RealmMark] = createReusableTemplate<{ realm: Realm }>();
 const [DefineLayers, UseLayers] = createReusableTemplate<{ group: (typeof groups.value)[number] }>();
@@ -171,12 +168,5 @@ const shownCompanies = computed(() => sideEntriesMatching(props.companies ?? [],
 /** Whether the realm's mark stands on the company row chosen under its heading rather than on the heading. */
 function chosenRow(realm: Realm): boolean {
   return realm === "organization" && props.listed;
-}
-
-/** What a company row leads with: its picture where it keeps one, the organization's mark where it keeps none. */
-function leadOf(id: string): CompanyLead | undefined {
-  const company = companies.value.find((one) => one.id === id);
-
-  return company === undefined ? undefined : companyLead(company, (path) => relayAddress(SERVICE, path));
 }
 </script>

@@ -71,9 +71,9 @@ import GrowingTextarea from "bmo-ui/app/components/GrowingTextarea.vue";
 import { useNarrow } from "bmo-ui/app/domain/screen";
 
 import CalendarDateField from "./CalendarDateField.vue";
-import { movedEnd } from "../../domain/a11y";
 import { CALENDAR_DOT, painted } from "../../domain/colors";
 import { fromLocalISO, toCalendarDate, toDate, toDateTime, toLocalISO, toTime } from "../../domain/dates";
+import { endOf, movedEnd, span, startOf } from "../../domain/period";
 import { ALARM_CHOICES, DEFAULT_ALARM, DEFAULT_REPEAT, REPEAT_CHOICES, choiceItems } from "../../../shared/choices";
 import { calendarKey, useCalendarEvents } from "../../composables/useCalendarEvents";
 import { useEventChange } from "../../composables/useEventChange";
@@ -189,16 +189,6 @@ function initialState(): FormState {
 // Shallow, so the date and the time keep their own private fields unwrapped.
 const state = shallowReactive<FormState>(initialState());
 
-function span(data: FormState): { start: Date; end: Date } | null {
-  if (!data.startDate || !data.endDate) return null;
-
-  if (data.allDay) return { start: toDate(data.startDate), end: addDays(toDate(data.endDate), 1) };
-
-  if (!data.startTime || !data.endTime) return null;
-
-  return { start: toDateTime(data.startDate, data.startTime), end: toDateTime(data.endDate, data.endTime) };
-}
-
 // What the form holds, as one line, so a field typed back to what is saved is no change.
 function signature(data: FormState): string {
   const period = span(data);
@@ -207,16 +197,6 @@ function signature(data: FormState): string {
 }
 
 const saved = signature(state);
-
-// The moments the fields name, their times read even while the event is all day, so turning the mark on
-// or off moves neither.
-function startOf(data: FormState): Date | null {
-  return data.startDate ? (data.startTime ? toDateTime(data.startDate, data.startTime) : toDate(data.startDate)) : null;
-}
-
-function endOf(data: FormState): Date | null {
-  return data.endDate ? (data.endTime ? toDateTime(data.endDate, data.endTime) : toDate(data.endDate)) : null;
-}
 
 // Moving the start moves the end by as much: this is how an event is moved without a drag.
 watch(

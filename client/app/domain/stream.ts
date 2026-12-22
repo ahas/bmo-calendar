@@ -24,7 +24,7 @@ export type CalendarStreamEvent =
   | { kind: "booking.changed"; data: { company: string; bookingId: string; booker: string } }
   | { kind: "booking.decided"; data: { company: string; bookingId: string; state: BookingState; title: string } };
 
-export const STREAM_KINDS = [CALENDAR_CHANGED, "event.changed", "alarm.told", "source.changed", "schedule.changed", "resource.changed", "booking.changed", "booking.decided"] as const;
+const STREAM_KINDS = [CALENDAR_CHANGED, "event.changed", "alarm.told", "source.changed", "schedule.changed", "resource.changed", "booking.changed", "booking.decided"] as const;
 
 /** The event a stream message carries; one that does not read is an Error naming the service, its kind and its `lastEventId`. */
 export function readStreamEvent(service: string, message: Pick<MessageEvent<string>, "type" | "data" | "lastEventId">): CalendarStreamEvent {

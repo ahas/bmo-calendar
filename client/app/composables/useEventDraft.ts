@@ -36,7 +36,7 @@ export interface EventDraft {
 }
 
 /** Where a gesture began and what it draws there: the month grid has no time of day under the pointer. */
-export interface GridTarget {
+interface GridTarget {
   kind: "timed" | "allDay" | "month";
   day: Date;
 }
@@ -400,12 +400,10 @@ const _useEventDraft = () => {
 
   return {
     draft,
-    drawing,
     open,
     changed,
     draftEvent,
     pendingScroll,
-    createDraft,
     updateDraft,
     discardDraft,
     commitDraft,

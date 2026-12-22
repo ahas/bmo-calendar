@@ -25,14 +25,14 @@ export const BOOKING_VIEWS: readonly BookingView[] = ["day", "week", "month"];
  *  what the reader keeps, and the resources themselves. */
 export type BookingTab = "all" | "mine" | "requests" | "resources";
 
-export const BOOKING_TABS: readonly BookingTab[] = ["all", "mine", "requests", "resources"];
+const BOOKING_TABS: readonly BookingTab[] = ["all", "mine", "requests", "resources"];
 
 function oneOf<T extends string>(asked: unknown, choices: readonly T[], fallback: T): T {
   return typeof asked === "string" && (choices as readonly string[]).includes(asked) ? (asked as T) : fallback;
 }
 
 /** The span a view of the resources' rows covers on a day. */
-export function bookingRange(view: BookingView, date: CalendarDate): DateRange {
+function bookingRange(view: BookingView, date: CalendarDate): DateRange {
   if (view === "month") return monthRange(date);
 
   return weekRange(date, view === "day" ? 1 : 7);

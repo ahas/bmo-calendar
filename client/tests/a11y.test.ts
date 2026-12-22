@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { DAY_KEYS, dayName, eventName, eventWhen, isDayKey, movedEnd, rangeWords, scrollMotion, stepDay } from "../app/domain/a11y";
+import { DAY_KEYS, dayName, eventName, eventWhen, isDayKey, rangeWords, scrollMotion, stepDay } from "../app/domain/a11y";
+import { movedEnd } from "../app/domain/period";
 import { CALENDAR_DOT, CHIP_COMPACT_FILL, EVENT_FILL } from "../app/domain/colors";
 import { formatFullDate, setDateLocale } from "../app/domain/dates";
 import { COMPACT_MINUTES, DAY_MINUTES, MIN_EVENT_MINUTES, eventBlockStyle, layoutDay, minutesFromOffset, minutesInColumn, pxPerMinute } from "../app/domain/layout";

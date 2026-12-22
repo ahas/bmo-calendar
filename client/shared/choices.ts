@@ -1,10 +1,10 @@
-import type { Alarm, CalendarColor, Repeat, Tell, Writers } from "./types";
+import type { Alarm, CalendarColor, CalendarView, Repeat, Tell, Writers } from "./types";
 
 // The choices the event form and the calendar settings offer, each a real value of the service's with the
 // key its words are read by. The value the service takes where a write names none is the default, and is
 // the one marked as the default where it is shown (`calendar.label.default_mark`).
 
-export interface Choice<T> {
+interface Choice<T> {
   value: T;
   label: string;
 }
@@ -56,7 +56,15 @@ export const COLOR_CHOICES: readonly Choice<CalendarColor>[] = [
   { value: "error", label: "calendar.label.color_error" }
 ];
 
-type Translate = (key: string, params?: Record<string, unknown>) => string;
+/** The words of each view, on the calendar and the booking screen alike. */
+export const VIEW_LABELS: Record<CalendarView, string> = {
+  day: "calendar.label.view_day",
+  week: "calendar.label.view_week",
+  month: "calendar.label.view_month",
+  year: "calendar.label.view_year"
+};
+
+export type Translate = (key: string, params?: Record<string, unknown>) => string;
 
 /** The items a select offers for a setting: each value in its words, the default one marked. */
 export function choiceItems<T extends string | number>(t: Translate, choices: readonly Choice<T>[], fallback: T): { label: string; value: T }[] {

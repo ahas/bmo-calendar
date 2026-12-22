@@ -14,7 +14,7 @@ export const WEEK_STARTS_ON = 0 as const;
 export const WEEKS_AROUND = 260;
 
 /** The month view's rows a route fetch covers: the grid's six weeks and the rows a tall screen shows below. */
-export const MONTH_FETCH_WEEKS = 12;
+const MONTH_FETCH_WEEKS = 12;
 
 /** The longest span one read may ask for (`docs/api.md`, 「Events」). */
 export const MAX_SPAN_DAYS = 92;
@@ -101,7 +101,7 @@ export function monthRange(date: CalendarDate): DateRange {
   return { start, end: addDays(start, 42) };
 }
 
-export function monthFetchRange(date: CalendarDate): DateRange {
+function monthFetchRange(date: CalendarDate): DateRange {
   const { start } = monthRange(date);
 
   return { start, end: addDays(start, MONTH_FETCH_WEEKS * 7) };
@@ -188,7 +188,7 @@ export function formatMonth(date: Date): string {
   return format().month.format(date);
 }
 
-export function formatShortMonth(date: Date): string {
+function formatShortMonth(date: Date): string {
   return format().shortMonth.format(date);
 }
 

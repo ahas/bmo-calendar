@@ -61,10 +61,6 @@ const _useCalendarEvents = () => {
     return !fixed(row) && writable(row.realm);
   }
 
-  function calendarFor(event: Pick<CalendarEvent, "realm" | "calendarId">): Calendar | undefined {
-    return store.calendarOf(event.realm, event.calendarId);
-  }
-
   // Every event put in the days it covers once per change, so each day reads its own bucket rather than
   // scanning every event the views have read.
   const eventsByDay = computed(() => {
@@ -133,7 +129,7 @@ const _useCalendarEvents = () => {
     return store.calendarOf(realm as Realm, rest.join(":"));
   }
 
-  return { ...store, calendarFor, eventsForDay, eventsForDays, lastUsed, rememberCalendar, firstCalendar, calendarByKey, writable, movable };
+  return { ...store, eventsForDay, eventsForDays, lastUsed, rememberCalendar, firstCalendar, calendarByKey, writable, movable };
 };
 
 export const useCalendarEvents = createAppComposable(_useCalendarEvents);

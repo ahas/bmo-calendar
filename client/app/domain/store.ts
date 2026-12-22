@@ -25,7 +25,7 @@ export interface Notice {
   key?: string;
 }
 
-export interface StoreOptions {
+interface StoreOptions {
   api: CalendarApi;
   tell: (notice: Notice) => void;
   /** How long a store that lost the service waits between asking whether it answers again. */
@@ -77,7 +77,7 @@ export function refusalWord(error: unknown): string {
 const MET_BOOKING = /the booking "(.*)" \(([A-Za-z0-9_-]{1,64})\) of the same resource/;
 
 /** The title of the booking an overlap met, as the service's refusal names it; none for any other refusal. */
-export function metTitle(error: unknown): string | null {
+function metTitle(error: unknown): string | null {
   if (!(error instanceof Refusal) || error.code !== "overlap") return null;
 
   return MET_BOOKING.exec(error.message)?.[1] ?? null;
@@ -97,12 +97,12 @@ export function refusalText(t: (key: string, params?: Record<string, unknown>) =
 }
 
 /** The key one row is known by on the grid: its realm, its id and, for a repeating event, its occurrence. */
-export function rowKey(row: Pick<CalendarEventRow, "realm" | "id" | "occurrence">): string {
+function rowKey(row: Pick<CalendarEventRow, "realm" | "id" | "occurrence">): string {
   return `${row.realm}:${row.id}:${row.occurrence ?? ""}`;
 }
 
 /** What a row is drawn in and named by on the grid: its calendar, its source, or for a booking its resource. */
-export interface Layer {
+interface Layer {
   name: string;
   color: CalendarColor;
   hidden: boolean;
@@ -142,7 +142,7 @@ export function scheduleRow(row: ScheduleRow): CalendarEvent {
 /** The reader's own booking as a row of the grid: drawn as an event of the reader's, known by its id and
  *  occurrence, and carrying the booking it stands for, which is what keeps every way of moving it off it and
  *  opens it in the booking's form (`docs/design.md`, 「Resources and bookings」). */
-export function bookingRow(row: Booking): CalendarEvent {
+function bookingRow(row: Booking): CalendarEvent {
   return {
     id: row.id,
     realm: "mine",
@@ -187,7 +187,7 @@ export function repeating(row: Pick<CalendarEventRow, "repeat" | "occurrence">):
 }
 
 /** What a write of a row names: the fields the service keeps of it. */
-export function writeOf(row: CalendarEventRow): EventWrite {
+function writeOf(row: CalendarEventRow): EventWrite {
   return {
     calendarId: row.calendarId,
     title: row.title,
@@ -760,4 +760,3 @@ export function createCalendarStore(options: StoreOptions) {
   };
 }
 
-export type CalendarStore = ReturnType<typeof createCalendarStore>;

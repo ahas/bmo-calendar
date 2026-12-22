@@ -152,6 +152,7 @@ import CalendarWeekView from "../../../components/calendar/CalendarWeekView.vue"
 import CalendarYearView from "../../../components/calendar/CalendarYearView.vue";
 import { rangeWords } from "../../../domain/a11y";
 import { BOOKING_ICON } from "../../../domain/bookings";
+import { VIEW_LABELS } from "../../../../shared/choices";
 import { WEEK_STARTS_ON, formatFullDate, fromLocalISO, rangeFor, toDate, todayDate } from "../../../domain/dates";
 import { CALENDAR_CHANGED, useCalendarStream } from "../../../domain/stream";
 import { SERVICE } from "../../../composables/useCalendarApi";
@@ -177,13 +178,6 @@ const SIDES: SplitterItem[] = [
   { slot: "grid", minSize: 50, defaultSize: 80 }
 ];
 
-const VIEW_LABELS: Record<CalendarView, string> = {
-  day: "calendar.label.view_day",
-  week: "calendar.label.view_week",
-  month: "calendar.label.view_month",
-  year: "calendar.label.view_year"
-};
-
 const VIEW_KEYS: Record<CalendarView, string> = { day: "d", week: "w", month: "m", year: "y" };
 
 // The sheet takes the focus as it opens, so a reader is in it and kept in it; it is the dialog that takes
@@ -202,7 +196,7 @@ const narrow = useNarrow();
 const consoleBar = inject<object | null>("bmo-console-title-bar", null) !== null;
 
 const { view, date, range, title, visibleMonth, prevDate, nextDate, pathFor, go, isSidebarOpen } = useCalendar();
-const { online, queue, loadCalendars, loadResourceNames, loadSpan, showSpans, refreshVisible, failedSpans, readEvent, allEvents } = useCalendarEvents();
+const { online, queue, loadCalendars, loadResourceNames, loadSpan, showSpans, refreshVisible, failedSpans, readEvent } = useCalendarEvents();
 const { loadCompanies } = useCompanies();
 const { draft } = useEventDraft();
 const { editingKey } = useEventEditor();
@@ -269,20 +263,6 @@ async function refresh(): Promise<void> {
   }
 }
 
-// A burst of changes the stream tells of is gathered before the spans in view are read again.
-const GATHER_MS = 400;
-let gathering: ReturnType<typeof setTimeout> | null = null;
-
-function gatherRefresh(calendars: boolean): void {
-  if (calendars) void loadCalendars();
-  if (gathering !== null) clearTimeout(gathering);
-
-  gathering = setTimeout(() => {
-    gathering = null;
-    void refreshVisible();
-  }, GATHER_MS);
-}
-
 async function ring(data: Extract<CalendarStreamEvent, { kind: "alarm.told" }>["data"]): Promise<void> {
   let description: string | null = null;
 
@@ -297,19 +277,9 @@ async function ring(data: Extract<CalendarStreamEvent, { kind: "alarm.told" }>["
   island.say({ key: `calendar-alarm-${data.eventId}-${data.occurrence}`, tone: "info", icon: "i-material-symbols-alarm-outline", title: t("calendar.notice.alarm.told.title"), description });
 }
 
-// A keeper's decision on one of the reader's bookings, said while the reader stands on the screen; the
+// A keeper's decision on one of the reader's bookings is said while the reader stands on the screen; the
 // console says it to a reader elsewhere.
-function ringDecision(data: Extract<CalendarStreamEvent, { kind: "booking.decided" }>["data"]): void {
-  const approved = data.state === "booked";
-
-  island.say({
-    key: `calendar-booking-${data.bookingId}`,
-    tone: approved ? "success" : "warning",
-    icon: BOOKING_ICON,
-    title: t(approved ? "calendar.message.booking_approved" : "calendar.message.booking_refused"),
-    description: data.title
-  });
-}
+const { gatherRefresh, ringDecision } = useStreamRefresh(() => void refreshVisible());
 
 useCalendarStream(
   SERVICE,
@@ -322,17 +292,15 @@ useCalendarStream(
     if (event.kind === "booking.decided") ringDecision(event.data);
     if (event.kind === "resource.changed") void loadResourceNames();
 
-    gatherRefresh(event.kind === CALENDAR_CHANGED || event.kind === "source.changed");
+    if (event.kind === CALENDAR_CHANGED || event.kind === "source.changed") void loadCalendars();
+    gatherRefresh();
   },
   () => {
     void loadResourceNames();
-    gatherRefresh(true);
+    void loadCalendars();
+    gatherRefresh();
   }
 );
-
-onBeforeUnmount(() => {
-  if (gathering !== null) clearTimeout(gathering);
-});
 
 // A key that moves the screen takes the grid from under a form, so none acts while one is open.
 function unlessEditing(handler: () => void) {

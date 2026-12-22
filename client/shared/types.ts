@@ -4,9 +4,6 @@
 
 export type Realm = "mine" | "organization";
 
-/** The word that names the platform's own organization realm among the companies. */
-export const PLATFORM_COMPANY = "platform";
-
 /** A company whose organization realm the reader reads (`docs/api.md`, 「Companies」). */
 export interface Company {
   /** The company's unit id as the account service names it, or `platform`. */
@@ -22,11 +19,7 @@ export interface Company {
   manages: boolean;
 }
 
-export const REALMS: readonly Realm[] = ["mine", "organization"];
-
 export type CalendarColor = "primary" | "secondary" | "info" | "success" | "warning" | "error";
-
-export const CALENDAR_COLORS: readonly CalendarColor[] = ["primary", "secondary", "info", "success", "warning", "error"];
 
 export type Writers = "owner" | "creator" | "everyone";
 

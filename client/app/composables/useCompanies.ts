@@ -1,11 +1,14 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useIsland } from "bmo-ui/app/domain/island";
+import { relayAddress } from "bmo-ui/app/domain/relay";
 
 import { choosesAmong, booksIn, currentCompany, firstCompany, writesIn } from "../domain/companies";
+import { companyLead } from "../domain/company-face";
 import { createAppComposable } from "./shared";
-import { useCalendarApi } from "./useCalendarApi";
+import { SERVICE, useCalendarApi } from "./useCalendarApi";
 
+import type { CompanyLead } from "../domain/company-face";
 import type { Company } from "../../shared/types";
 
 // The reader's choice of company (`docs/design.md`, 「The console」): the company the screen's address names,
@@ -28,7 +31,6 @@ const _useCompanies = () => {
   const asked = ref<string | null>(null);
 
   const chooses = computed(() => choosesAmong(companies.value));
-  const chosen = computed(() => companies.value.find((one) => one.id === company.value) ?? null);
   /** The company the organization realm is read in: the one chosen, else the reader's own. */
   const current = computed(() => currentCompany(companies.value, company.value));
   /** Whether the reader makes, changes and retires the current company's resources. */
@@ -73,10 +75,10 @@ const _useCompanies = () => {
     }
   }
 
-  /** The companies read, once for the console's stay unless asked again. */
-  function loadCompanies(again = false): Promise<void> {
+  /** The companies read, once for the console's stay. */
+  function loadCompanies(): Promise<void> {
     if (reading) return reading;
-    if (companiesRead.value && !again) return Promise.resolve();
+    if (companiesRead.value) return Promise.resolve();
 
     reading = read();
 
@@ -89,7 +91,14 @@ const _useCompanies = () => {
     settle();
   }
 
-  return { companies, companiesRead, chooses, company, chosen, current, manages, books, writes, switches, loadCompanies, followAddress };
+  /** What a company's row leads with: its picture where it keeps one, the organization's mark where it keeps none. */
+  function leadOf(id: string): CompanyLead | undefined {
+    const one = companies.value.find((each) => each.id === id);
+
+    return one === undefined ? undefined : companyLead(one, (path) => relayAddress(SERVICE, path));
+  }
+
+  return { leadOf, companies, companiesRead, chooses, company, current, manages, books, writes, switches, loadCompanies, followAddress };
 };
 
 export const useCompanies = createAppComposable(_useCompanies);

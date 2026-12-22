@@ -67,10 +67,10 @@ function segment(value: string): string {
 }
 
 /** The company a call in the organization realm names: the reader's choice, or null for none. */
-export type CompanyChoice = () => string | null;
+type CompanyChoice = () => string | null;
 
 /** What the free resources of a span are asked for (`docs/api.md`, 「Resources and bookings」). */
-export interface FreeQuery {
+interface FreeQuery {
   span: DateRange;
   seats?: number;
   repeat?: Repeat;
@@ -213,7 +213,7 @@ export function createCalendarApi(call: Call, chosenCompany: CompanyChoice = () 
 }
 
 /** A span cut into parts the service reads at once, each at most `MAX_SPAN_DAYS` long. */
-export function spanParts(span: DateRange): DateRange[] {
+function spanParts(span: DateRange): DateRange[] {
   const parts: DateRange[] = [];
   let start = span.start;
 
