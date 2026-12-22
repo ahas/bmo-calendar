@@ -4,7 +4,7 @@ import ui from "@nuxt/ui/vite";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
 
-// The calendar screen's harness page built into one script (`tests/browser/screens.test.ts`): Vue, the component
+// The calendar screen's harness page built into one script (`tests/browser/permissions.test.ts`): Vue, the component
 // library, the layer and the bundle's own pages under a router, so a page with no console around it draws them. The
 // test hands it an output folder.
 

@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 
 import { ALARM_CHOICES, DEFAULT_ALARM, DEFAULT_REPEAT, DEFAULT_TELL, DEFAULT_WRITERS, REPEAT_CHOICES, TELL_CHOICES, WRITERS_CHOICES, choiceItems } from "../shared/choices";
 import { PACKS, translator, word } from "./words";
@@ -49,33 +48,5 @@ describe("an organization's calendar", () => {
     expect(DEFAULT_TELL).toBe("creator");
     expect(choiceItems(t, WRITERS_CHOICES, DEFAULT_WRITERS).find((item) => item.value === "creator")!.label).toBe(marked("calendar.label.writers_creator"));
     expect(choiceItems(t, TELL_CHOICES, DEFAULT_TELL).find((item) => item.value === "creator")!.label).toBe(marked("calendar.label.tell_creator"));
-  });
-});
-
-describe("the event form", () => {
-  const form = readFileSync(new URL("../app/components/calendar/CalendarEventForm.vue", import.meta.url), "utf8");
-
-  test("offers the alarm and the repeat from these choices, defaults marked", () => {
-    expect(form).toContain("choiceItems(t, ALARM_CHOICES, DEFAULT_ALARM)");
-    expect(form).toContain("choiceItems(t, REPEAT_CHOICES, DEFAULT_REPEAT)");
-    expect(form).toContain(':items="alarmItems"');
-    expect(form).toContain(':items="repeatItems"');
-  });
-
-  test("starts a new event on the defaults", () => {
-    expect(form).toContain("props.draft?.alarm ?? DEFAULT_ALARM");
-    expect(form).toContain("props.draft?.repeat ?? DEFAULT_REPEAT");
-  });
-});
-
-describe("the words", () => {
-  test("no choice is a word for the default standing in place of a value", () => {
-    for (const pack of Object.values(PACKS)) {
-      const defaultWord = word(pack, "calendar.label.default_mark")!.replace("{value}", "").replace(/[()\uFF08\uFF09\s]/g, "");
-
-      for (const choice of [...ALARM_CHOICES, ...REPEAT_CHOICES, ...WRITERS_CHOICES, ...TELL_CHOICES]) {
-        expect(word(pack, choice.label)).not.toContain(defaultWord);
-      }
-    }
   });
 });

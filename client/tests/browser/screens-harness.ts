@@ -12,8 +12,6 @@ import { watchInputModality } from "bmo-ui/app/domain/modality";
 import { watchOverlays } from "bmo-ui/app/domain/overlays";
 import { TOOLTIP_PROVIDER } from "bmo-ui/app/domain/tooltip";
 
-import CalendarBookings from "../../app/pages/calendar/bookings.vue";
-import CalendarIndex from "../../app/pages/calendar/index.vue";
 import CalendarPage from "../../app/pages/calendar/[view]/[date].vue";
 import en from "../../i18n/en.json";
 import { holdRouter } from "./nuxt-app";
@@ -22,12 +20,11 @@ import sheet from "./screens-harness.css?inline";
 import type { Ref } from "vue";
 
 // The calendar screen (`docs/design.md`, 「The console」) on a page standing in for the console: the console's frame
-// for a screen a unit brings, its title bar over the screen holding the screen's name and mark, the bundle's routes
-// under the router as its module names them (`console/routes.ts`), and the console's relay of the calendar service
+// for a screen a unit brings, its title bar over the screen holding the screen's name and mark, the calendar screen's
+// route under the router as the module names it (`console/routes.ts`), and the console's relay of the calendar service
 // at the relay base, which the test answers. The page wires itself as the console does: the library's app root
 // holding the layer's tooltip setting, the overlays the back gesture closes, the page taken over by the browser so a
-// skeleton says it is busy, and the console's words for the layer's own keys. Where the test asks for them, the
-// console's navigation and its right panel stand beside the frame at the widths it names, as empty columns. No people
+// skeleton says it is busy, and the console's words for the layer's own keys. No people
 // directory is offered, so the screens read none.
 
 /** Where the page relays a call to a service, as the console's relay base. */
@@ -55,11 +52,7 @@ const COMMON = {
   placeholder: { search: "Search" }
 };
 
-const routes = [
-  { path: "/calendar", name: "calendar", component: CalendarIndex, meta: { consoleTitleBar: true } },
-  { path: "/calendar/bookings", name: "calendar-bookings", component: CalendarBookings, meta: { consoleTitleBar: true } },
-  { path: "/calendar/:view/:date", name: "calendar-view-date", component: CalendarPage, meta: { consoleTitleBar: true } }
-];
+const routes = [{ path: "/calendar/:view/:date", name: "calendar-view-date", component: CalendarPage, meta: { consoleTitleBar: true } }];
 
 const router = createRouter({ history: createWebHistory(), routes });
 
@@ -88,10 +81,6 @@ const i18n = createI18n({
   fallbackWarn: false
 });
 
-// The console's columns beside the frame, in pixels, where the test hands them to the page before it loads.
-const asides = (window as { consoleAsides?: { navigation: number; panel: number } }).consoleAsides;
-const aside = (width: number, name: string) => h("div", { class: "h-dvh shrink-0 border-default", style: { width: `${width}px` }, [`data-console-${name}`]: "" });
-
 const Page = defineComponent(() => {
   // The console offers its title bar to the screens under its layout, which then draw none of their own.
   provide("bmo-console-title-bar", {});
@@ -99,12 +88,10 @@ const Page = defineComponent(() => {
   return () =>
     h(UApp, { tooltip: TOOLTIP_PROVIDER }, () =>
       h(UDashboardGroup, { storage: "local", storageKey: "harness" }, () => [
-        asides ? aside(asides.navigation, "navigation") : null,
         h("div", { class: "relative flex h-dvh min-h-0 min-w-0 flex-1 flex-col", "data-console-frame": "" }, [
           h(UDashboardNavbar, { title: i18n.global.t("calendar.title"), icon: "i-material-symbols-calendar-month-outline", toggle: false }),
           h(RouterView)
-        ]),
-        asides ? aside(asides.panel, "panel") : null
+        ])
       ])
     );
 });

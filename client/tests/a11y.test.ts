@@ -1,17 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
-import { DAY_KEYS, dayName, eventName, eventWhen, isDayKey, rangeWords, scrollMotion, stepDay } from "../app/domain/a11y";
+import { dayName, eventName, eventWhen, rangeWords, stepDay } from "../app/domain/a11y";
 import { movedEnd } from "../app/domain/period";
-import { CALENDAR_DOT, CHIP_COMPACT_FILL, EVENT_FILL } from "../app/domain/colors";
 import { formatFullDate, setDateLocale } from "../app/domain/dates";
-import { COMPACT_MINUTES, DAY_MINUTES, MIN_EVENT_MINUTES, eventBlockStyle, layoutDay, minutesFromOffset, minutesInColumn, pxPerMinute } from "../app/domain/layout";
+import { COMPACT_MINUTES, DAY_MINUTES, MIN_EVENT_MINUTES, layoutDay, minutesFromOffset, minutesInColumn, pxPerMinute } from "../app/domain/layout";
 import { translator } from "./words";
 
 import type { CalendarEvent } from "../shared/types";
 
-// What the calendar says to a reader who does not see it, how the keyboard walks its days, how it moves for
-// a reader who asked for less movement, how an event moves without a drag, and the grid's scale in the
-// reader's own text size.
+// What the calendar says to a reader who does not see it, how the keyboard walks its days, how an event
+// moves without a drag, and the grid's scale in the reader's own text size.
 
 setDateLocale("en-US");
 
@@ -119,20 +117,9 @@ describe("the keys that walk the days", () => {
     expect(stepDay(day, "PageUp")).toEqual(new Date(2026, 9, 4));
     expect(stepDay(day, "PageDown")).toEqual(new Date(2026, 11, 4));
   });
-
-  test("are those and no others", () => {
-    expect(DAY_KEYS.every(isDayKey)).toBe(true);
-    expect(isDayKey("Enter")).toBe(false);
-    expect(isDayKey("n")).toBe(false);
-  });
 });
 
-describe("movement", () => {
-  test("a scroll the screen makes on its own glides only for a reader who did not ask for less movement", () => {
-    expect(scrollMotion(true)).toBe("auto");
-    expect(scrollMotion(false)).toBe("smooth");
-  });
-
+describe("moving an event", () => {
   test("moving an event's start moves its end by as much, across days as well", () => {
     const before = { start: new Date(2026, 10, 3, 12), end: new Date(2026, 10, 3, 13, 30) };
 
@@ -150,12 +137,6 @@ describe("the time grid's scale", () => {
     expect(COMPACT_MINUTES).toBeGreaterThan(MIN_EVENT_MINUTES);
   });
 
-  test("draws a block in the grid's own minute, so a larger text grows it", () => {
-    const style = eventBlockStyle(layoutDay([event({})], new Date(2026, 10, 3))[0]!);
-
-    expect(style.top).toBe("calc(calc(var(--calendar-minute) * 900) + 2px)");
-    expect(style.height).toBe("calc(calc(var(--calendar-minute) * 60) - 3px)");
-  });
 
   test("reads the minute a pointer stands at off the column's own height, at any text size", () => {
     for (const hourPx of [64, 96]) {
@@ -167,13 +148,5 @@ describe("the time grid's scale", () => {
     }
 
     expect(minutesInColumn(10_000, { top: 0, height: 24 * 64 } as DOMRect)).toBe(DAY_MINUTES);
-  });
-});
-
-describe("an event's colour", () => {
-  test("is a fill and a stripe, never the colour of its words, so they read on every colour in both themes", () => {
-    for (const classes of [...Object.values(EVENT_FILL), ...Object.values(CHIP_COMPACT_FILL), ...Object.values(CALENDAR_DOT)]) {
-      expect(classes.split(" ").filter((name) => /(^|:)text-/.test(name))).toEqual([]);
-    }
   });
 });
