@@ -12,9 +12,10 @@ use chrono::{Duration, Local};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::events::rows;
 use super::{
   Answer, Credential, Named, Served, asked, credential, event_answer, event_memory, header_text, held,
-  key_holds, key_refused, query, rows, span,
+  key_holds, key_refused, query, span,
 };
 use crate::error::ApiError;
 use crate::relations;
