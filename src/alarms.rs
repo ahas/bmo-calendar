@@ -25,7 +25,6 @@ const LATE_FROM_MS: i64 = 60_000;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Moment {
   pub occurrence: NaiveDateTime,
-  pub start: NaiveDateTime,
   /// Epoch ms.
   pub at: i64,
 }
@@ -44,7 +43,6 @@ fn moments_by_start(memory: &Memory, low: i64, high: i64) -> Result<Vec<Moment>,
       .into_iter()
       .map(|occurrence| Moment {
         occurrence,
-        start: occurrence,
         at: epoch_of(occurrence) - minutes * 60_000,
       })
       .filter(|moment| {
@@ -359,7 +357,7 @@ async fn own_bmo_room(app: &App, account: &str) -> Option<i64> {
 /// receiving session's own rules, never in the turn.
 fn order(one: &Due, listeners: &[Listener]) -> String {
   let event = &one.event;
-  let start = local_text(one.moment.start).replace('T', " ");
+  let start = local_text(one.moment.occurrence).replace('T', " ");
   let when = if event.all_day { format!("on {}", &start[..10]) } else { format!("at {start}") };
   let realm = match one.realm {
     RealmKey::Mine(_) => "a personal calendar",

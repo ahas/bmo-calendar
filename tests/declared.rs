@@ -166,30 +166,17 @@ async fn the_units_it_calls_are_called_under_the_units_key() {
 
   assert_eq!(peers::brain(&files).unwrap().token, "peer-token");
   assert_eq!(peers::receiver(&files).unwrap().token, "peer-token");
-  let before = [
-    peers::brain(&files),
-    peers::receiver(&files),
-    peers::agency(&files),
-    peers::node(&files),
-    peers::page_tokens(&files),
-  ]
-  .map(|reach| reach.unwrap().token);
   keep_key(&folder, OWN_KEY);
-  let after = [
+  for reach in [
     peers::brain(&files),
     peers::receiver(&files),
     peers::agency(&files),
     peers::node(&files),
     peers::page_tokens(&files),
-  ];
-  for (reach, old) in after.into_iter().zip(before) {
-    let reach = reach.unwrap();
-    assert_eq!(reach.token, OWN_KEY);
-    // The token the unit sent before stays by, to be asked once where the callee refuses the key.
-    assert_eq!(reach.old_token, Some(old));
+  ] {
+    assert_eq!(reach.unwrap().token, OWN_KEY);
   }
   // The account service keeps the token it has and learns the key as a header beside it.
   let accounts = peers::accounts(&files).unwrap();
   assert_eq!((accounts.token.as_str(), accounts.key.as_deref()), ("peer-token", Some(OWN_KEY)));
-  assert_eq!(accounts.old_token, None);
 }

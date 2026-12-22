@@ -168,18 +168,18 @@ async fn outlook_day(
   {
     return Err(api::key_refused(&format!("viewer on {} for the account", relations::OUTLOOK)));
   }
-  let place = place(app, &account).await?;
-  let mut read = node_day(app, &place, date.as_deref()).await?;
+  let node = place(app, &account).await?;
+  let mut read = node_day(app, &node, &account, date.as_deref()).await?;
   let (road, found) = if read.outlook == OutlookState::Running {
     (OutlookRoad::Outlook, std::mem::take(&mut read.events))
   } else {
-    (OutlookRoad::Graph, graph_day(app, &place.account, &read).await?)
+    (OutlookRoad::Graph, graph_day(app, &account, &read).await?)
   };
   Ok(Json(OutlookDay {
     date: read.date,
     zone: read.zone,
     road,
-    node: place.node,
+    node,
     items: found.into_iter().map(Found::event).collect(),
   }))
 }
@@ -196,34 +196,20 @@ fn day(named: Option<String>) -> Answer<Option<String>> {
   Ok(Some(named))
 }
 
-/// Where an account's day is read: the node it chose, and the account the node service and the page-token service
-/// know it by, which is the account itself.
-struct Place {
-  node: String,
-  account: String,
-}
-
-/// The account's place, the deployment's own account as any other: the node it chose for Outlook among its own
-/// nodes, else the one agency records as its own machine.
-async fn place(app: &App, account: &str) -> Answer<Place> {
+/// The node an account's day is read on, the deployment's own account as any other: the node it chose for
+/// Outlook among its own nodes, else the one agency records as its own machine.
+async fn place(app: &App, account: &str) -> Answer<String> {
   let chosen = match peers::chosen_node(&app.http, &app.settings, account, KEY).await? {
     Some(node) => Some(node),
     None => peers::own_node(&app.http, &app.settings, account).await?,
   };
-  match chosen {
-    Some(node) => Ok(Place {
-      node,
-      account: account.to_owned(),
-    }),
-    None => Err(ApiError::no_node(format!(
-      "Account {account} chose no node for Outlook and has no node of its own."
-    ))),
-  }
+  chosen.ok_or_else(|| {
+    ApiError::no_node(format!("Account {account} chose no node for Outlook and has no node of its own."))
+  })
 }
 
 /// The command run on the account's node, its answer read off the last line it wrote.
-async fn node_day(app: &App, place: &Place, date: Option<&str>) -> Answer<NodeDay> {
-  let Place { node, account } = place;
+async fn node_day(app: &App, node: &str, account: &str, date: Option<&str>) -> Answer<NodeDay> {
   let mut body = json!({ "account": account, "command": SCRIPT, "shell": "powershell" });
   if let Some(date) = date {
     body["env"] = json!({ DAY_VARIABLE: date });

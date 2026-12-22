@@ -94,20 +94,17 @@ impl App {
       .expect("the unready reason is unreadable: a call panicked holding it") = reason;
   }
 
-  /// Reads every realm's brain until it has read them all once and moved the organization's calendars and
-  /// events into their companies, asking again two seconds after a failure.
+  /// Reads every realm's brain until it has read them all once and written what they hold into the relations,
+  /// asking again two seconds after a failure.
   pub async fn read_brain(self: &Arc<Self>) {
     loop {
       let done = match self.read_all().await {
-        Ok(()) => match crate::companies::migrate(self).await {
-          Ok(()) => async {
-            crate::relations::migrate(self).await?;
-            crate::relations::allow_platform_stream(self).await
-          }
-          .await
-          .map_err(|why| why.error),
-          Err(why) => Err(why.error),
-        },
+        Ok(()) => async {
+          crate::relations::migrate(self).await?;
+          crate::relations::allow_platform_stream(self).await
+        }
+        .await
+        .map_err(|why| why.error),
         Err(fault) => Err(fault.to_string()),
       };
       match done {
@@ -153,7 +150,7 @@ impl App {
     self.realm_brain(realm, make).await
   }
 
-  /// [`App::realm`], whether or not the service is ready: the move into companies reads and makes brains
+  /// [`App::realm`], whether or not the service is ready: the relations written at start read and make brains
   /// before it is.
   pub async fn realm_brain(
     self: &Arc<Self>,

@@ -288,11 +288,6 @@ async fn reads_sources(app: &App, asked: &Asked) -> Answer<()> {
   Ok(())
 }
 
-/// The account a read marks its own schedules for: the account the call acts for.
-fn reader(asked: &Asked) -> Option<&str> {
-  asked.account.as_deref()
-}
-
 // ---------------------------------------------------------------------------------------------------------
 // The units' writes
 
@@ -498,7 +493,7 @@ async fn list_schedules(
     organization => organization.clone(),
   };
   app.realm(&kept, false).await?;
-  let reader = reader(&asked);
+  let reader = asked.account.as_deref();
   let mut items: Vec<Schedule> = schedules_of(app, &kept)?
     .iter()
     .map(|memory| schedule_read(memory, asked.realm.realm(), &kept, reader))

@@ -19,7 +19,6 @@ mod preview;
 mod removal;
 mod repeats;
 mod repository;
-mod retry;
 mod road;
 mod rows;
 mod schedules;

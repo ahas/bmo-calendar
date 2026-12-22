@@ -3,7 +3,7 @@
 //! or the data root's files, and called with no clock on the answer. A call whose connection is refused is asked
 //! again two seconds later.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -34,9 +34,6 @@ pub struct Reach {
   pub token: String,
   /// The unit's own key, sent as `Caller-Key` where the callee is the account service.
   pub key: Option<String>,
-  /// The token the callee took before it took keys, where `token` is the unit's key: asked once more when the
-  /// callee refuses the key (a release of the callee that does not know keys yet).
-  pub old_token: Option<String>,
 }
 
 /// Why a call came to nothing.
@@ -140,7 +137,6 @@ pub fn own_key(settings: &Settings) -> Option<String> {
 fn under_key(settings: &Settings, reach: Reach) -> Reach {
   match own_key(settings) {
     Some(key) => Reach {
-      old_token: Some(reach.token).filter(|old| !old.is_empty() && *old != key),
       token: key,
       ..reach
     },
@@ -154,7 +150,6 @@ fn named(name: &'static str, peer: &Peer) -> Option<Reach> {
     address: address(&peer.address),
     token: peer.token.clone(),
     key: None,
-    old_token: None,
   })
 }
 
@@ -165,7 +160,6 @@ fn found(name: &'static str, address: Option<String>, token: Option<String>) -> 
       address,
       token,
       key: None,
-      old_token: None,
     }),
     _ => Err(CallFault::Broken(format!("the {name}'s address or token is set nowhere"))),
   }
@@ -221,8 +215,8 @@ pub fn node(settings: &Settings) -> Result<Reach, CallFault> {
     .map(|reach| under_key(settings, reach))
 }
 
-/// The optional page-token service, called under the unit's key with the calendar's own caller token there behind
-/// it: the settings' alone, and none where they name no address, so the Graph road does not stand.
+/// The optional page-token service, called under the unit's key, else with the calendar's own
+/// caller token: the settings' alone, and none where they name no address, so the Graph road does not stand.
 pub fn page_tokens(settings: &Settings) -> Result<Reach, CallFault> {
   named("page-token service", &settings.page_tokens)
     .map(|reach| under_key(settings, reach))
@@ -320,48 +314,15 @@ fn road(address: &str) -> Result<reqwest::Client, CallFault> {
     .map_err(|why| CallFault::Broken(format!("no HTTP client for {address}: {why}")))
 }
 
-/// One request sent, asked again two seconds after a refused connection.
-async fn attempt(build: impl Fn() -> RequestBuilder, name: &str) -> Result<Response, CallFault> {
+/// One request of a unit, built for a bearer and sent under the reach's token, asked again two seconds after a
+/// refused connection.
+pub async fn send(reach: &Reach, build: impl Fn(&str) -> RequestBuilder) -> Result<Response, CallFault> {
   loop {
-    match build().send().await {
+    match build(&reach.token).send().await {
       Ok(response) => return Ok(response),
       Err(why) if why.is_connect() => tokio::time::sleep(AGAIN).await,
-      Err(why) => return Err(CallFault::Broken(format!("the {name} could not be reached: {why}"))),
+      Err(why) => return Err(CallFault::Broken(format!("the {} could not be reached: {why}", reach.name))),
     }
-  }
-}
-
-/// Whether an answer refuses the credential the request carried.
-fn refuses_credential(status: StatusCode) -> bool {
-  matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
-}
-
-/// The callees whose refusal of the key has been said in the journal: once for each, for the life of the process.
-static RETRIED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
-
-fn said_retry(name: &str) {
-  let first = RETRIED
-    .lock()
-    .expect("the retried callees are unreadable: a call panicked holding them")
-    .insert(name.to_owned());
-  if first {
-    eprintln!(
-      "bmo-calendar: the {name} refused the unit's key, so its calls are retried under its old token"
-    );
-  }
-}
-
-/// One request of a unit, built for a bearer and sent under the unit's key; where the unit refuses the key (401 or
-/// 403) and an old token is named for it, the same request once more under that token, whose answer then stands. A
-/// refused connection is asked again two seconds later in either try.
-pub async fn send(reach: &Reach, build: impl Fn(&str) -> RequestBuilder) -> Result<Response, CallFault> {
-  let response = attempt(|| build(&reach.token), reach.name).await?;
-  match &reach.old_token {
-    Some(old) if refuses_credential(response.status()) => {
-      said_retry(reach.name);
-      attempt(|| build(old), reach.name).await
-    }
-    _ => Ok(response),
   }
 }
 

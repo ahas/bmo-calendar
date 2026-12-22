@@ -40,8 +40,7 @@ file = "env/calendar-console.token"
 # The peers are named here outright, so none of their own files is read: the brain and the
 # receiver by their service tokens, the account service (bmo-web's server) by its token, and the
 # agency by its control token. The node service and the optional page-token service stay unnamed,
-# so a person's Outlook day is read only where they stand. (The machine has since gained node and
-# page-token values by hand; that drift is in the migration report, not chosen away here.)
+# so a person's Outlook day is read only where they stand.
 [[settings]]
 file = "env/calendar.toml"
 text = """

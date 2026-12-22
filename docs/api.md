@@ -293,8 +293,8 @@ A company's resources and their bookings (`docs/design.md`, 「Resources and boo
   the booking's data alone: its title, its resource and place, its span and repeat, its booker, the
   decision and its reason where there is one. The decision's instruction names the booking's `setBy` as its
   `agentName`, so the booker hears it from the supervisor that booked it; a request's names none, since the
-  keepers' rooms are not that supervisor's, and their default supervisors tell it. A telling is marked told in the store
-  (`told:<bookingId>:<the kind's last two parts>`) and one the receiver does not take is tried again at the
+  keepers' rooms are not that supervisor's, and their default supervisors tell it. A telling is marked told by a row of the
+  store's `told` table (the realm's brain, the booking, the kind's last two parts) and one the receiver does not take is tried again at the
   next beat.
 
 ## Alarms
@@ -306,8 +306,8 @@ A company's resources and their bookings (`docs/design.md`, 「Resources and boo
 
 The beat runs every minute on the service's own clock and once at start. It tells each due alarm once, and
 each booking telling not yet told (「Resources and bookings」):
-the mark `told:<eventId>:<occurrence>` is kept per realm in the unit's own store, and the event's `told` is
-read from it. An alarm is due when its moment has come and it came after the last beat the store
+the mark is a row of the `told` table in the unit's own store (the realm's brain, the event, the occurrence),
+and the event's `told` is read from it. An alarm is due when its moment has come and it came after the last beat the store
 remembers, or when its event was written after its moment and has not started yet. A due alarm found at
 start after the service was down is told with how late it is (`lateMs`, 0 where it is on time).
 
@@ -455,8 +455,7 @@ first `n`. The tool host's processes all stand as `service:agency`: the tool pre
 refusal), and the service judges it on the `service:agency` lines of `relations.toml` for the account the holder
 acts for. Where no key stands the tool presents the service token from `env/calendar.env` (`CALENDAR_ADDRESS`,
 and `CALENDAR_TOKEN`; the call's own environment is never read), which the
-deployment writes before the flip with `bmo-calendar tool-env`. Where the key stands and the env file holds a
-token, a call the service refuses 401 or 403 under the key is made once more under that token. The data root is the `BMO_DATA_DIR` the tool
+deployment writes before the flip with `bmo-calendar tool-env`. The data root is the `BMO_DATA_DIR` the tool
 host's record hands in, and no other: a record that names none, or an env file that exists and cannot be read,
 is a refusal saying so. An answer of the service that lacks a field its line needs, or a refusal that is not
 `{code, error}`, is a refusal naming what was lacking, and no field is read as an empty value.
@@ -466,9 +465,9 @@ is a refusal saying so. An answer of the service that lacks a field its line nee
 | What | Route |
 |---|---|
 | the realm's brain, made on first write | brain `GET /brains?accountKey=&agentKey=`, `POST /brains` |
-| the unit's own design | account service `PUT /relations/designed` under the unit's key (`Caller-Key`), the lines of `relations.toml` at the root, declared in the background at every start, again after a pause while the account service does not answer and never again once it refuses; every call to the account service carries the key as `Caller-Key`, and the brain, the receiver, agency, the node service and the page-token service are called with the key as the bearer where the data root holds it; where one of them answers 401 or 403 to the key, the same request is made once more under the token the unit was given for it (settings, or the data root's env files), whose answer stands, and the refusal is said in the journal once for each callee |
+| the unit's own design | account service `PUT /relations/designed` under the unit's key (`Caller-Key`), the lines of `relations.toml` at the root, declared in the background at every start, again after a pause while the account service does not answer and never again once it refuses; every call to the account service carries the key as `Caller-Key`, and the brain, the receiver, agency, the node service and the page-token service are called with the key as the bearer where the data root holds it |
 | a realm removed for good | brain `DELETE /brains/{brainId}` |
-| calendars, events, sources, schedules, resources, bookings and the move's record read, written, versioned, retired | brain `GET /memories`, `POST /memories`, `POST /memories/{id}/versions`, `PATCH /memories/{id}` |
+| calendars, events, sources, schedules, resources, bookings and the relations' record read, written, versioned, retired | brain `GET /memories`, `POST /memories`, `POST /memories/{id}/versions`, `PATCH /memories/{id}` |
 | the brain's changes followed | brain `GET /events` (`memory.written`, `memory.moved`, `scope=brain:<id>`) |
 | an alarm told | receiver `POST /instructions`, in the account's own private room found by `GET /accounts/{account}/rooms` and `GET /rooms/{roomId}` |
 | whose account a tool session's holder acts for | receiver `GET /acting-account?supervisor={supervisorName}` (its `account`, the account agency registers as the supervisor's owner; 404 `unknown-supervisor` and 409 `no-owner-account`·`units-supervisor` are refusals, and the call goes with them) |
@@ -529,8 +528,8 @@ Beside the common codes of bmo-chat's `docs/conventions.md` (`bad-request`, `una
 `upstream-failed` (502) is the brain, the receiver, the account service, agency or the node service answering a
 failure, or a node's command answering nothing that reads;
 `access-unchecked` (503) is a relation the account service's store did not answer, so nothing was allowed;
-`not-ready` (503) is a realm asked for before the service has read the brain once and finished the move
-into companies (`docs/design.md`, 「The move into companies」).
+`not-ready` (503) is a realm asked for before the service has read the brain once and written the relations of
+what it holds (`docs/design.md`, 「Who reaches what」).
 
 ## Settings
 

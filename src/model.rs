@@ -25,7 +25,7 @@ pub const SCHEDULE_TYPE: &str = "schedule";
 pub const RESOURCE_TYPE: &str = "resource";
 /// The memory type a booking of a resource is kept as.
 pub const BOOKING_TYPE: &str = "booking";
-/// The memory type the record of the move into companies is kept as.
+/// The memory type the record of the written relations is kept as.
 pub const MIGRATION_TYPE: &str = "migration";
 
 /// The longest assignee a schedule names, in characters: the longest Owner-Key a call carries.

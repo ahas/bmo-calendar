@@ -1,9 +1,7 @@
-//! The companies (`docs/design.md`, 「Two realms, kept apart」, 「The move into companies」; `docs/api.md`,
-//! 「Companies」): the companies a caller reads, and the one move at start of the organization's calendars and
-//! events from the platform's own brain into the brains of their creators' companies.
+//! The companies (`docs/design.md`, 「Two realms, kept apart」; `docs/api.md`, 「Companies」): the companies a
+//! caller reads, and a company's picture.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::Arc;
+use std::collections::BTreeSet;
 
 use axum::Router;
 use axum::body::Body;
@@ -14,23 +12,14 @@ use axum::response::Json;
 use axum::response::Response;
 use axum::routing::get;
 use serde::Deserialize;
-use serde_json::json;
 
 use crate::api::{Answer, Named, Served, asked_organization, caller, own_realm, query};
-use crate::app::App;
 use crate::cache::RealmKey;
 use crate::error::ApiError;
-use crate::model::{CALENDAR_TYPE, MIGRATION_TYPE, Memory};
 use crate::peers;
 use crate::realm::PLATFORM;
 use crate::relations;
 use crate::wire::{AccountQuery, Company, Page};
-
-/// The key the record of the move is kept under in the platform's brain.
-pub const MOVE_KEY: &str = "migration:company-realms";
-
-/// The name the move writes under.
-const ACTOR: &str = "calendar";
 
 /// The routes of the companies and of a company's picture, under the same guard as the screens' others.
 pub fn routes() -> Router<Served> {
@@ -180,166 +169,4 @@ async fn unit_picture(
       .body(Body::from(bytes))
       .expect("a picture response always builds"),
   )
-}
-
-// ---------------------------------------------------------------------------------------------------------
-// The move into companies
-
-/// What the move did, as its record keeps it.
-#[derive(Default)]
-struct Moved {
-  events: usize,
-  calendars: usize,
-  events_stayed: usize,
-  calendars_stayed: usize,
-}
-
-/// The live memories of a type a realm holds now.
-fn held(app: &App, realm: &RealmKey, calendars: bool) -> Vec<Memory> {
-  let cache = app.cache();
-  cache
-    .realms
-    .get(realm)
-    .map(|held| {
-      let map = if calendars { &held.calendars } else { &held.events };
-      map.values().cloned().collect()
-    })
-    .unwrap_or_default()
-}
-
-/// Whether a company's realm holds a live memory at a key.
-fn holds(app: &App, realm: &RealmKey, memory: &Memory) -> bool {
-  let Some(id) = memory.own_id() else {
-    return false;
-  };
-  let calendars = memory.kind == CALENDAR_TYPE;
-  held(app, realm, calendars).iter().any(|standing| standing.own_id() == Some(id))
-}
-
-/// A memory written in a company's brain as it stands in the platform's: its type, key, words, labels and
-/// `validFrom`; nothing where the company already holds it live.
-async fn copy(app: &Arc<App>, realm: &RealmKey, memory: &Memory) -> Result<(), ApiError> {
-  if holds(app, realm, memory) {
-    return Ok(());
-  }
-  let brain = app
-    .realm_brain(realm, true)
-    .await?
-    .ok_or_else(|| ApiError::failed("no brain was made"))?;
-  let body = json!({
-    "key": memory.key,
-    "type": memory.kind,
-    "text": memory.text,
-    "validFrom": memory.valid_from,
-    "actorName": ACTOR,
-    "labels": memory.labels,
-  });
-  let written = app.brain()?.write(brain, &body).await?;
-  app.take_in(realm, &written);
-  Ok(())
-}
-
-/// The company an account stands in, asked once for each account.
-async fn company(
-  app: &App,
-  known: &mut HashMap<String, Option<String>>,
-  account: &str,
-) -> Result<Option<String>, ApiError> {
-  if account.is_empty() {
-    return Ok(None);
-  }
-  if let Some(company) = known.get(account) {
-    return Ok(company.clone());
-  }
-  let company = peers::company_of(&app.http, &app.settings, account).await?.map(|company| company.id);
-  known.insert(account.to_owned(), company.clone());
-  Ok(company)
-}
-
-/// The move into companies, once: each live organization event of the platform's brain goes to its creator's
-/// company with its told marks, each calendar to its creator's company and to every company one of its events
-/// went to, and the record is written, the platform's brain made for it where none stands, so whatever the
-/// platform's own realm comes to hold later is never moved. A start that finds the record moves nothing.
-pub async fn migrate(app: &Arc<App>) -> Result<(), ApiError> {
-  let platform = app
-    .realm_brain(&RealmKey::Platform, true)
-    .await?
-    .ok_or_else(|| ApiError::failed("no brain was made"))?;
-  let calls = app.brain()?;
-  if calls
-    .memories(platform, MIGRATION_TYPE)
-    .await?
-    .iter()
-    .any(|memory| memory.key.as_deref() == Some(MOVE_KEY))
-  {
-    return Ok(());
-  }
-  let mut known: HashMap<String, Option<String>> = HashMap::new();
-  let mut moved = Moved::default();
-  let calendars = held(app, &RealmKey::Platform, true);
-  let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-  for calendar in &calendars {
-    if let Some(company) = company(app, &mut known, calendar.label("creator")).await? {
-      wanted
-        .entry(calendar.own_id().unwrap_or_default().to_owned())
-        .or_default()
-        .insert(company);
-    }
-  }
-  for event in held(app, &RealmKey::Platform, false) {
-    let Some(company) = company(app, &mut known, event.label("creator")).await? else {
-      moved.events_stayed += 1;
-      continue;
-    };
-    let realm = RealmKey::Company(company.clone());
-    let calendar_id = event.label("calendar");
-    if let Some(calendar) = calendars.iter().find(|calendar| calendar.own_id() == Some(calendar_id)) {
-      copy(app, &realm, calendar).await?;
-      wanted.entry(calendar_id.to_owned()).or_default().insert(company.clone());
-    }
-    copy(app, &realm, &event).await?;
-    let to = app
-      .realm_brain(&realm, false)
-      .await?
-      .ok_or_else(|| ApiError::failed("no brain was made"))?;
-    let event_id = event.own_id().unwrap_or_default();
-    app.store.copy_told(platform, to, event_id).map_err(ApiError::failed)?;
-    let reason = format!("moved to company {company}");
-    let closed = calls.done(platform, event.id, ACTOR, &reason).await?;
-    app.take_in(&RealmKey::Platform, &closed);
-    moved.events += 1;
-  }
-  let staying: BTreeSet<String> = held(app, &RealmKey::Platform, false)
-    .iter()
-    .map(|event| event.label("calendar").to_owned())
-    .collect();
-  for calendar in &calendars {
-    let id = calendar.own_id().unwrap_or_default();
-    let companies = wanted.get(id).cloned().unwrap_or_default();
-    for company in &companies {
-      copy(app, &RealmKey::Company(company.clone()), calendar).await?;
-    }
-    if companies.is_empty() || staying.contains(id) {
-      moved.calendars_stayed += 1;
-      continue;
-    }
-    let reason = format!("moved to companies {}", companies.into_iter().collect::<Vec<_>>().join(","));
-    let closed = calls.done(platform, calendar.id, ACTOR, &reason).await?;
-    app.take_in(&RealmKey::Platform, &closed);
-    moved.calendars += 1;
-  }
-  let record = json!({
-    "key": MOVE_KEY,
-    "type": MIGRATION_TYPE,
-    "text": "The organization's calendars and events stand in their companies' realms.",
-    "actorName": ACTOR,
-    "labels": {
-      "movedEvents": moved.events.to_string(),
-      "movedCalendars": moved.calendars.to_string(),
-      "stayedEvents": moved.events_stayed.to_string(),
-      "stayedCalendars": moved.calendars_stayed.to_string(),
-    },
-  });
-  calls.write(platform, &record).await?;
-  Ok(())
 }

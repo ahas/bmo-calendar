@@ -1,8 +1,7 @@
 //! Companies: each company's organization realm reached as the account service's relations grant, the
 //! platform's own written by nobody, a caller in no company reading nothing, the companies a caller reads, the account a tool session's holder acts
-//! for, and the one move of the organization's calendars and events into their companies.
+//! for, and the relations of what the realms hold, written once at start.
 
-use bmo_calendar::store::Store;
 use reqwest::Method;
 use serde_json::{Value, json};
 
@@ -280,7 +279,7 @@ async fn a_tool_sessions_holder_acts_for_its_own_account_alone() {
   );
 }
 
-/// A memory written straight into the platform's brain, as the organization's realm held it before companies.
+/// A memory written straight into a brain, as one standing before the service started.
 fn seed(stand: &crate::support::Stand, brain: i64, kind: &str, id: &str, text: &str, labels: Value) {
   stand.write(
     brain,
@@ -296,117 +295,6 @@ fn calendar_labels(creator: &str) -> Value {
 fn event_labels(calendar: &str, creator: &str, start: &str, end: &str) -> Value {
   json!({ "calendar": calendar, "start": start, "end": end, "allDay": "false", "alarm": "5", "repeat": "none",
     "creator": creator, "realm": "organization", "createdAt": "1", "skip": "" })
-}
-
-#[tokio::test]
-async fn the_organizations_calendars_and_events_move_once_into_their_creators_companies() {
-  let stand = stand().await;
-  let folder = scratch();
-  let platform = stand.brain("organization");
-  seed(
-    &stand,
-    platform,
-    "calendar",
-    "organization",
-    "Organization calendar",
-    calendar_labels("1"),
-  );
-  seed(&stand, platform, "calendar", "shared", "Shared", calendar_labels("1"));
-  // Each event's alarm came due two minutes ago: a moved event written after its moment is told unless it was.
-  let (start, end) = (local_in(3), local_in(30));
-  seed(
-    &stand,
-    platform,
-    "event",
-    "ours",
-    "Ours",
-    event_labels("organization", "2", &start, &end),
-  );
-  seed(
-    &stand,
-    platform,
-    "event",
-    "theirs",
-    "Theirs",
-    event_labels("organization", "4", &start, &end),
-  );
-  seed(&stand, platform, "event", "loose", "Loose", event_labels("shared", "5", &start, &end));
-  let store_path = folder.join("data/calendar/calendar.db");
-  Store::open(&store_path).unwrap().mark_told(platform, "ours", &start, 1, 1).unwrap();
-  {
-    // The creator of "Theirs" keeps a private room of their own, where its alarm is told.
-    let mut peers = stand.peers.lock().unwrap();
-    peers.account_rooms.insert("4".to_owned(), vec![400]);
-    peers.private_rooms.insert(400, 4);
-  }
-
-  let service = Service::start(&stand, folder.clone()).await;
-  let brain_of = |key: &str| {
-    stand
-      .peers
-      .lock()
-      .unwrap()
-      .brains
-      .iter()
-      .find(|brain| brain["accountKey"] == key)
-      .unwrap()["id"]
-      .clone()
-  };
-  let (first, second) = (brain_of("company:10"), brain_of("company:20"));
-  let live_in =
-    |key: &str| stand.live(key).iter().map(|memory| memory["brainId"].clone()).collect::<Vec<_>>();
-  assert_eq!(live_in("event:ours"), std::slice::from_ref(&first));
-  assert_eq!(live_in("event:theirs"), std::slice::from_ref(&second));
-  assert_eq!(
-    live_in("event:loose"),
-    [json!(platform)],
-    "a creator in no company leaves it with the platform"
-  );
-  let mut calendars = live_in("calendar:organization");
-  calendars.sort_by_key(Value::to_string);
-  assert_eq!(
-    calendars,
-    [first.clone(), second.clone()],
-    "the calendar stands under each of its events"
-  );
-  let mut shared = live_in("calendar:shared");
-  shared.sort_by_key(Value::to_string);
-  assert_eq!(
-    shared,
-    [json!(platform), first.clone()],
-    "a calendar goes to its creator's company, and stays while one of its events stays"
-  );
-  assert_eq!(labels(&stand.live("event:ours")[0])["creator"], "2", "every label goes with it");
-
-  let store = Store::open(&store_path).unwrap();
-  assert!(
-    store.is_told(first.as_i64().unwrap(), "ours", &start).unwrap(),
-    "its told marks go with it"
-  );
-
-  let record = stand.live("migration:company-realms");
-  assert_eq!(record.len(), 1);
-  let kept = labels(&record[0]);
-  assert_eq!((kept["movedEvents"].as_str(), kept["stayedEvents"].as_str()), ("2", "1"));
-  assert_eq!((kept["movedCalendars"].as_str(), kept["stayedCalendars"].as_str()), ("1", "1"));
-
-  service.post("/beats", json!({})).await;
-  let kinds: Vec<String> = stand
-    .instructions()
-    .iter()
-    .map(|one| one["kind"].as_str().unwrap_or("").to_owned())
-    .collect();
-  assert!(kinds.iter().any(|kind| kind.starts_with("calendar:theirs:")), "{kinds:?}");
-  assert!(
-    !kinds.iter().any(|kind| kind.starts_with("calendar:ours:")),
-    "nothing is told twice: {kinds:?}"
-  );
-
-  let (stand, folder) = service.stop().await;
-  let written = stand.peers.lock().unwrap().memories.len();
-  let again = Service::start(&stand, folder).await;
-  assert_eq!(stand.peers.lock().unwrap().memories.len(), written, "the move runs once");
-  again.stop().await;
 }
 
 #[tokio::test]

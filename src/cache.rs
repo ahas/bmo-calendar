@@ -59,11 +59,6 @@ pub struct Cache {
 }
 
 impl Cache {
-  /// The realm a brain is, where it is held.
-  pub fn realm_of(&self, brain: i64) -> Option<RealmKey> {
-    self.realms.iter().find(|(_, held)| held.brain == brain).map(|(realm, _)| realm.clone())
-  }
-
   /// The schedule standing in a realm at the own id a memory of a schedule names, before that memory is taken in.
   pub fn standing_schedule(&self, realm: &RealmKey, memory: &Memory) -> Option<Memory> {
     if memory.kind != SCHEDULE_TYPE {

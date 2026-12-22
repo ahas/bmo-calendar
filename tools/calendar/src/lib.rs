@@ -117,9 +117,6 @@ pub struct Service {
   /// What the calls present as their bearer: the agency identity key where the deployment made one, else the
   /// service token of the env file.
   pub bearer: String,
-  /// The service token of the env file where the bearer is the agency key: presented once more where the service
-  /// refuses the key (a release of the service that does not know keys yet).
-  pub old_token: Option<String>,
 }
 
 /// The data root: the one the tool host's record hands in as `BMO_DATA_DIR`, and no other.
@@ -169,22 +166,14 @@ pub fn service(session: &Session) -> Result<Service, String> {
   let url = variable("CALENDAR_ADDRESS")
     .ok_or_else(|| format!("the calendar's address is set nowhere: no CALENDAR_ADDRESS in {ENV_FILE}"))?;
   let token = variable("CALENDAR_TOKEN");
-  let (bearer, old_token) = match (key, token) {
-    (Some(key), token) => {
-      let old = token.filter(|old| *old != key);
-      (key, old)
-    }
-    (None, Some(token)) => (token, None),
-    (None, None) => {
-      return Err(format!(
-        "the calendar's key or token is set nowhere: no {IDENTITY_FILE} and no CALENDAR_TOKEN in {ENV_FILE}"
-      ));
-    }
-  };
+  let bearer = key.or(token).ok_or_else(|| {
+    format!(
+      "the calendar's key or token is set nowhere: no {IDENTITY_FILE} and no CALENDAR_TOKEN in {ENV_FILE}"
+    )
+  })?;
   Ok(Service {
     url: url.trim_end_matches('/').to_owned(),
     bearer,
-    old_token,
   })
 }
 
@@ -207,20 +196,14 @@ async fn call(
     .build()
     .map_err(|why| format!("no HTTP client: {why}"))?;
   let url = format!("{}{path}", service.url);
-  let send = |bearer: &str| {
-    let mut request = client.request(method.clone(), &url).bearer_auth(bearer).query(query);
-    if let Some(body) = body {
-      request = request.json(body);
-    }
-    request.send()
-  };
-  let unreached = |why: reqwest::Error| format!("the calendar could not be reached: {why}");
-  let mut response = send(&service.bearer).await.map_err(unreached)?;
-  if let Some(old) = &service.old_token
-    && matches!(response.status().as_u16(), 401 | 403)
-  {
-    response = send(old).await.map_err(unreached)?;
+  let mut request = client.request(method, &url).bearer_auth(&service.bearer).query(query);
+  if let Some(body) = body {
+    request = request.json(body);
   }
+  let response = request
+    .send()
+    .await
+    .map_err(|why| format!("the calendar could not be reached: {why}"))?;
   let status = response.status();
   let text = response
     .text()

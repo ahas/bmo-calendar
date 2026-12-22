@@ -18,7 +18,7 @@ the receiver, the account service, agency, the node service, the page-token serv
 realm (`calendars.rs`), every reach decided by the account service's relations alone, a role granting nothing,
 a call naming no account owning nothing and an unanswered check refused (`access.rs`), each company's realm
 reached as the relations grant and the platform's own written by nobody, a tool session's holder acting for its
-owner's account, and the one move into companies (`companies.rs`), resources and
+owner's account (`companies.rs`), resources and
 bookings, overlaps refused, approvals and their tellings (`bookings.rs`), whether two bookings ever meet
 (`overlap.rs`), received schedules kept in their companies (`schedules.rs`), events written, changed and
 cancelled with their labels, idempotent by id, refused as documented and refreshed by the brain's stream
@@ -56,7 +56,7 @@ stand-in answering the service as it answers a reader of several companies.
 
 | Folder | Holds |
 |---|---|
-| `src/` | The service and its command: the routes, the cache of each realm's brain, the companies and the move into them, resources and bookings, the alarms and the beat, the told marks' store, a person's Outlook day and the PowerShell command that reads it on their node, the console face's declaration and the OpenAPI document |
+| `src/` | The service and its command: the routes, the cache of each realm's brain, the companies, resources and bookings, the alarms and the beat, the told marks' store, a person's Outlook day and the PowerShell command that reads it on their node, the console face's declaration and the OpenAPI document |
 | `tools/` | The calendar tool the deployment places on the tool host: its crate, its manifest, its input schemas and its manual |
 | `client/` | The console plugin bundle, a project of its own |
 | `deploy/` | The service's user unit |

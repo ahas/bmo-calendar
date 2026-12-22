@@ -23,10 +23,9 @@ from another.
   (`GET /users/{user}/unit`), asked at every call that reaches the organization realm, so a person moved
   to another company reads the new one at once. An account standing in no company reads no company's
   realm and writes none.
-- **The platform's own organization realm** holds what belongs to no company: the sources, the schedules
-  received with no company, and what the move into companies found no company for (「The move into
-  companies」). It belongs to no company and no person: those the relation store gives `viewer` on it read
-  it, and nobody writes in it.
+- **The platform's own organization realm** holds what belongs to no company: the sources and the schedules
+  received with no company. It belongs to no company and no person: those the relation store gives `viewer`
+  on it read it, and nobody writes in it.
 - **A call naming no account owns nothing.** The service token with no account reads no realm's rows and
   writes in none; a read of a realm the caller does not own makes nothing in it — no brain, no first
   calendar, no mark.
@@ -65,40 +64,6 @@ platform's own the brain keyed `accountKey = organization`. The calendar unit ma
 realm is written, and lets it go whole when the account or the company is deleted for good
 (`docs/api.md`, 「Removing an account or a company」). A screen shows both realms on one grid and tells them apart by colour and a mark; a tool
 call names the realm it reads or writes.
-
-## The move into companies
-
-An organization calendar or event standing in the platform's own brain belongs in the brain of a company;
-the service moves every such one once, at start, before it answers as ready.
-
-```mermaid
-flowchart TD
-  S[Start: every brain read] --> R{The platform brain holds the move's record?}
-  R -->|yes| D[Ready]
-  R -->|no| E[Each live event: its creator's company asked]
-  E --> W[Written in that company's brain, its told marks with it, then done in the platform brain]
-  W --> C[Each calendar written in its creator's company and in every company one of its events moved to]
-  C --> X[A calendar nothing of which stays behind: done in the platform brain]
-  X --> M[The record written] --> D
-```
-
-- **Where each goes.** An event goes to the company of its creator; a calendar to the company of its
-  creator and to every company one of its events went to, with the same id, name, colour, `writers`,
-  `tell` and hidden marks, so every event stands under its calendar. A calendar leaves the platform brain
-  once none of its events stays there.
-- **What stays.** An event or a calendar whose creator stands in no company, or whose creator is empty,
-  stays in the platform's own realm. The received schedules are not
-  moved: each unit's next whole set places its schedules in their companies (「Received schedules」).
-- **Nothing is lost or told twice.** A moved memory is a first version in the company's brain carrying
-  every label and the `validFrom` it had, then the platform's is moved to `done` naming the company it
-  went to. The told marks of a moved event are copied to its new brain before the old one closes, so a
-  moved alarm is not told again.
-- **Once, and recorded in the brain.** The record is a memory of type `migration` in the platform brain, key
-  `migration:company-realms`, its labels how many events and calendars moved and how many stayed; the platform
-  brain is made for it where none stands, so what the platform's own realm comes to hold later is never moved.
-  A start that finds it moves nothing. An account service that does not answer leaves the service not ready,
-  and the move is tried again two seconds later from where it stopped: whatever moved is no longer live in the
-  platform brain.
 
 ## What a calendar and an event are in the brain
 
@@ -228,8 +193,9 @@ week or month, all day or repeating, some of them only once a keeper approves.
 ## Alarms
 
 An event with an alarm is told once, at the moment its alarm comes (start less the minutes). The calendar
-unit beats once a minute and reads the due alarms from its cache; the moment it tells one it keeps the mark
-`told:<event id>:<occurrence>` (per realm) so a restart tells nothing twice, and a late beat tells what came
+unit beats once a minute and reads the due alarms from its cache; the moment it tells one it keeps a row of
+the store's `told` table (the realm's brain, the event, the occurrence) so a restart tells nothing twice, and
+a late beat tells what came
 due while it was down, once each, naming how late. Beside the marks the store keeps the moment of the last
 beat, which is how far back a beat looks; an event written after its alarm's moment and before its start is
 told at the next beat. The telling is the receiver's instruction route: an order for the
@@ -483,7 +449,7 @@ place of a value that is missing or does not read.
   calendar is the one last used in this browser (kept in its local storage under `bmo-calendar.last-used`,
   and a storage that cannot be read reads as none used) while it is still shown, else the first shown, and
   where the reader writes in none the draft is not opened and the screen says so; its alert is `none` and its
-  repeat `none`. A quick entry that names a time and no length lasts an hour (`tools/calendar/manual.md`).
+  repeat `none`. A quick entry that names a time and no length lasts an hour.
 - **A new booking.** The first kind and the first resource of the list, 9 o'clock on a day other than today
   and the next hour on today, and repeat `none`.
 - **A day.** The day of a screen whose address names none or none that reads is today, by the browser's
