@@ -188,7 +188,7 @@
 <script setup lang="ts">
 import { addMinutes, startOfDay } from "date-fns";
 import { useOverlay } from "@nuxt/ui/composables/useOverlay";
-import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, inject, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { navigateTo, useRouter } from "nuxt/app";
 import { useI18n } from "vue-i18n";
 import ChoiceSidebar from "bmo-ui/app/components/ChoiceSidebar.vue";
@@ -222,12 +222,12 @@ import { SERVICE } from "../../composables/useCalendarApi";
 import { useCompanies } from "../../composables/useCompanies";
 import { useCompanyChoice } from "../../composables/useCompanyChoice";
 import { usePeople } from "../../composables/usePeople";
+import { useStreamRefresh } from "../../composables/useStreamRefresh";
 
 import type { CalendarDate } from "@internationalized/date";
 import type { TabsItem } from "@nuxt/ui";
 import type { BookingDraft } from "../../components/bookings/BookingForm.vue";
 import type { BookingTab, BookingView } from "../../composables/useBookingScreen";
-import type { CalendarStreamEvent } from "../../domain/stream";
 import type { SideChoice } from "bmo-ui/app/domain/side-parts";
 import type { Booking } from "../../../shared/types";
 

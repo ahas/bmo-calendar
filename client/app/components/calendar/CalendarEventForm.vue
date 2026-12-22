@@ -64,7 +64,7 @@
 <script setup lang="ts">
 import { CalendarDate, Time } from "@internationalized/date";
 import { useMediaQuery } from "@vueuse/core";
-import { addDays, subMilliseconds } from "date-fns";
+import { subMilliseconds } from "date-fns";
 import { computed, onBeforeUnmount, onMounted, ref, shallowReactive, useId, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import GrowingTextarea from "bmo-ui/app/components/GrowingTextarea.vue";
@@ -72,7 +72,7 @@ import { useNarrow } from "bmo-ui/app/domain/screen";
 
 import CalendarDateField from "./CalendarDateField.vue";
 import { CALENDAR_DOT, painted } from "../../domain/colors";
-import { fromLocalISO, toCalendarDate, toDate, toDateTime, toLocalISO, toTime } from "../../domain/dates";
+import { fromLocalISO, toCalendarDate, toLocalISO, toTime } from "../../domain/dates";
 import { endOf, movedEnd, span, startOf } from "../../domain/period";
 import { ALARM_CHOICES, DEFAULT_ALARM, DEFAULT_REPEAT, REPEAT_CHOICES, choiceItems } from "../../../shared/choices";
 import { calendarKey, useCalendarEvents } from "../../composables/useCalendarEvents";

@@ -47,10 +47,10 @@ The console bundle's screens are driven in a browser without the console or any 
 3. A browser driver reads the screens' accessibility snapshot and measures them inside the page, at a
    desktop width and at a phone's (360 by 780).
 
-What a sweep measures is kept in the console bundle's browser tests, `client/tests/browser/` (declared under
-`bmo.browser` in `client/package.json` and run by the testbed): the screens built into one harness page with no
-console or service around them, opened in a real browser at a desktop's width and a Galaxy S25's (412 by 915), a
-stand-in answering the service as it answers a reader of several companies.
+The console bundle's browser tests, `client/tests/browser/` (declared under `bmo.browser` in
+`client/package.json` and run by the testbed), keep what a reader of several companies may not do in another
+company: its calendars and events stand read-only. They open the screens, built into one harness page with no
+console or service around them, in a real browser at a desktop's width, a stand-in answering the service.
 
 ## Layout
 

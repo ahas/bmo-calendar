@@ -132,7 +132,6 @@ import { READ_ONLY_ICON, RECEIVED_ICON, REALM_ICON, SENDING_ICON } from "../../d
 import { BOOKINGS_PATH } from "../../composables/useBookingScreen";
 import { useCalendar } from "../../composables/useCalendar";
 import { useCalendarEvents } from "../../composables/useCalendarEvents";
-import { SERVICE } from "../../composables/useCalendarApi";
 import { useCompanies } from "../../composables/useCompanies";
 
 import type { SideChoice } from "bmo-ui/app/domain/side-parts";

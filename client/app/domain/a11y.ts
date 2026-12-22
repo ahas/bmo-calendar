@@ -1,4 +1,4 @@
-import { addDays, addMinutes, addMonths, differenceInMinutes, endOfWeek, isSameDay, startOfWeek, subMilliseconds } from "date-fns";
+import { addDays, addMonths, differenceInMinutes, endOfWeek, isSameDay, startOfWeek, subMilliseconds } from "date-fns";
 
 import { WEEK_STARTS_ON, formatFullDate, formatMonthDay, formatTime, fromLocalISO } from "./dates";
 import { STATE_LABELS } from "./bookings";

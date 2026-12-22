@@ -136,7 +136,7 @@
 
 <script setup lang="ts">
 import { defineShortcuts } from "@nuxt/ui/composables/defineShortcuts";
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
+import { computed, inject, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
 import { navigateTo } from "nuxt/app";
 import { useI18n } from "vue-i18n";
 import ToolBar from "bmo-ui/app/components/ToolBar.vue";
@@ -151,7 +151,7 @@ import CalendarNewEvent from "../../../components/calendar/CalendarNewEvent.vue"
 import CalendarWeekView from "../../../components/calendar/CalendarWeekView.vue";
 import CalendarYearView from "../../../components/calendar/CalendarYearView.vue";
 import { rangeWords } from "../../../domain/a11y";
-import { BOOKING_ICON } from "../../../domain/bookings";
+import { useStreamRefresh } from "../../../composables/useStreamRefresh";
 import { VIEW_LABELS } from "../../../../shared/choices";
 import { WEEK_STARTS_ON, formatFullDate, fromLocalISO, rangeFor, toDate, todayDate } from "../../../domain/dates";
 import { CALENDAR_CHANGED, useCalendarStream } from "../../../domain/stream";

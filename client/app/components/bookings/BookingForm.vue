@@ -73,7 +73,7 @@
 <script setup lang="ts">
 import { Time } from "@internationalized/date";
 import { useMediaQuery } from "@vueuse/core";
-import { addDays, subMilliseconds } from "date-fns";
+import { subMilliseconds } from "date-fns";
 import { computed, onBeforeUnmount, ref, shallowReactive, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { countText } from "bmo-ui/app/domain/numbers";
@@ -82,7 +82,7 @@ import { useNarrow } from "bmo-ui/app/domain/screen";
 import BookingActions from "./BookingActions.vue";
 import CalendarDateField from "../calendar/CalendarDateField.vue";
 import { BOOKING_ICON, STATE_COLORS, STATE_ICONS, STATE_LABELS, meets, metBooking, resourceTerms } from "../../domain/bookings";
-import { fromLocalISO, toCalendarDate, toDate, toDateTime, toLocalISO, toTime } from "../../domain/dates";
+import { fromLocalISO, toCalendarDate, toLocalISO, toTime } from "../../domain/dates";
 import { endOf, movedEnd, span, startOf } from "../../domain/period";
 import { refusalText, repeating } from "../../domain/store";
 import { DEFAULT_REPEAT, REPEAT_CHOICES, choiceItems } from "../../../shared/choices";
