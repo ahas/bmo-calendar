@@ -31,7 +31,7 @@ async fn each_realm_is_given_its_calendar_on_first_read_in_a_brain_of_its_own() 
   assert_eq!(
     keys,
     ["organization", "account:2", "company:10"],
-    "the platform's own brain keeps the move's record; the organization realm is the company's"
+    "the platform's own brain keeps the relations' record; the organization realm is the company's"
   );
   assert!(brains.iter().all(|brain| brain["agentKey"] == "calendar"));
 

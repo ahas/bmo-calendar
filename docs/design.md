@@ -195,8 +195,8 @@ week or month, all day or repeating, some of them only once a keeper approves.
 An event with an alarm is told once, at the moment its alarm comes (start less the minutes). The calendar
 unit beats once a minute and reads the due alarms from its cache; the moment it tells one it keeps a row of
 the store's `told` table (the realm's brain, the event, the occurrence) so a restart tells nothing twice, and
-a late beat tells what came
-due while it was down, once each, naming how late. Beside the marks the store keeps the moment of the last
+a late beat tells what came due while it
+was down, once each, naming how late. Beside the marks the store keeps the moment of the last
 beat, which is how far back a beat looks; an event written after its alarm's moment and before its start is
 told at the next beat. The telling is the receiver's instruction route: an order for the
 supervisor in each recipient's own private room, the lowest numbered of the rooms the receiver lists for the
