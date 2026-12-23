@@ -1,6 +1,6 @@
 //! The `bmo-calendar` command: `serve` answers the routes until it is told to stop; `health` ends 0 only where
 //! the service its settings name answers ready; `openapi` prints the OpenAPI document; `tool-env` writes the env
-//! file the tool reads the service's address and token from.
+//! file the tool reads the service's address and token from; `console-reach` prints how a console reaches it.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -26,6 +26,9 @@ enum Verb {
   Health,
   /// Prints the OpenAPI document.
   Openapi,
+  /// How a console reaches the service, as one JSON object the testbed's console probe reads; it prints both
+  /// the console's credential and the service's token.
+  ConsoleReach,
   /// Writes the env file the tool reads the service's address and token from, under the data root.
   ToolEnv {
     /// The data root; the settings' where none is given.
@@ -70,6 +73,10 @@ async fn main() -> ExitCode {
       Ok(settings) => match verb {
         Verb::Serve => bmo_calendar::serve(settings).await,
         Verb::Health => health(&settings).await,
+        Verb::ConsoleReach => {
+          println!("{}", bmo_calendar::console::reach(&settings));
+          Ok(())
+        }
         Verb::ToolEnv { data_root } => {
           let root = data_root.unwrap_or_else(|| settings.data_root());
           write_env(&settings, &root).map(|written| match written {

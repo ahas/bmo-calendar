@@ -11,6 +11,7 @@ use bmo_console_face::{BundleFolder, Call, Console, ConsoleCredential, ConsoleFa
 use crate::api::key_holds;
 use crate::app::App;
 use crate::relations;
+use crate::settings::Settings;
 
 /// The manifest fields the calendar decides, as bmo-ui's console plugin contract names them.
 pub const DECLARATION: &str = include_str!("console.json");
@@ -50,4 +51,14 @@ pub fn face(folder: &Path, app: &Arc<App>) -> Result<ConsoleFace, ConsoleFaceErr
       app: Arc::clone(app),
     }));
   ConsoleFace::new(DECLARATION, &bundle, credential)
+}
+
+/// How a console reaches the service, as the testbed's console probe asks it: the base address, the console's
+/// credential and the service's own token (`docs/api.md`, 「Console」).
+pub fn reach(settings: &Settings) -> serde_json::Value {
+  serde_json::json!({
+    "address": settings.base_address(),
+    "consoleToken": settings.console.token,
+    "token": settings.server.token,
+  })
 }

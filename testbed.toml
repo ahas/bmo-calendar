@@ -41,6 +41,11 @@ env_links = [{ link = "settings.local.toml", target = "env/calendar.toml" }]
 units = ["deploy/*.service"]
 health = "~/.local/share/bmo-calendar/deploy/bin/bmo-calendar health"
 
+# The screen the service brings to a console, whose face the deployment probes once
+# the service is up.
+[deploy.console]
+reach = "bin/bmo-calendar console-reach"
+
 # The console bundle the service serves from the release: its locked packages laid and its folder built on the
 # building machine, then copied into the release, where the settings' console folder reads it.
 [[build.step]]

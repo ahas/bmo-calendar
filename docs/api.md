@@ -394,6 +394,8 @@ the calendar chooses within it.
   `words.json` (one pack to a locale: `en`, `ko`, `ja` and `zh-CN`, each holding every key), beside the
   layer that build wrote. A folder the face cannot be built from leaves the service
   with no console face, and the console's routes answer 404.
+- **The probe's reach.** `bmo-calendar console-reach` prints, as one JSON object for the testbed's console
+  probe, the service's `address`, the `consoleToken` and the service's `token`, both credentials.
 - **The screens' routes.** The companies, the calendars, the events, the sources, the schedules, the
   resources, the bookings and the alarms, held to the owner key alone for a call carrying the console
   credential, and then to this document's own terms.

@@ -4,9 +4,11 @@
 //! bmo-console-face's tests'.
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use bmo_calendar::console::DECLARATION;
 use bmo_calendar::events::KINDS;
+use bmo_calendar::settings::{ENVIRONMENT_PREFIX, LOCAL_SETTINGS_FILE, SETTINGS_FOLDER};
 use bmo_console_face::read_manifest;
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -96,6 +98,32 @@ async fn the_served_manifest_is_read_by_the_contract_on_the_vendored_release() {
   let reader = [("Owner-Key", "2"), ("Owner-Role", "member")];
   assert_eq!(fetch(&service, module, CONSOLE, &reader).await.2, MODULE);
   assert_eq!(fetch(&service, stylesheet, CONSOLE, &reader).await.2, STYLESHEET);
+}
+
+#[test]
+fn console_reach_answers_the_address_and_both_credentials() {
+  let folder = scratch();
+  let settings = "[server]\nlisten = \"0.0.0.0:4321\"\ntoken = \"the-token\"\ndata_root = \"unused\"\n\n\
+                  [console]\ntoken = \"the-console-token\"\n";
+  std::fs::write(folder.join(LOCAL_SETTINGS_FILE), settings).unwrap();
+
+  let mut reach = Command::new(env!("CARGO_BIN_EXE_bmo-calendar"));
+  for (name, _) in std::env::vars_os() {
+    if name.to_string_lossy().starts_with(ENVIRONMENT_PREFIX) {
+      reach.env_remove(name);
+    }
+  }
+  let answered = reach.env(SETTINGS_FOLDER, &folder).arg("console-reach").output().unwrap();
+
+  assert!(answered.status.success(), "{}", String::from_utf8_lossy(&answered.stderr));
+  assert_eq!(
+    serde_json::from_slice::<Value>(&answered.stdout).unwrap(),
+    json!({
+      "address": "http://127.0.0.1:4321",
+      "consoleToken": "the-console-token",
+      "token": "the-token",
+    })
+  );
 }
 
 const MODULE: &str = "export default {};\n";

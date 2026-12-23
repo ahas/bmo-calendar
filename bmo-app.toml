@@ -38,6 +38,7 @@ slot = "common/agenda"
 [console]
 project = "client"
 install = "bun install --frozen-lockfile"
+reach = true
 
 [tool]
 name = "calendar"
