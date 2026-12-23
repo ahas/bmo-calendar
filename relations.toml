@@ -142,3 +142,117 @@ why = "The testbed probes the unit's health."
 #   the node service's Outlook runs and the page-token service's tokens are calls on those units' objects, which they
 #   declare and judge.
 # no relation: the Microsoft Graph calls with a page token go to an external service.
+
+# What the core gives this service today, asked for by itself (bmo-app-sdk's docs/attach.md).
+
+[[relation]]
+subject = "service:calendar"
+relation = "member"
+object = "web/account-service:root"
+why = "calendar calls the account service under its own key"
+
+[[relation]]
+subject = "service:calendar"
+relation = "viewer"
+object = "web/account-model:root"
+why = "calendar reads the account model on a call that names no person"
+
+[[relation]]
+subject = "service:calendar"
+relation = "act_for"
+object = "web/user:*"
+why = "calendar acts for the people it names in Owner-Key"
+
+[[relation]]
+subject = "service:calendar"
+relation = "viewer"
+object = "receiver/room:*"
+why = "The calendar reads the room an alarm names."
+
+[[relation]]
+subject = "service:calendar"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The calendar reads a person's rooms and whose account a supervisor's verbs act as."
+
+[[relation]]
+subject = "service:calendar"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The calendar queues its alarms into a room."
+
+[[relation]]
+subject = "service:calendar"
+relation = "viewer"
+object = "receiver/chat:*"
+why = "The calendar reads the messenger account a person's day is read through."
+
+[[relation]]
+subject = "service:calendar"
+relation = "viewer"
+object = "agency/route:person-nodes"
+why = "The calendar reads the node agency records as an account's own machine."
+
+[[relation]]
+subject = "service:calendar"
+relation = "editor"
+object = "brain/brain:*"
+why = "The calendar reads and writes the memories it keeps in an agent's brain."
+
+[[relation]]
+subject = "service:calendar"
+relation = "viewer"
+object = "brain/stream:events"
+why = "The calendar follows the events of the brains it keeps a realm's events in."
+
+[[relation]]
+subject = "service:calendar"
+relation = "editor"
+object = "brain/declaration:*"
+why = "The calendar unit declares and withdraws its own standing set in every agent's brain; a key stands for its own unit's set alone."
+
+# What it asks of the services filling a slot (bmo-app-sdk's docs/slots.md).
+
+[[relation]]
+subject = "service:calendar"
+relation = "editor"
+object = "agency/machines:run"
+why = "Runs commands and moves files on the machine a person works on."
+
+[[relation]]
+subject = "service:calendar"
+relation = "act_for"
+object = "agency/machines:person"
+why = "A run on a machine is made for the person whose machine it is."
+
+[[relation]]
+subject = "service:calendar"
+relation = "editor"
+object = "common/person-tokens:token"
+why = "Borrows a page token of a person's account to read what that account holds."
+
+[[relation]]
+subject = "service:calendar"
+relation = "act_for"
+object = "common/person-tokens:person"
+why = "A token is borrowed for the person whose account it is."
+
+# What it opens to whoever asks for a slot it fills.
+
+[[relation]]
+subject = "common/agenda:source"
+relation = "editor"
+object = "calendar/source:?"
+why = "A service writes the schedules of its own source alone."
+
+[[relation]]
+subject = "common/agenda:person"
+relation = "act_for"
+object = "calendar/user:*"
+why = "Events are read and written for a person."
+
+[[relation]]
+subject = "common/agenda:screen"
+relation = "editor"
+object = "calendar/screen:*"
+why = "Events are written for those who ask."

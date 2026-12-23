@@ -25,11 +25,15 @@ shared_versions = "bmo-chat"
 [attach]
 name = { en = "Calendar", ko = "캘린더" }
 icon = "i-material-symbols-calendar-month-outline"
+removal = "/accounts"
 
 [[attach.links]]
 kind = "event"
 name = { en = "Event", ko = "일정" }
 icon = "i-material-symbols-event-outline"
+
+[[attach.fills]]
+slot = "common/agenda"
 
 [console]
 project = "client"
