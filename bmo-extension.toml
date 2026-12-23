@@ -10,6 +10,7 @@ description = "Keeps dated events in the brain, tells their alarms, and finds a 
 icon_name = "i-material-symbols-calendar-month-outline"
 categories = ["app"]
 repository = "https://github.com/ahas/bmo-calendar"
+category = "communication"
 
 [contributes]
 apps = ["calendar"]
