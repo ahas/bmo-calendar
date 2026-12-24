@@ -137,7 +137,7 @@
       "keeper_keys": "계정 키",
       "keeper_search": "이름 검색",
       "kind": "회의실",
-      "color": "색을 고르세요"
+      "color": "색을 선택하세요"
     },
     "status": {
       "loading": "불러오는 중…",
@@ -170,13 +170,13 @@
       "events_failed": "일정을 불러오지 못했습니다.",
       "no_name": "이름을 입력해 주세요.",
       "no_time": "시작과 종료를 입력해 주세요.",
-      "not_a_writer": "이 캘린더에 쓸 권한이 없습니다.",
+      "not_a_writer": "이 캘린더를 수정할 권한이 없습니다.",
       "sync_failed": "오프라인 변경 사항 하나를 반영하지 못했습니다.",
-      "unknown_calendar": "없는 캘린더입니다.",
+      "unknown_calendar": "캘린더를 찾을 수 없습니다.",
       "booking_not_a_writer": "변경할 권한이 없습니다.",
       "bookings_failed": "예약을 불러오지 못했습니다.",
       "no_company": "소속 회사가 없습니다.",
-      "no_keepers": "승인이 필요한 자원은 담당자가 있어야 합니다.",
+      "no_keepers": "승인이 필요한 자원에는 담당자를 지정해야 합니다.",
       "no_kind": "종류를 입력해 주세요.",
       "no_title": "제목을 입력해 주세요.",
       "not_a_keeper": "이 자원의 담당자가 아닙니다.",
@@ -186,16 +186,16 @@
       "overlap": "다른 예약과 시간이 겹칩니다.",
       "resources_failed": "자원을 불러오지 못했습니다.",
       "span_too_long": "기간이 너무 깁니다.",
-      "unknown_resource": "없는 자원입니다.",
+      "unknown_resource": "자원을 찾을 수 없습니다.",
       "overlap_named": "{title} 예약과 시간이 겹칩니다.",
       "person_failed": "사람의 이름을 불러오지 못했습니다.",
       "me_failed": "로그인한 사람을 불러오지 못했습니다.",
       "alarm_event_failed": "일정을 읽지 못했습니다.",
       "resource_names_failed": "자원의 이름을 불러오지 못했습니다.",
       "companies_failed": "회사 목록을 불러오지 못했습니다.",
-      "last_used_failed": "고른 캘린더를 이 브라우저에 저장하지 못했습니다.",
-      "no_calendar_to_write": "쓸 수 있는 캘린더가 없습니다.",
-      "no_color": "색을 고르세요."
+      "last_used_failed": "선택한 캘린더를 이 브라우저에 저장하지 못했습니다.",
+      "no_calendar_to_write": "일정을 추가할 수 있는 캘린더가 없습니다.",
+      "no_color": "색을 선택하세요."
     },
     "notice": {
       "alarm": {
