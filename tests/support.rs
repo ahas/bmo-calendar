@@ -15,7 +15,7 @@ use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event as Sent, KeepAlive, Sse};
 use axum::response::{IntoResponse, Json, Response};
-use axum::routing::{get, patch, post};
+use axum::routing::{get, post};
 use base64::Engine as _;
 use bmo_calendar::settings::Settings;
 use chrono::{Duration as Span, Local, NaiveDateTime};
