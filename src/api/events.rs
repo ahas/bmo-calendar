@@ -17,14 +17,15 @@ use super::{
 use crate::alarms;
 use crate::app::App;
 use crate::error::ApiError;
+use crate::handover;
 use crate::model::{
   EVENT_TYPE, Memory, epoch_of, event_key, event_labels, event_of, event_text, fresh_id, local_text,
   now_ms, parse_local, skipped, spans_between,
 };
 use crate::relations;
 use crate::wire::{
-  AccountQuery, Alarm, AlarmMoment, AlarmsQuery, CancelQuery, Event, EventChange, NewEvent, Page, Repeat,
-  SpanQuery,
+  AccountQuery, Alarm, AlarmHandover, AlarmMoment, AlarmsQuery, CancelQuery, Event, EventChange,
+  HandedOver, NewEvent, Page, Repeat, SpanQuery,
 };
 
 /// The rows of one event that overlap a span: itself, or one per occurrence of a repeating event.
@@ -141,7 +142,13 @@ async fn put_event(
   standing: Option<&Memory>,
 ) -> Answer<Memory> {
   let (start, _) = times(&event.start, &event.end)?;
-  let labels = event_labels(event, skip);
+  let mut labels = event_labels(event, skip);
+  // A handover under way goes on whatever else changes; an alarm set again calls it off.
+  if event.alarm == Alarm::None
+    && let Some(pending) = standing.and_then(|memory| memory.labels.get(handover::LABEL))
+  {
+    labels.insert(handover::LABEL.into(), pending.clone());
+  }
   let text = event_text(event);
   if let Some(memory) = standing
     && memory.labels == labels
@@ -334,6 +341,28 @@ pub(super) async fn cancel_event(
     }
   }
   Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn hand_alarm_over(
+  State(served): State<Served>,
+  headers: HeaderMap,
+  Path((realm, id)): Path<(String, String)>,
+  given: Result<Query<AccountQuery>, QueryRejection>,
+  bytes: Bytes,
+) -> Answer<Json<HandedOver>> {
+  let app = &served.app;
+  let given = query(given)?;
+  let named = Named::of(given.account, given.holder_name, given.company);
+  let asked = asked(app, &headers, &realm, named).await?.for_writing()?;
+  let asking: AlarmHandover = body(&bytes)?;
+  app.realm(&asked.realm, false).await?;
+  let Some(memory) = event_memory(app, &asked.realm, &id) else {
+    return Err(ApiError::not_found(format!("The realm holds no live event {id}.")));
+  };
+  let standing = event_of(&memory, asked.realm.realm(), asked.realm.company(), None)?;
+  let calendar = live_calendar(app, &asked, &standing.calendar_id)?;
+  may_write(app, &asked, &calendar, Some(&standing.id)).await?;
+  handover::start(app, &asked.realm, &id, asking).await.map(Json)
 }
 
 pub(super) async fn list_alarms(

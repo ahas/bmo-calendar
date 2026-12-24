@@ -303,6 +303,7 @@ A company's resources and their bookings (`docs/design.md`, 「Resources and boo
 | Method | Path | Does |
 |---|---|---|
 | GET | `/{realm}/alarms?from=&to=` | The alarm moments in the span (epoch ms, at most 92 days), by moment — `{items, more}`, each `realm`, `eventId`, `occurrence`, `at`, `told` |
+| POST | `/{realm}/events/{eventId}/alarm-handover` | Hands the event's alarm over to a promise in the brain of its `setBy`. Body: `room`, the chat room's number the promise wakes in or `private`; optionally `memoryId`, the memory that already records the promise, and `schedule`, the brain's, else the alarm's minutes before the event's own times. Who may write the event — 200, `memoryId`; 422 `no-handover` where no alarm is to come, no supervisor set the event or its calendar tells everyone |
 | POST | `/beats` | The service token, or a key holding `editor` on `calendar/beat:root` (403 `forbidden` to the console): runs one beat now (the minute's work: tell what is due) — 200, `told`, each alarm told: `realm`, `company` (null in the `mine` realm), `eventId`, `occurrence`, `at`, `lateMs`, `rooms`; and `bookings`, each booking telling made: `company`, `bookingId`, `kind`, `rooms` |
 
 The beat runs every minute on the service's own clock and once at start. It tells each due alarm once, and
@@ -324,6 +325,13 @@ told: the account's own private room, of the rooms `GET /accounts/{account}/room
 whose `GET /rooms/{roomId}` names the account as its `privateOf`; an account with none is told nowhere, and
 that is logged. One room is told once, naming every account it is told for. A
 telling the receiver refuses or does not answer keeps no mark, and the next beat tells it again.
+
+**A handover.** The due alarms are told first. The alarm is then set to `none`, what is owed kept on the event,
+and the memory written with the schedule: a version of `memoryId`, else the memory keyed
+`calendar-event:<eventId>`, made a `promise` where none stands. The brain rings what comes after that write, and
+the alarm's moments between the two are told as alarms. A write the brain refuses puts the alarm back (502);
+one it does not answer is 502 and the next beat goes on with it. A promise made without a `schedule` stands near
+the event, so cancelling the event ends it.
 
 ## A person's Outlook day
 
@@ -474,6 +482,8 @@ is a refusal saying so. An answer of the service that lacks a field its line nee
 | a realm removed for good | brain `DELETE /brains/{brainId}` |
 | calendars, events, sources, schedules, resources, bookings and the relations' record read, written, versioned, retired | brain `GET /memories`, `POST /memories`, `POST /memories/{id}/versions`, `PATCH /memories/{id}` |
 | the brain's changes followed | brain `GET /events` (`memory.written`, `memory.moved`, `scope=brain:<id>`) |
+| each event's times kept for promises to stand near | brain `PUT /anchors/calendar/event:<id>` (`schedule`, `lasts`) as an event is written and at start, `DELETE` as it is cancelled or its realm removed; one not taken is sent again by the next beat |
+| an alarm handed over | brain `GET /brains?kind=agent&agentKey=`, `GET /brains/{brainId}/memories` (by `label` or `key`), `GET /brains/{brainId}/memories/{id}`, `POST …/memories` and `…/versions` |
 | an alarm told | receiver `POST /instructions`, in the account's own private room found by `GET /accounts/{account}/rooms` and `GET /rooms/{roomId}` |
 | whose account a tool session's holder acts for | receiver `GET /acting-account?supervisor={supervisorName}` (its `account`, the account agency registers as the supervisor's owner; 404 `unknown-supervisor` and 409 `no-owner-account`·`units-supervisor` are refusals, and the call goes with them) |
 | an account's name | the account service `GET /users/{user}` |
@@ -527,6 +537,7 @@ Beside the common codes of bmo-chat's `docs/conventions.md` (`bad-request`, `una
 | `unknown-calendar` | an event written under a calendar the realm does not hold live |
 | `span-too-long` | a span over 92 days, or one ending before it starts |
 | `not-an-occurrence` | an `occurrence` that is not one of the event's |
+| `no-handover` | an alarm handover of an event with no alarm to come, no supervisor that set it or a calendar that tells everyone |
 | `no-node` | an Outlook day asked for an account with no node of its own |
 | `no-road` | an Outlook day whose node runs no Outlook, where no page token is lent or Graph refuses the read |
 

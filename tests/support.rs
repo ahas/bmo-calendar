@@ -80,6 +80,12 @@ pub struct Peers {
   pub account_rooms: BTreeMap<String, Vec<i64>>,
   pub private_rooms: BTreeMap<i64, i64>,
   pub next: i64,
+  /// The anchors kept, by key.
+  pub anchors: BTreeMap<String, Value>,
+  /// Whether the anchor routes fail.
+  pub anchors_down: bool,
+  /// The status a write of a memory with a schedule is answered with, in place of being taken.
+  pub refuses_schedules: Option<u16>,
   /// A `createdAt` the next memory written takes in place of now.
   pub written_at: Option<i64>,
   /// Agency's records of people's nodes.
@@ -225,6 +231,7 @@ impl Stand {
       "lineageId": id,
       "validFrom": body["validFrom"].as_i64().unwrap_or(created_at),
       "labels": body["labels"].take(),
+      "schedule": body["schedule"].take(),
       "actorName": body["actorName"].take(),
       "createdAt": created_at,
     });
@@ -245,6 +252,26 @@ impl Stand {
       .brains
       .push(json!({ "id": id, "accountKey": account_key, "agentKey": "calendar", "name": "calendar" }));
     id
+  }
+
+  /// The brain of an agent, made where none stands.
+  pub fn agent_brain(&self, agent: &str) -> i64 {
+    let id = self.brain(&format!("account:of-{agent}"));
+    let mut peers = self.peers.lock().unwrap();
+    let brain = peers.brains.iter_mut().find(|brain| brain["id"] == id).unwrap();
+    brain["agentKey"] = json!(agent);
+    id
+  }
+
+  /// Every memory of a brain, of every status.
+  pub fn of_brain(&self, brain: i64) -> Vec<Value> {
+    let peers = self.peers.lock().unwrap();
+    peers.memories.iter().filter(|memory| memory["brainId"] == brain).cloned().collect()
+  }
+
+  /// The anchor under a key.
+  pub fn anchor(&self, key: &str) -> Option<Value> {
+    self.peers.lock().unwrap().anchors.get(key).cloned()
   }
 
   /// The live memories of a brain whose key is this.
@@ -323,6 +350,39 @@ struct MemoriesQuery {
   #[serde(rename = "type")]
   kind: Option<String>,
   status: Option<String>,
+  key: Option<String>,
+  label: Option<String>,
+}
+
+async fn read_memory(State(stand): State<Stand>, Path((_, id)): Path<(i64, i64)>) -> Response {
+  let peers = stand.peers.lock().unwrap();
+  match peers.memories.iter().find(|memory| memory["id"] == id) {
+    Some(memory) => Json(memory.clone()).into_response(),
+    None => refused(StatusCode::NOT_FOUND, "not-found"),
+  }
+}
+
+async fn put_anchor(
+  State(stand): State<Stand>,
+  Path((unit, key)): Path<(String, String)>,
+  Json(body): Json<Value>,
+) -> Response {
+  let mut peers = stand.peers.lock().unwrap();
+  if peers.anchors_down {
+    return refused(StatusCode::INTERNAL_SERVER_ERROR, "failed");
+  }
+  assert_eq!(unit, "calendar");
+  peers.anchors.insert(key, body.clone());
+  Json(body).into_response()
+}
+
+async fn delete_anchor(State(stand): State<Stand>, Path((_, key)): Path<(String, String)>) -> Response {
+  let mut peers = stand.peers.lock().unwrap();
+  if peers.anchors_down {
+    return refused(StatusCode::INTERNAL_SERVER_ERROR, "failed");
+  }
+  let removed = peers.anchors.remove(&key).is_some();
+  Json(json!({ "removed": removed })).into_response()
 }
 
 async fn list_memories(
@@ -337,7 +397,15 @@ async fn list_memories(
       .iter()
       .filter(|memory| memory["brainId"] == brain)
       .filter(|memory| query.kind.as_ref().is_none_or(|kind| memory["type"] == kind.as_str()))
-      .filter(|memory| query.status.as_ref().is_none_or(|status| memory["status"] == status.as_str()))
+      .filter(|memory| {
+        let held = memory["status"].as_str().unwrap_or_default();
+        query.status.as_ref().is_none_or(|status| status.split(',').any(|one| one == held))
+      })
+      .filter(|memory| query.key.as_ref().is_none_or(|key| memory["key"] == key.as_str()))
+      .filter(|memory| {
+        let label = query.label.as_ref().and_then(|label| label.split_once('='));
+        label.is_none_or(|(name, value)| memory["labels"][name] == value)
+      })
       .cloned()
       .collect(),
   )
@@ -348,6 +416,11 @@ async fn write_memory(
   Path(brain): Path<i64>,
   Json(body): Json<Value>,
 ) -> Response {
+  if let Some(status) = stand.peers.lock().unwrap().refuses_schedules
+    && !body["schedule"].is_null()
+  {
+    return refused(StatusCode::from_u16(status).unwrap(), "refused");
+  }
   let key = body["key"].as_str().unwrap_or_default().to_owned();
   let taken = {
     let peers = stand.peers.lock().unwrap();
@@ -368,6 +441,11 @@ async fn write_version(
   Json(body): Json<Value>,
 ) -> Response {
   let mut peers = stand.peers.lock().unwrap();
+  if let Some(status) = peers.refuses_schedules
+    && !body["schedule"].is_null()
+  {
+    return refused(StatusCode::from_u16(status).unwrap(), "refused");
+  }
   let Some(at) = peers
     .memories
     .iter()
@@ -384,7 +462,7 @@ async fn write_version(
   peers.memories[at] = old.clone();
   new["id"] = json!(new_id);
   new["createdAt"] = json!(now());
-  for field in ["text", "validFrom", "labels", "actorName"] {
+  for field in ["text", "validFrom", "labels", "schedule", "actorName"] {
     if !body[field].is_null() {
       new[field] = body[field].clone();
     }
@@ -919,7 +997,8 @@ pub async fn stand() -> Stand {
     .route("/brains", get(list_brains).post(make_brain))
     .route("/brains/{brain}", axum::routing::delete(let_go_brain))
     .route("/brains/{brain}/memories", get(list_memories).post(write_memory))
-    .route("/brains/{brain}/memories/{id}", patch(move_memory))
+    .route("/brains/{brain}/memories/{id}", get(read_memory).patch(move_memory))
+    .route("/anchors/{unit}/{key}", axum::routing::put(put_anchor).delete(delete_anchor))
     .route("/brains/{brain}/memories/{id}/versions", post(write_version))
     .route("/events", get(brain_events))
     .route("/rooms/{room}", get(room))

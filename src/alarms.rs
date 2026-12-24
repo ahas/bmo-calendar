@@ -2,14 +2,14 @@
 //! the beat that tells the due ones through the receiver once each, keeping the told marks; the beat also makes
 //! the bookings' tellings (`docs/api.md`, 「Resources and bookings」).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use chrono::{Duration, NaiveDateTime};
 use serde_json::json;
 
 use crate::app::{App, scope_of};
-use crate::cache::RealmKey;
+use crate::cache::{Held, RealmKey};
 use crate::error::ApiError;
 use crate::model::{
   Memory, epoch_of, event_of, local_of, local_text, now_ms, parse_local, skipped, starts_between,
@@ -79,9 +79,34 @@ struct Due {
   calendar_name: String,
 }
 
-/// One beat: every alarm due since the last beat, or written after its moment and not started yet, told once.
+/// Whom an event's calendar tells, and the calendar's name; the creator in an account's own realm.
+pub(crate) fn telling(held: &Held, realm: &RealmKey, event: &Event) -> Result<(Tell, String), ApiError> {
+  let calendar = held.calendars.get(&event.calendar_id);
+  let tell = match (realm, calendar) {
+    (RealmKey::Mine(_), _) | (_, None) => Tell::Creator,
+    (_, Some(calendar)) => crate::model::calendar_of(calendar, Realm::Organization, None, None)?
+      .tell
+      .unwrap_or(Tell::Creator),
+  };
+  Ok((tell, calendar.map(|calendar| calendar.text.clone()).unwrap_or_default()))
+}
+
+/// One beat: every alarm due since the last beat, or written after its moment and not started yet, told once;
+/// a handover cut off is gone on with.
 pub async fn beat(app: &Arc<App>) -> Result<Beat, ApiError> {
   let _one = app.beat_lock.lock().await;
+  let (told, _) = run(app).await?;
+  let resumed = crate::handover::resume(app).await?;
+  let bookings = crate::bookings::tell_due(app).await?;
+  app.anchors_wake.notify_one();
+  Ok(Beat {
+    told: told.into_iter().chain(resumed).collect(),
+    bookings,
+  })
+}
+
+/// The alarms due told, under the beat's lock; answers those told and the events left untold.
+pub(crate) async fn run(app: &Arc<App>) -> Result<(Vec<ToldAlarm>, BTreeSet<String>), ApiError> {
   let now = now_ms();
   let since = app.store.last_beat().map_err(ApiError::failed)?.unwrap_or(now - LATE_FROM_MS);
   let mut due = Vec::new();
@@ -99,19 +124,13 @@ pub async fn beat(app: &Arc<App>) -> Result<Beat, ApiError> {
         let Some(minutes) = event.alarm.minutes() else {
           continue;
         };
-        let calendar = held.calendars.get(&event.calendar_id);
-        let tell = match (realm, calendar) {
-          (RealmKey::Mine(_), _) | (_, None) => Tell::Creator,
-          (_, Some(calendar)) => match crate::model::calendar_of(calendar, Realm::Organization, None, None)
-          {
-            Ok(calendar) => calendar.tell.unwrap_or(Tell::Creator),
-            Err(why) => {
-              eprintln!("bmo-calendar: the alarm of event {} is not looked at: {}", event.id, why.error);
-              continue;
-            }
-          },
+        let (tell, calendar_name) = match telling(held, realm, &event) {
+          Ok(telling) => telling,
+          Err(why) => {
+            eprintln!("bmo-calendar: the alarm of event {} is not looked at: {}", event.id, why.error);
+            continue;
+          }
         };
-        let calendar_name = calendar.map(|calendar| calendar.text.clone()).unwrap_or_default();
         let low = since.min(now) - minutes * 60_000 - 1;
         let moments = match moments(memory, low.min(now - minutes * 60_000), now + 1) {
           Ok(moments) => moments,
@@ -142,50 +161,93 @@ pub async fn beat(app: &Arc<App>) -> Result<Beat, ApiError> {
     }
   }
   let mut told = Vec::new();
+  let mut untold = BTreeSet::new();
   // An alarm not told keeps the next beat looking back to it, so a failed telling is asked again.
-  let mut untold: Option<i64> = None;
+  let mut earliest: Option<i64> = None;
   for one in due {
-    let occurrence = local_text(one.moment.occurrence);
-    if app.store.is_told(one.brain, &one.event.id, &occurrence).map_err(ApiError::failed)? {
-      continue;
-    }
-    match tell_alarm(app, &one, &occurrence).await {
-      Ok(rooms) => {
-        app
-          .store
-          .mark_told(one.brain, &one.event.id, &occurrence, one.moment.at, now)
-          .map_err(ApiError::failed)?;
-        app.events.publish(
-          "alarm.told",
-          AlarmTold {
-            realm: one.realm.realm(),
-            company: one.realm.company(),
-            event_id: one.event.id.clone(),
-            occurrence: occurrence.clone(),
-            at: one.moment.at,
-          },
-          scope_of(&one.realm),
-        );
-        told.push(ToldAlarm {
-          realm: one.realm.realm(),
-          company: one.realm.company(),
-          event_id: one.event.id.clone(),
-          occurrence,
-          at: one.moment.at,
-          late_ms: one.late_ms,
-          rooms,
-        });
-      }
+    match told_once(app, &one, now).await {
+      Ok(one) => told.extend(one),
       Err(why) => {
-        eprintln!("bmo-calendar: the alarm of event {} could not be told: {why}", one.event.id);
-        untold = Some(untold.map_or(one.moment.at, |at| at.min(one.moment.at)));
+        eprintln!("bmo-calendar: the alarm of event {} could not be told: {}", one.event.id, why.error);
+        untold.insert(one.event.id.clone());
+        earliest = Some(earliest.map_or(one.moment.at, |at| at.min(one.moment.at)));
       }
     }
   }
-  let looked_to = untold.map_or(now, |at| (at - 1).min(now)).max(since.min(now));
+  let looked_to = earliest.map_or(now, |at| (at - 1).min(now)).max(since.min(now));
   app.store.set_last_beat(looked_to).map_err(ApiError::failed)?;
-  let bookings = crate::bookings::tell_due(app).await?;
-  Ok(Beat { told, bookings })
+  Ok((told, untold))
+}
+
+/// Tells the alarm moments of an event in `(after, to]` not told yet, as a handover owes them.
+pub(crate) async fn tell_between(
+  app: &App,
+  realm: &RealmKey,
+  memory: &Memory,
+  (after, to): (i64, i64),
+) -> Result<Vec<ToldAlarm>, ApiError> {
+  let moments = moments(memory, after + 1, to + 1)?;
+  if moments.is_empty() {
+    return Ok(Vec::new());
+  }
+  let event = event_of(memory, realm.realm(), realm.company(), None)?;
+  let (brain, (tell, calendar_name)) = {
+    let cache = app.cache();
+    let held = cache
+      .realms
+      .get(realm)
+      .ok_or_else(|| ApiError::failed("the event's realm is not held"))?;
+    (held.brain, telling(held, realm, &event)?)
+  };
+  let now = now_ms();
+  let mut told = Vec::new();
+  for moment in moments {
+    let late = now - moment.at;
+    let one = Due {
+      realm: realm.clone(),
+      brain,
+      event: event.clone(),
+      late_ms: if late >= LATE_FROM_MS { late } else { 0 },
+      moment,
+      tell,
+      calendar_name: calendar_name.clone(),
+    };
+    told.extend(told_once(app, &one, now).await?);
+  }
+  Ok(told)
+}
+
+/// One alarm told, marked and published, unless its mark stands.
+async fn told_once(app: &App, one: &Due, now: i64) -> Result<Option<ToldAlarm>, ApiError> {
+  let occurrence = local_text(one.moment.occurrence);
+  if app.store.is_told(one.brain, &one.event.id, &occurrence).map_err(ApiError::failed)? {
+    return Ok(None);
+  }
+  let rooms = tell_alarm(app, one, &occurrence).await.map_err(ApiError::upstream)?;
+  app
+    .store
+    .mark_told(one.brain, &one.event.id, &occurrence, one.moment.at, now)
+    .map_err(ApiError::failed)?;
+  app.events.publish(
+    "alarm.told",
+    AlarmTold {
+      realm: one.realm.realm(),
+      company: one.realm.company(),
+      event_id: one.event.id.clone(),
+      occurrence: occurrence.clone(),
+      at: one.moment.at,
+    },
+    scope_of(&one.realm),
+  );
+  Ok(Some(ToldAlarm {
+    realm: one.realm.realm(),
+    company: one.realm.company(),
+    event_id: one.event.id.clone(),
+    occurrence,
+    at: one.moment.at,
+    late_ms: one.late_ms,
+    rooms,
+  }))
 }
 
 /// The bookings' tellings not yet made, made now, one beat at a time.

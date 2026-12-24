@@ -324,6 +324,14 @@ pub async fn send(reach: &Reach, build: impl Fn(&str) -> RequestBuilder) -> Resu
   }
 }
 
+/// One request of a unit asked once: a refused connection is its failure.
+async fn send_once(reach: &Reach, build: impl Fn(&str) -> RequestBuilder) -> Result<Response, CallFault> {
+  build(&reach.token)
+    .send()
+    .await
+    .map_err(|why| CallFault::Broken(format!("the {} could not be reached: {why}", reach.name)))
+}
+
 /// A unit's answer read as JSON, or its failure.
 pub async fn answered<T: DeserializeOwned>(response: Response, name: &str) -> Result<T, CallFault> {
   let status = response.status();
@@ -360,9 +368,21 @@ pub async fn call<T: DeserializeOwned>(
   query: &[(&str, String)],
   body: Option<&Value>,
 ) -> Result<T, CallFault> {
+  call_by(http, reach, (method, path), query, body, true).await
+}
+
+/// [`call`], asking a refused connection again where `wait` is set.
+async fn call_by<T: DeserializeOwned>(
+  http: &Http,
+  reach: &Reach,
+  (method, path): (Method, &str),
+  query: &[(&str, String)],
+  body: Option<&Value>,
+  wait: bool,
+) -> Result<T, CallFault> {
   let url = format!("{}{path}", reach.address);
   let client = http.client(&reach.address)?;
-  let response = send(reach, |bearer| {
+  let build = |bearer: &str| {
     let mut request = client.request(method.clone(), &url).bearer_auth(bearer).query(query);
     if let Some(key) = &reach.key {
       request = request.header(bmo_app_service::CALLER_KEY, key);
@@ -371,8 +391,8 @@ pub async fn call<T: DeserializeOwned>(
       request = request.json(body);
     }
     request
-  })
-  .await?;
+  };
+  let response = if wait { send(reach, build).await? } else { send_once(reach, build).await? };
   answered(response, reach.name).await
 }
 
@@ -394,9 +414,60 @@ struct Paged<T> {
 pub struct BrainCalls<'a> {
   pub http: &'a Http,
   pub reach: Reach,
+  /// Whether a refused connection is asked again until it is taken.
+  pub wait: bool,
 }
 
 impl BrainCalls<'_> {
+  async fn call<T: DeserializeOwned>(
+    &self,
+    method: Method,
+    path: &str,
+    query: &[(&str, String)],
+    body: Option<&Value>,
+  ) -> Result<T, CallFault> {
+    call_by(self.http, &self.reach, (method, path), query, body, self.wait).await
+  }
+
+  /// The one brain of an agent, by its name; none where it has none or more than one.
+  pub async fn agent_brain(&self, agent: &str) -> Result<Option<i64>, CallFault> {
+    let query = [("kind", "agent".to_owned()), ("agentKey", agent.to_owned()), ("limit", "2".to_owned())];
+    let page: Paged<BrainRow> = self.call(Method::GET, "/brains", &query, None).await?;
+    Ok(match page.items.as_slice() {
+      [brain] => Some(brain.id),
+      _ => None,
+    })
+  }
+
+  /// One version of a memory, whatever its status.
+  pub async fn memory(&self, brain: i64, memory: i64) -> Result<Memory, CallFault> {
+    self.call(Method::GET, &format!("/brains/{brain}/memories/{memory}"), &[], None).await
+  }
+
+  /// The first page of a brain's memories under one filter, in any status, no use recorded.
+  pub async fn matching(&self, brain: i64, filter: (&str, String)) -> Result<Vec<Memory>, CallFault> {
+    let query = [
+      filter,
+      ("status", "active,pending,done,superseded,invalidated".to_owned()),
+      ("record", "false".to_owned()),
+      ("limit", PAGE.to_owned()),
+    ];
+    let page: Paged<Memory> =
+      self.call(Method::GET, &format!("/brains/{brain}/memories"), &query, None).await?;
+    Ok(page.items)
+  }
+
+  /// A time of this unit's kept in the brain, written whole.
+  pub async fn put_anchor(&self, key: &str, body: &Value) -> Result<(), CallFault> {
+    let path = format!("/anchors/{NAMESPACE}/{}", segment(key));
+    self.call::<Value>(Method::PUT, &path, &[], Some(body)).await.map(drop)
+  }
+
+  pub async fn delete_anchor(&self, key: &str) -> Result<(), CallFault> {
+    let path = format!("/anchors/{NAMESPACE}/{}", segment(key));
+    self.call::<Value>(Method::DELETE, &path, &[], None).await.map(drop)
+  }
+
   /// Every brain kept under the calendar's agent key.
   pub async fn calendar_brains(&self) -> Result<Vec<BrainRow>, CallFault> {
     let mut brains = Vec::new();
@@ -477,21 +548,13 @@ impl BrainCalls<'_> {
 
   /// A first version written.
   pub async fn write(&self, brain: i64, body: &Value) -> Result<Memory, CallFault> {
-    call(
-      self.http,
-      &self.reach,
-      Method::POST,
-      &format!("/brains/{brain}/memories"),
-      &[],
-      Some(body),
-    )
-    .await
+    self.call(Method::POST, &format!("/brains/{brain}/memories"), &[], Some(body)).await
   }
 
   /// A new version written over a live memory.
   pub async fn version(&self, brain: i64, memory: i64, body: &Value) -> Result<Memory, CallFault> {
     let path = format!("/brains/{brain}/memories/{memory}/versions");
-    call(self.http, &self.reach, Method::POST, &path, &[], Some(body)).await
+    self.call(Method::POST, &path, &[], Some(body)).await
   }
 
   /// A memory moved to `done`, with the reason.

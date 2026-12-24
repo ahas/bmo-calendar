@@ -27,6 +27,9 @@ An event is `id`, `calendarId`, `title`, `description`, `start`, `end`, `allDay`
 Notes:
 - `alarm`: `none`, or minutes before the start as a string: `"0"`, `"5"`, `"15"`, `"30"`, `"60"`, `"1440"`. At that
   moment the calendar tells this room's supervisor. Default: `none`.
+- The calendar holds appointments with people. What you yourself promise to do or say at a time is a memory with a
+  `schedule` in your brain, not an event: the brain's tool says how, and a schedule can stand before or after an
+  event by the anchor `{"unit": "calendar", "key": "event:<event id>"}`.
 - `calendar_change` with `occurrence` changes only that occurrence, which becomes an event of its own.
 - `calendar_book` on a resource with `approval` true answers `state: "requested"`: its keepers are told, and the
   person is told their answer.

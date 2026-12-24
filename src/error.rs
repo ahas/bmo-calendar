@@ -6,7 +6,7 @@ use axum::response::{IntoResponse, Response};
 use bmo_app_service::{Refusal, Refused};
 
 /// Every code the service answers, each with its status and what it means.
-pub const CODES: [(&str, u16, &str); 24] = [
+pub const CODES: [(&str, u16, &str); 25] = [
   ("bad-request", 400, "the body or the query is not the shape the route takes"),
   ("unauthorized", 401, "the token is missing or wrong"),
   ("forbidden", 403, "the token is right but the caller may not do this"),
@@ -37,6 +37,11 @@ pub const CODES: [(&str, u16, &str); 24] = [
   ),
   ("span-too-long", 422, "a span over 92 days, or one ending before it starts"),
   ("not-an-occurrence", 422, "an occurrence that is not one of the event's"),
+  (
+    "no-handover",
+    422,
+    "an alarm handover of an event with no alarm to come, no supervisor that set it or a calendar that tells everyone",
+  ),
   ("no-node", 422, "an Outlook day asked for an account with no node of its own"),
   (
     "no-road",
@@ -169,6 +174,10 @@ impl ApiError {
 
   pub fn not_an_occurrence(occurrence: &str) -> Self {
     Self::of("not-an-occurrence", format!("{occurrence} is not an occurrence of the event."))
+  }
+
+  pub fn no_handover(error: impl Into<String>) -> Self {
+    Self::of("no-handover", error)
   }
 
   pub fn no_node(error: impl Into<String>) -> Self {

@@ -251,6 +251,27 @@ pub struct EventChange {
   pub occurrence: Option<String>,
 }
 
+/// An event's alarm handed over to a promise of the supervisor that set it.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AlarmHandover {
+  /// The chat room's number the promise wakes in, or `private`.
+  pub room: serde_json::Value,
+  /// The memory that already records the promise, which takes the schedule.
+  #[serde(default)]
+  pub memory_id: Option<i64>,
+  /// The brain's schedule; where none, the alarm's minutes before the event's own times.
+  #[serde(default)]
+  pub schedule: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+/// The memory that carries the promise an alarm was handed over to.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HandedOver {
+  pub memory_id: i64,
+}
+
 /// A page of members.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Page<T> {

@@ -1,5 +1,5 @@
-//! The unit's own store (`docs/design.md`, 「Alarms」): the told marks, per realm, and the moment of the last
-//! beat. Nothing else is kept here; every calendar and event is the brain's.
+//! The unit's own store (`docs/design.md`, 「Alarms」): the told marks, per realm, the moment of the last beat
+//! and the events whose anchors the brain was sent. Every calendar and event is the brain's.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS told (
   at INTEGER NOT NULL,
   told_at INTEGER NOT NULL,
   PRIMARY KEY (brain_id, event_id, occurrence)
+);
+CREATE TABLE IF NOT EXISTS anchors (
+  event_id TEXT PRIMARY KEY
 );
 CREATE TABLE IF NOT EXISTS beats (
   id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -96,6 +99,25 @@ impl Store {
   pub fn forget_brain(&self, brain: i64) -> Result<(), String> {
     self.with(|connection| {
       connection.execute("DELETE FROM told WHERE brain_id = ?1", params![brain]).map(|_| ())
+    })
+  }
+
+  /// Whether the brain holds an anchor of this event, as far as this unit sent it.
+  pub fn keep_anchor(&self, event: &str, held: bool) -> Result<(), String> {
+    let statement = if held {
+      "INSERT OR IGNORE INTO anchors (event_id) VALUES (?1)"
+    } else {
+      "DELETE FROM anchors WHERE event_id = ?1"
+    };
+    self.with(|connection| connection.execute(statement, params![event]).map(drop))
+  }
+
+  /// The events whose anchors the brain was sent.
+  pub fn anchored(&self) -> Result<Vec<String>, String> {
+    self.with(|connection| {
+      let mut rows = connection.prepare("SELECT event_id FROM anchors")?;
+      let ids = rows.query_map([], |row| row.get(0))?;
+      ids.collect()
     })
   }
 

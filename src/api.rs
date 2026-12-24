@@ -57,6 +57,7 @@ pub fn router(served: Served) -> Router {
       "/{realm}/events/{eventId}",
       get(events::read_event).patch(events::change_event).delete(events::cancel_event),
     )
+    .route("/{realm}/events/{eventId}/alarm-handover", post(events::hand_alarm_over))
     .route("/{realm}/alarms", get(events::list_alarms))
     .merge(schedules::routes())
     .merge(crate::bookings::routes())

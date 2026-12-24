@@ -5,12 +5,14 @@ mod support;
 
 mod access;
 mod alarms;
+mod anchors;
 mod bookings;
 mod calendars;
 mod companies;
 mod console;
 mod declared;
 mod events;
+mod handover;
 mod keys;
 mod openapi;
 mod outlook;

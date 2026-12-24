@@ -117,7 +117,8 @@ async fn let_go(app: &Arc<App>, realm: Option<&RealmKey>, company: bool) -> Answ
   let _held = app.realm_lock.lock().await;
   if let Some(brain) = app.held(realm) {
     app.brain()?.let_go(brain).await?;
-    app.cache().realms.remove(realm);
+    let gone = app.cache().realms.remove(realm);
+    crate::anchors::mark(app, gone.into_iter().flat_map(|held| held.events.into_keys()));
     app.store.forget_brain(brain).map_err(ApiError::failed)?;
   }
   Ok(counts)

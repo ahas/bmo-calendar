@@ -215,13 +215,25 @@ answered stands in the receiving session's own rules, so the supervisor says it 
 pending alarm is told no more. An organization calendar that tells everyone tells the accounts the relation store gives `owner` on its
 company's realm, the people of the company; one in the platform's own realm tells nobody.
 
+A supervisor's own promise to its person is the brain's, not an alarm of an event: the calendar holds the
+appointments of people. An alarm set as such a promise is handed over once (`docs/api.md`, 「Alarms」): the
+alarm goes off, the promise is written into the supervisor's brain, and the moments between the two are told as
+alarms, so none is lost and none told twice.
+
+## Anchors
+
+Each event is also an anchor in the brain, under `event:<id>`: its times as a schedule in the host's zone, with
+its repeat and skipped occurrences, and how long it lasts. A promise stands before or after it through that,
+without reading a calendar's brain. The store keeps which anchors were sent, so one whose event went while the
+brain did not answer is removed later.
+
 ## The tool
 
 The chat supervisors and the owner's tools reach the calendar through the tool host, namespace `bmo`,
 capability `room.tools`: list the events of a span, show one, add, change, cancel, and list the calendars,
 each naming its realm; list the company's resources, find a free one for a span and a number of seats,
 book one and cancel a booking. A supervisor sets an alarm when its person asks to be reminded of an
-appointment, and books a room when its person asks for one. A holder of the tool acts for its own account
+appointment they keep with others, and books a room when its person asks for one. A holder of the tool acts for its own account
 alone, which is the account the receiver names for the supervisor holding the session, so a supervisor of a
 person's account reads and writes that person's own realm and books as that person. A supervisor with no
 account of its own reads and writes nothing: the call is refused, and no other account is put in its place,

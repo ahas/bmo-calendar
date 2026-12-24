@@ -53,6 +53,8 @@ pub struct Memory {
   pub labels: Labels,
   #[serde(default)]
   pub created_at: i64,
+  #[serde(default)]
+  pub superseded_by: Option<i64>,
 }
 
 impl Memory {

@@ -11,12 +11,12 @@ use serde_json::{Map, Value, json};
 use crate::error::CODES;
 use crate::events::KINDS;
 use crate::wire::{
-  AccountQuery, AlarmMoment, AlarmTold, AlarmsQuery, Beat, Booking, BookingChange, BookingChanged,
-  BookingDecided, BookingsQuery, Calendar, CalendarChange, CalendarChanged, CancelQuery, Company, Decision,
-  Event, EventChange, EventChanged, EventsQuery, FreeQuery, Health, NewBooking, NewCalendar, NewEvent,
-  NewResource, OutlookDay, OutlookDayQuery, Page, Reconciled, Resource, ResourceChange, ResourceChanged,
-  ResourcesQuery, Schedule, ScheduleChanged, ScheduleSet, ScheduleWrite, Source, SourceChange,
-  SourceChanged, SourceWrite, SpanQuery, StreamEvent, WireError,
+  AccountQuery, AlarmHandover, AlarmMoment, AlarmTold, AlarmsQuery, Beat, Booking, BookingChange,
+  BookingChanged, BookingDecided, BookingsQuery, Calendar, CalendarChange, CalendarChanged, CancelQuery,
+  Company, Decision, Event, EventChange, EventChanged, EventsQuery, FreeQuery, HandedOver, Health,
+  NewBooking, NewCalendar, NewEvent, NewResource, OutlookDay, OutlookDayQuery, Page, Reconciled, Resource,
+  ResourceChange, ResourceChanged, ResourcesQuery, Schedule, ScheduleChanged, ScheduleSet, ScheduleWrite,
+  Source, SourceChange, SourceChanged, SourceWrite, SpanQuery, StreamEvent, WireError,
 };
 use crate::wire::{RemovalCounts, Removed, UnitRemovalQuery};
 
@@ -800,6 +800,25 @@ fn routes(g: &mut SchemaGenerator) -> Vec<Route> {
         "not-found",
         "not-requested",
         "no-account",
+        "upstream-failed",
+        "not-ready",
+      ],
+    },
+    Route {
+      method: "post",
+      path: "/{realm}/events/{eventId}/alarm-handover",
+      id: "handAlarmOver",
+      tag: "alarms",
+      summary: "Hand an event's alarm over to a promise in the brain of the supervisor that set it.",
+      parameters: with(realm_and(g, "eventId", "The event's id."), query::<AccountQuery>(g)),
+      body: Some(g.subschema_for::<AlarmHandover>()),
+      answers: vec![(200, content::<HandedOver>(g))],
+      codes: vec![
+        "bad-request",
+        "not-a-writer",
+        "not-found",
+        "no-account",
+        "no-handover",
         "upstream-failed",
         "not-ready",
       ],

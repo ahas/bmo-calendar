@@ -19,6 +19,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock", "s
 clap = { version = "4.6.7", features = ["derive", "env"] }
 config = { version = "0.15", default-features = false, features = ["toml"] }
 futures-util = "0.3.34"
+iana-time-zone = "0.1.65"
 regex = "1.13.1"
 reqwest = { version = "0.13.5", features = ["json", "query", "stream"] }
 rusqlite = { version = "0.32.1", features = ["bundled"] }
@@ -67,6 +68,8 @@ clap.workspace = true
 config.workspace = true
 # The brain's event stream, read as it comes, and the service's own.
 futures-util.workspace = true
+# The host's time zone by name, which an anchor states.
+iana-time-zone.workspace = true
 # The work-code form an Outlook event's title is read in.
 regex.workspace = true
 # The calls to the brain, the receiver and the account service.

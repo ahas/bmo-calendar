@@ -1,7 +1,7 @@
 //! The service as it runs: its settings, the cache of each realm's brain kept by the brain's event stream, the
 //! told marks, the events it publishes, and whether it has read the brain yet.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use futures_util::StreamExt;
@@ -36,6 +36,10 @@ pub struct App {
   /// The one writer of bookings: each write is checked against the cache and written to the brain before the
   /// next is checked, so two bookings that meet never both stand.
   pub booking_lock: tokio::sync::Mutex<()>,
+  /// The events whose anchor the brain does not hold as they stand yet, by id.
+  pub anchors_due: Mutex<BTreeSet<String>>,
+  /// Rung where an anchor may be sent.
+  pub anchors_wake: tokio::sync::Notify,
   /// The relations written on the account service since start, so one is written once.
   pub relations_written: Mutex<HashSet<String>>,
 }
@@ -53,6 +57,8 @@ impl App {
       beat_lock: tokio::sync::Mutex::new(()),
       schedule_lock: tokio::sync::Mutex::new(()),
       booking_lock: tokio::sync::Mutex::new(()),
+      anchors_due: Mutex::new(BTreeSet::new()),
+      anchors_wake: tokio::sync::Notify::new(),
       relations_written: Mutex::new(HashSet::new()),
     })
   }
@@ -62,6 +68,16 @@ impl App {
     Ok(BrainCalls {
       http: &self.http,
       reach: peers::brain(&self.settings)?,
+      wait: true,
+    })
+  }
+
+  /// [`App::brain`], a refused connection its failure: for what is done again later, and never holds up the
+  /// alarms.
+  pub fn brain_once(&self) -> Result<BrainCalls<'_>, CallFault> {
+    Ok(BrainCalls {
+      wait: false,
+      ..self.brain()?
     })
   }
 
@@ -256,16 +272,19 @@ impl App {
         },
         scope,
       ),
-      Some(Changed::Event(event_id)) => self.events.publish(
-        "event.changed",
-        EventChanged {
-          realm: realm.realm(),
-          company,
-          event_id,
-          occurrence: None,
-        },
-        scope,
-      ),
+      Some(Changed::Event(event_id)) => {
+        crate::anchors::mark(self, [event_id.clone()]);
+        self.events.publish(
+          "event.changed",
+          EventChanged {
+            realm: realm.realm(),
+            company,
+            event_id,
+            occurrence: None,
+          },
+          scope,
+        )
+      }
       Some(Changed::Source(source_id)) => {
         self.events.publish("source.changed", SourceChanged { source_id }, Scope::Everyone)
       }

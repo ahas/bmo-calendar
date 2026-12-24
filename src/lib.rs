@@ -3,6 +3,7 @@
 //! them (`docs/design.md`, `docs/api.md`).
 
 pub mod alarms;
+pub mod anchors;
 pub mod api;
 pub mod app;
 pub mod booking;
@@ -13,6 +14,7 @@ pub mod console;
 pub mod declared;
 pub mod error;
 pub mod events;
+pub mod handover;
 pub mod model;
 pub mod openapi;
 pub mod outlook;
@@ -79,9 +81,12 @@ pub async fn serve_on(
     }
   };
   declared::start(&app, Duration::from_secs(5));
+  let anchoring = Arc::clone(&app);
+  let anchored = tokio::spawn(async move { anchors::follow(&anchoring).await });
   let reading = Arc::clone(&app);
   let beating = tokio::spawn(async move {
     reading.read_brain().await;
+    anchors::sweep(&reading);
     let mut beat = tokio::time::interval(BEAT);
     loop {
       beat.tick().await;
@@ -102,6 +107,7 @@ pub async fn serve_on(
     .await
     .map_err(|why| why.to_string());
   beating.abort();
+  anchored.abort();
   declared.abort();
   served
 }

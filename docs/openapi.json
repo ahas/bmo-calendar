@@ -14,6 +14,38 @@
         ],
         "type": "string"
       },
+      "AlarmHandover": {
+        "description": "An event's alarm handed over to a promise of the supervisor that set it.",
+        "properties": {
+          "memoryId": {
+            "default": null,
+            "description": "The memory that already records the promise, which takes the schedule.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "room": {
+            "description": "The chat room's number the promise wakes in, or `private`."
+          },
+          "schedule": {
+            "additionalProperties": true,
+            "default": null,
+            "description": "The brain's schedule; where none, the alarm's minutes before the event's own times.",
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "room",
+          "memoryId",
+          "schedule"
+        ],
+        "type": "object"
+      },
       "AlarmMoment": {
         "description": "One alarm moment.",
         "properties": {
@@ -783,6 +815,19 @@
           "company",
           "eventId",
           "occurrence"
+        ],
+        "type": "object"
+      },
+      "HandedOver": {
+        "description": "The memory that carries the promise an alarm was handed over to.",
+        "properties": {
+          "memoryId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "memoryId"
         ],
         "type": "object"
       },
@@ -6513,6 +6558,184 @@
           "end-before-start",
           "unknown-calendar",
           "not-an-occurrence",
+          "upstream-failed",
+          "not-ready"
+        ]
+      }
+    },
+    "/{realm}/events/{eventId}/alarm-handover": {
+      "post": {
+        "operationId": "handAlarmOver",
+        "parameters": [
+          {
+            "description": "The realm: mine or organization.",
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "enum": [
+                "mine",
+                "organization"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The event's id.",
+            "in": "path",
+            "name": "eventId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
+            "in": "query",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "default": null,
+              "description": "The account a service-token call acts for, by its key; a console call acts for its reader alone.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "The company an organization call reads: a company's id, or `platform`; the caller's own where none.",
+            "in": "query",
+            "name": "company",
+            "required": true,
+            "schema": {
+              "default": null,
+              "description": "The company an organization call reads: a company's id, or `platform`; the caller's own where none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
+            "in": "query",
+            "name": "holderName",
+            "required": true,
+            "schema": {
+              "default": null,
+              "description": "The holder of a tool session, which acts for its own account alone, as the receiver names it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlarmHandover"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandedOver"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`bad-request`: the body or the query is not the shape the route takes"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the token is missing or wrong"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`forbidden`: the token is right but the caller may not do this\n`not-a-writer`: a write the caller may not make"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`not-found`: nothing stands at the key the path names"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`no-account`: a call names no account, and its holder has no account of its own to act for\n`no-handover`: an alarm handover of an event with no alarm to come, no supervisor that set it or a calendar that tells everyone"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "`not-ready`: the service has not read the brain and moved it into companies yet"
+          }
+        },
+        "summary": "Hand an event's alarm over to a promise in the brain of the supervisor that set it.",
+        "tags": [
+          "alarms"
+        ],
+        "x-codes": [
+          "bad-request",
+          "unauthorized",
+          "forbidden",
+          "not-a-writer",
+          "not-found",
+          "no-account",
+          "no-handover",
           "upstream-failed",
           "not-ready"
         ]
