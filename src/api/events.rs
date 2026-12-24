@@ -362,7 +362,9 @@ pub(super) async fn hand_alarm_over(
   let standing = event_of(&memory, asked.realm.realm(), asked.realm.company(), None)?;
   let calendar = live_calendar(app, &asked, &standing.calendar_id)?;
   may_write(app, &asked, &calendar, Some(&standing.id)).await?;
-  handover::start(app, &asked.realm, &id, asking).await.map(Json)
+  handover::start(app, &asked.realm, &id, asked.account.as_deref(), asking)
+    .await
+    .map(Json)
 }
 
 pub(super) async fn list_alarms(

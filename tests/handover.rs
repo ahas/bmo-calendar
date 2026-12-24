@@ -4,9 +4,9 @@
 use bmo_calendar::model::{epoch_of, now_ms, parse_local};
 use serde_json::{Value, json};
 
-use crate::support::{OWNER_ROOM, Service, local_in};
+use crate::support::{MEMBER_SUPERVISOR, OWNER_ROOM, OWNER_SUPERVISOR, Service, local_in};
 
-const AGENT: &str = "tester-chat";
+const AGENT: &str = OWNER_SUPERVISOR;
 
 /// An event an hour ahead with an alarm five minutes before it, set by the supervisor.
 async fn armed(service: &Service) -> String {
@@ -32,6 +32,7 @@ async fn a_handed_alarm_becomes_one_promise_beside_the_event() {
   let service = Service::fresh().await;
   let brain = service.stand.agent_brain(AGENT);
   let id = armed(&service).await;
+  let begins = event(&service, &id)["validFrom"].clone();
 
   let (status, handed) = hand(&service, &id, json!({ "room": OWNER_ROOM })).await;
   assert_eq!(status, 200, "{handed}");
@@ -49,6 +50,7 @@ async fn a_handed_alarm_becomes_one_promise_beside_the_event() {
   let labels = &event(&service, &id)["labels"];
   assert_eq!((&labels["alarm"], &labels["handover"]), (&json!("none"), &Value::Null));
   assert!(service.stand.instructions().is_empty());
+  assert_eq!(event(&service, &id)["validFrom"], begins);
 
   assert_eq!(
     hand(&service, &id, json!({ "room": OWNER_ROOM })).await.0,
@@ -79,6 +81,23 @@ async fn a_promise_that_stands_takes_the_schedule_given() {
   assert_eq!(live[0]["labels"]["kept"], "yes");
   assert_eq!(live[0]["schedule"]["rules"], schedule["rules"]);
   assert_eq!(live[0]["schedule"]["room"], "private");
+}
+
+#[tokio::test]
+async fn another_accounts_supervisor_takes_nothing_from_this_one() {
+  let service = Service::fresh().await;
+  let brain = service.stand.agent_brain(MEMBER_SUPERVISOR);
+  service.get("/mine/calendars?account=1").await;
+  let body = json!({
+    "calendarId": "mine", "title": "Call the bank", "start": local_in(60), "end": local_in(90), "alarm": "5",
+  });
+  let path = format!("/mine/events?account=1&holderName={MEMBER_SUPERVISOR}");
+  let (_, made) = service.post(&path, body).await;
+  let id = made["id"].as_str().unwrap();
+
+  assert_eq!(hand(&service, id, json!({ "room": OWNER_ROOM })).await.0, 403);
+  assert!(service.stand.of_brain(brain).is_empty());
+  assert_eq!(event(&service, id)["labels"]["alarm"], "5");
 }
 
 #[tokio::test]
@@ -117,7 +136,7 @@ async fn a_handover_cut_off_is_finished_by_a_beat_through_an_edit() {
 /// An event whose alarm moment passed five minutes ago, its handover begun at `at` and cut off; then a beat.
 async fn cut_off(service: &Service, id: &str, at: i64) {
   let brain = service.stand.brain("account:1");
-  let pending = json!({ "at": at, "alarm": "15", "room": OWNER_ROOM, "memoryId": null, "schedule": null });
+  let pending = json!({ "at": at, "alarm": "15", "agent": AGENT, "room": OWNER_ROOM, "memoryId": null, "schedule": null });
   service.stand.write(
     brain,
     json!({

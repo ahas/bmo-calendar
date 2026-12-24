@@ -303,7 +303,7 @@ A company's resources and their bookings (`docs/design.md`, 「Resources and boo
 | Method | Path | Does |
 |---|---|---|
 | GET | `/{realm}/alarms?from=&to=` | The alarm moments in the span (epoch ms, at most 92 days), by moment — `{items, more}`, each `realm`, `eventId`, `occurrence`, `at`, `told` |
-| POST | `/{realm}/events/{eventId}/alarm-handover` | Hands the event's alarm over to a promise in the brain of its `setBy`. Body: `room`, the chat room's number the promise wakes in or `private`; optionally `memoryId`, the memory that already records the promise, and `schedule`, the brain's, else the alarm's minutes before the event's own times. Who may write the event — 200, `memoryId`; 422 `no-handover` where no alarm is to come, no supervisor set the event or its calendar tells everyone |
+| POST | `/{realm}/events/{eventId}/alarm-handover` | Hands the event's alarm over to a promise in the brain of its `setBy`. Body: `room`, the chat room's number the promise wakes in or `private`; optionally `memoryId`, the memory that already records the promise, and `schedule`, the brain's, else the alarm's minutes before the event's own times. Who may write the event, acting as the account the supervisor acts for — 200, `memoryId`; 422 `no-handover` where no alarm is to come, no supervisor set the event or its calendar tells everyone |
 | POST | `/beats` | The service token, or a key holding `editor` on `calendar/beat:root` (403 `forbidden` to the console): runs one beat now (the minute's work: tell what is due) — 200, `told`, each alarm told: `realm`, `company` (null in the `mine` realm), `eventId`, `occurrence`, `at`, `lateMs`, `rooms`; and `bookings`, each booking telling made: `company`, `bookingId`, `kind`, `rooms` |
 
 The beat runs every minute on the service's own clock and once at start. It tells each due alarm once, and
@@ -331,7 +331,8 @@ and the memory written with the schedule: a version of `memoryId`, else the memo
 `calendar-event:<eventId>`, made a `promise` where none stands. The brain rings what comes after that write, and
 the alarm's moments between the two are told as alarms. A write the brain refuses puts the alarm back (502);
 one it does not answer is 502 and the next beat goes on with it. A promise made without a `schedule` stands near
-the event, so cancelling the event ends it.
+the event, so a cancelled event leaves it no turn to come, its memory still open. An occurrence changed on its
+own afterwards becomes an event with no alarm, which the series' promise does not ring for.
 
 ## A person's Outlook day
 

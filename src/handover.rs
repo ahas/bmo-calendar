@@ -14,7 +14,7 @@ use crate::app::App;
 use crate::cache::RealmKey;
 use crate::error::ApiError;
 use crate::model::{Labels, Memory, event_of, label_word, now_ms};
-use crate::peers::{BrainCalls, CallFault};
+use crate::peers::{self, BrainCalls, CallFault};
 use crate::wire::{Alarm, AlarmHandover, Event, HandedOver, Tell, ToldAlarm};
 
 /// The label of an event whose alarm is being handed over.
@@ -32,6 +32,8 @@ const AHEAD_MS: i64 = 5 * 366 * 86_400_000;
 struct Pending {
   at: i64,
   alarm: Alarm,
+  /// The supervisor whose brain takes the promise, whoever sets the event later.
+  agent: String,
   room: Value,
   memory_id: Option<i64>,
   schedule: Option<Map<String, Value>>,
@@ -42,6 +44,7 @@ pub async fn start(
   app: &Arc<App>,
   realm: &RealmKey,
   event: &str,
+  account: Option<&str>,
   asked: AlarmHandover,
 ) -> Result<HandedOver, ApiError> {
   if !(asked.room == "private" || asked.room.as_i64().is_some_and(|room| room != 0)) {
@@ -65,10 +68,25 @@ pub async fn start(
   if tell == Tell::Everyone {
     return Err(ApiError::no_handover("The event's calendar tells everyone, which a promise does not."));
   }
-  target(app, &standing).await?;
+  let Some(agent) = standing.set_by else {
+    return Err(ApiError::no_handover("No supervisor set the event."));
+  };
+  // Writing into a supervisor's brain and waking a room are its own account's alone.
+  let own = peers::acting_account(&app.http, &app.settings, &agent).await?;
+  if own.is_none() || own.as_deref() != account {
+    return Err(
+      ApiError::not_a_writer("The event's supervisor acts for another account.")
+        .who_may("the account the supervisor that set the event acts for")
+        .next("Ask that account to hand the alarm over."),
+    );
+  }
+  if app.brain_once()?.agent_brain(&agent).await?.is_none() {
+    return Err(ApiError::no_handover(format!("{agent} has no brain of its own.")));
+  }
   let pending = Pending {
     at,
     alarm: standing.alarm,
+    agent,
     room: asked.room,
     memory_id: asked.memory_id,
     schedule: asked.schedule,
@@ -117,22 +135,11 @@ fn read(app: &App, realm: &RealmKey, event: &str) -> Result<(Memory, Event, Tell
   Ok((memory.clone(), standing, tell))
 }
 
-/// The brain of the supervisor that set an event, and its name.
-async fn target(app: &App, event: &Event) -> Result<i64, ApiError> {
-  let Some(agent) = &event.set_by else {
-    return Err(ApiError::no_handover("No supervisor set the event."));
-  };
-  app
-    .brain_once()?
-    .agent_brain(agent)
-    .await?
-    .ok_or_else(|| ApiError::no_handover(format!("{agent} has no brain of its own.")))
-}
-
 /// The event's memory written over with these labels, and taken in.
 async fn relabel(app: &App, realm: &RealmKey, memory: &Memory, labels: Labels) -> Result<Memory, ApiError> {
   let brain = app.held(realm).ok_or_else(|| ApiError::failed("the event's realm is not held"))?;
-  let body = json!({ "actorName": ACTOR, "labels": labels });
+  // A version that names no `validFrom` begins now, and an event's is its start.
+  let body = json!({ "actorName": ACTOR, "validFrom": memory.valid_from, "labels": labels });
   let written = app.brain_once()?.version(brain, memory.id, &body).await?;
   app.take_in(realm, &written);
   Ok(written)
@@ -201,8 +208,13 @@ impl From<ApiError> for Failed {
 
 /// The memory carrying the handed schedule: the one already written for this handover, else written now.
 async fn promise(app: &Arc<App>, event: &Event, pending: &Pending) -> Result<Promise, Failed> {
-  let brain = target(app, event).await?;
   let calls = app.brain_once().map_err(ApiError::from)?;
+  let Some(brain) = calls.agent_brain(&pending.agent).await? else {
+    return Err(Failed::Refused(ApiError::no_handover(format!(
+      "{} has no brain of its own.",
+      pending.agent
+    ))));
+  };
   let mark = format!("{}:{}", event.id, pending.at);
   let written = calls.matching(brain, ("label", format!("{WRITTEN}={mark}"))).await?;
   if let Some(first) = written.iter().min_by_key(|memory| memory.created_at) {
@@ -227,7 +239,10 @@ async fn promise(app: &Arc<App>, event: &Event, pending: &Pending) -> Result<Pro
   labels.insert(WRITTEN.into(), mark);
   let mut body = json!({ "actorName": ACTOR, "schedule": schedule, "labels": labels });
   let memory = match standing {
-    Some(standing) => calls.version(brain, standing.id, &body).await?,
+    Some(standing) => {
+      body["validFrom"] = standing.valid_from.into();
+      calls.version(brain, standing.id, &body).await?
+    }
     None => {
       body["type"] = "promise".into();
       body["key"] = key.into();
@@ -259,7 +274,7 @@ async fn near_event(app: &App, event: &Event, alarm: Alarm) -> Result<Map<String
   anchors::send(app, &event.id).await?;
   let minutes = alarm.minutes().unwrap_or_default();
   let near = json!({
-    "of": { "anchor": { "unit": crate::peers::NAMESPACE, "key": anchors::anchor_key(&event.id) } },
+    "of": { "anchor": { "unit": peers::NAMESPACE, "key": anchors::anchor_key(&event.id) } },
     "offset": { "minutes": -minutes },
   });
   let mut schedule = Map::new();

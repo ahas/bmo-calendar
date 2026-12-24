@@ -462,6 +462,7 @@ async fn write_version(
   peers.memories[at] = old.clone();
   new["id"] = json!(new_id);
   new["createdAt"] = json!(now());
+  new["validFrom"] = json!(now());
   for field in ["text", "validFrom", "labels", "schedule", "actorName"] {
     if !body[field].is_null() {
       new[field] = body[field].clone();
