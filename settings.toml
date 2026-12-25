@@ -48,18 +48,6 @@ token = ""
 address = ""
 token = ""
 
-# The node service, with the calendar's own caller token there; empty, the data root's files are read (docs/api.md,
-# 「Calls the calendar makes」).
-[node]
-address = ""
-token = ""
-
-# The optional page-token service, with the calendar's own caller token there; empty, none is asked and a day is read
-# only from the running Outlook.
-[page_tokens]
-address = ""
-token = ""
-
 # Where a person's Outlook day is read (docs/api.md, 「A person's Outlook day」).
 [outlook]
 # Microsoft Graph's base address.

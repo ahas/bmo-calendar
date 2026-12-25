@@ -361,9 +361,12 @@ One day of the Outlook calendar of the person a tool session serves, read on tha
   none) and `titleParts`: `levels`, the work code's levels one to seven where the title opens on one (each as
   written, the first five always together), else none; `group`, the bracketed group, or null; and `task`, the
   rest of the title, the whole title where it is in no such form.
-- **Failures.** A node service that refuses the run, a node out of reach, or a command that ends with no answer
-  that reads is 502 `upstream-failed`, saying which. A node whose Outlook is not running, where no page-token service is named, it
-  lends no token or Graph refuses the read, is 422 `no-road`, saying why. No answer is kept, and nothing is published.
+- **Slots.** The command runs through whatever fills `agency/machines` and the token comes from whatever fills
+  `common/person-tokens` (bmo-app-sdk's `docs/slots.md`). With no machines slot filled no day is read and nothing
+  is called; with no token slot filled a day is read only from the running Outlook. Either is 422 `no-road`.
+- **Failures.** A filler of the machines slot that refuses the run, a node out of reach, or a command that ends with no answer
+  that reads is 502 `upstream-failed`, saying which. A node whose Outlook is not running, where nothing lends a token, the token
+  is refused or Graph refuses the read, is 422 `no-road`, saying why. No answer is kept, and nothing is published.
 
 ## Linked events
 
@@ -372,8 +375,7 @@ The calendar attaches as bmo-app-sdk's `docs/attach.md` states: it offers the on
 `viewer` on `calendar/link-read:root`, asked of the key alone, and the reader's account id in `Owner-Key`. They
 answer the events of the reader's own realm and of their company's, as that account reads them, and nothing else.
 An event's reference is its realm and its id, `mine:<id>` or `organization:<id>`. A call on the console credential
-is refused 403. The same reads also stand under `/project-source`, for bmo-project's source contract, where a key
-holds `viewer` on `calendar/screen:*` for the reader.
+is refused 403.
 
 | Method | Path | Does |
 |---|---|---|
@@ -478,7 +480,7 @@ is a refusal saying so. An answer of the service that lacks a field its line nee
 | What | Route |
 |---|---|
 | the realm's brain, made on first write | brain `GET /brains?accountKey=&agentKey=`, `POST /brains` |
-| the unit's own design | account service `PUT /relations/designed` under the unit's key (`Caller-Key`), the lines of `relations.toml` at the root, declared in the background at every start, again after a pause while the account service does not answer and never again once it refuses; every call to the account service carries the key as `Caller-Key`, and the brain, the receiver, agency, the node service and the page-token service are called with the key as the bearer where the data root holds it |
+| the unit's own design | account service `PUT /relations/designed` under the unit's key (`Caller-Key`), the lines of `relations.toml` at the root, declared in the background at every start, again after a pause while the account service does not answer and never again once it refuses; every call to the account service carries the key as `Caller-Key`, and the brain, the receiver and agency are called with the key as the bearer where the data root holds it, and the fillers of the slots with the key alone |
 | the attachment | account service `PUT /attachments` under the unit's key, what the calendar offers to be linked, stated at start by the service skeleton at the address `env/web.env` names (bmo-app-sdk's `docs/attach.md`) |
 | a realm removed for good | brain `DELETE /brains/{brainId}` |
 | calendars, events, sources, schedules, resources, bookings and the relations' record read, written, versioned, retired | brain `GET /memories`, `POST /memories`, `POST /memories/{id}/versions`, `PATCH /memories/{id}` |
@@ -495,16 +497,15 @@ is a refusal saying so. An answer of the service that lacks a field its line nee
 | Outlook offered as a service read on a node | the account service `PUT /node-services/outlook` (`key`, `label` `Outlook`, `nodeProbe`), as the calendar starts and again after a growing wait while it is not taken |
 | which node an account chose for Outlook | receiver `GET /chat/accounts/{account}?via=outlook` (its `node` where `mode` is `node`; a 404 is no choice) |
 | an account's own machine, where it chose no node for Outlook | agency `GET /person-nodes` (each `ownerAccount`, `node`, `own`) |
-| a person's Outlook day read on their node | the node service `POST /nodes/{nodeName}/runs` (`account`, `command`, `shell` `powershell`, `env`), under the unit's key, else as the caller its own token names |
-| a person's page token | the optional page-token service `POST /page-tokens` (`account` as a number, `scopes` `Calendars.Read`, `Calendars.ReadWrite`, `Calendars.Read.Shared`, `Calendars.ReadWrite.Shared`), under the unit's key, else as the caller its own token names |
+| a person's Outlook day read on their node | the filler of `agency/machines`, `POST /nodes/{nodeName}/runs` (`account`, `command`, `shell` `powershell`, `env`), under the unit's key |
+| a person's page token | the filler of `common/person-tokens`, `POST /page-tokens` (`account` as a number, `scopes` `Calendars.Read`, `Calendars.ReadWrite`, `Calendars.Read.Shared`, `Calendars.ReadWrite.Shared`), under the unit's key |
 | a person's day from Microsoft Graph | Graph `GET /me/calendarView` (`startDateTime`, `endDateTime`, the fields read alone, `Prefer: outlook.timezone`), with the person's page token, following `@odata.nextLink` |
 
 The brain's address and token are `BRAIN_ADDRESS` and `BRAIN_TOKEN` from `env/brain.env`; the receiver's
 `listen` from `env/receiver.toml` and its token from `env/receiver.token`; the account service's `[server]
 listen` and `token` from `env/web.toml`; agency's control port from `env/agency.env` (`AGENCY_CONTROL_PORT`,
 3220 where it names none, on the loopback) and its token from the same file (`AGENCY_CONTROL_TOKEN`, or the
-file `AGENCY_CONTROL_TOKEN_FILE` names); the node service's `listen` from `env/node.toml` and the calendar's own
-caller token from `env/calendar-node.token`;
+file `AGENCY_CONTROL_TOKEN_FILE` names);
 each under the data root, read afresh for every call, and each overridden by the settings where they name one
 (「Settings」). A file that does not stand is empty; one that cannot be read or parsed is a failure naming the file,
 and an address or token set nowhere is a failure naming the unit. A peer's answer that lacks a field this unit
@@ -542,7 +543,7 @@ Beside the common codes of bmo-chat's `docs/conventions.md` (`bad-request`, `una
 | `no-node` | an Outlook day asked for an account with no node of its own |
 | `no-road` | an Outlook day whose node runs no Outlook, where no page token is lent or Graph refuses the read |
 
-`upstream-failed` (502) is the brain, the receiver, the account service, agency or the node service answering a
+`upstream-failed` (502) is the brain, the receiver, the account service, agency or a slot's filler answering a
 failure, or a node's command answering nothing that reads;
 `access-unchecked` (503) is a relation the account service's store did not answer, so nothing was allowed;
 `not-ready` (503) is a realm asked for before the service has read the brain once and written the relations of
@@ -568,6 +569,4 @@ setting where the binary's place is unknown); then
 | `calendars` | `mine_name`, `organization_name` | the names of the calendar a realm is given when it holds none |
 | `calendars` | `platform_name` | the name the platform's own organization realm is listed by among the companies |
 | `brain`, `receiver`, `accounts`, `agency` | `address`, `token` | a peer's base address and token where the data root's files are not to be read; empty, the files are read |
-| `node` | `address`, `token` | the node service's base address, and the calendar's own caller token there, where the data root's files are not to be read; empty, the files are read |
-| `page_tokens` | `address`, `token` | the optional page-token service's base address, and the calendar's own caller token there; empty, none is asked and an Outlook day is read only from the running Outlook |
 | `outlook` | `graph_address` | Microsoft Graph's base address, `https://graph.microsoft.com/v1.0` |

@@ -1,7 +1,9 @@
 //! The units the calendar calls (`docs/api.md`, 「Calls the calendar makes」): the brain, the receiver, the
-//! account service, agency, the node service and the optional page-token service, each found afresh for every call from the settings
-//! or the data root's files, and called with no clock on the answer. A call whose connection is refused is asked
-//! again two seconds later.
+//! account service and agency, each found afresh for every call from the settings or the data root's files, and
+//! whatever fills the slots it uses; all called with no clock on the answer. A call whose connection is refused is
+//! asked again two seconds later.
+
+mod slots;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -16,6 +18,8 @@ use serde_json::{Value, json};
 use crate::error::ApiError;
 use crate::model::Memory;
 use crate::settings::{Peer, Settings};
+
+pub use slots::*;
 
 /// How long a refused connection waits before it is asked again.
 pub const AGAIN: Duration = Duration::from_secs(2);
@@ -205,20 +209,6 @@ pub fn receiver(settings: &Settings) -> Result<Reach, CallFault> {
 fn token_file(path: &Path) -> Result<Option<String>, CallFault> {
   let token = read_file(path)?.map(|text| text.trim().to_owned());
   Ok(token.filter(|token| !token.is_empty()))
-}
-
-/// The node service, with the calendar's own caller token: the settings', else `listen` of `env/node.toml` and
-/// the token of `env/calendar-node.token`.
-pub fn node(settings: &Settings) -> Result<Reach, CallFault> {
-  listening(settings, "node service", &settings.node, ("env/node.toml", "env/calendar-node.token"))
-}
-
-/// The optional page-token service, called under the unit's key, else with the calendar's own
-/// caller token: the settings' alone, and none where they name no address, so the Graph road does not stand.
-pub fn page_tokens(settings: &Settings) -> Result<Reach, CallFault> {
-  named("page-token service", &settings.page_tokens)
-    .map(|reach| under_key(settings, reach))
-    .ok_or_else(|| CallFault::Broken("no page-token service is named in the settings".into()))
 }
 
 /// The account service: the settings', else `[server] listen` and `token` of `env/web.toml`.
@@ -764,35 +754,41 @@ pub async fn declare_node_service(
     .map(|_| ())
 }
 
-/// One command run on a person's own node as the calendar, for their account, answered with its end.
+/// One command run on a person's own node as the calendar, for their account, answered with its end; none where
+/// nothing fills the slot of machines.
 pub async fn node_run(
   http: &Http,
   settings: &Settings,
+  filled: &Filled,
   node_name: &str,
   body: &Value,
-) -> Result<Value, CallFault> {
+) -> Result<Option<Value>, CallFault> {
   let path = format!("/nodes/{}/runs", segment(node_name));
-  call(http, &node(settings)?, Method::POST, &path, &[], Some(body)).await
+  call_filler(http, settings, filled, MACHINES, &path, body).await
 }
 
-/// A Microsoft Graph access token the page-token service lends for the account, holding one of the scopes named.
+/// A Microsoft Graph access token lent for the account, holding one of the scopes named; none where nothing fills
+/// the slot of a person's tokens.
 pub async fn page_token(
   http: &Http,
   settings: &Settings,
+  filled: &Filled,
   account: &str,
   scopes: &[&str],
-) -> Result<String, CallFault> {
-  let number: u64 = account.parse().map_err(|_| {
-    CallFault::Broken(format!("account {account} is no number the page-token service reads"))
-  })?;
+) -> Result<Option<String>, CallFault> {
+  let number: u64 = account
+    .parse()
+    .map_err(|_| CallFault::Broken(format!("account {account} is no number a token is lent for")))?;
   let body = json!({ "account": number, "scopes": scopes });
-  let answer: Value =
-    call(http, &page_tokens(settings)?, Method::POST, "/page-tokens", &[], Some(&body)).await?;
+  let Some(answer) = call_filler(http, settings, filled, PERSON_TOKENS, "/page-tokens", &body).await?
+  else {
+    return Ok(None);
+  };
   answer["token"]
     .as_str()
     .filter(|token| !token.is_empty())
-    .map(str::to_owned)
-    .ok_or_else(|| CallFault::Broken("the page-token service answered no token".into()))
+    .map(|token| Some(token.to_owned()))
+    .ok_or_else(|| CallFault::Broken(format!("the {PERSON_TOKENS} answered no token")))
 }
 
 /// A company as the account service names it: its unit id, its name, and its picture's address where it keeps

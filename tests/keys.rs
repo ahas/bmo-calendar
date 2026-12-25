@@ -6,8 +6,8 @@ use reqwest::Method;
 use serde_json::{Value, json};
 
 use crate::support::{
-  KEY_AGENCY, KEY_ATTENDANCE, KEY_OTHER, KEY_PROJECT, KEY_RESEARCH, KEY_TESTBED, KEY_UNKNOWN, KEY_WEB,
-  KEY_WORK, Service, Stand, TOKEN, local_in, scratch, stand,
+  KEY_AGENCY, KEY_FEEDER, KEY_OTHER, KEY_PUSHER, KEY_TESTBED, KEY_UNKNOWN, KEY_WEB, KEY_WRITER, Service,
+  Stand, TOKEN, keep_own_key, local_in, scratch, stand,
 };
 
 /// The service over stand-ins that hold the unit's own declaration.
@@ -45,7 +45,7 @@ async fn a_key_the_account_service_does_not_hold_for_the_screens_is_refused() {
     let answers = [
       keyed(&service, key, Method::GET, "/mine/calendars", &person, None).await,
       keyed(&service, key, Method::GET, "/mine/calendars?account=2", &[], None).await,
-      keyed(&service, key, Method::PUT, "/sources/work", &[], Some(json!({ "name": "Work" }))).await,
+      keyed(&service, key, Method::PUT, "/sources/pusher", &[], Some(json!({ "name": "Pusher" }))).await,
       keyed(&service, key, Method::GET, "/accounts/2/removal", &[], None).await,
       keyed(&service, key, Method::GET, "/health", &[], None).await,
       keyed(&service, key, Method::GET, "/events", &[], None).await,
@@ -78,51 +78,18 @@ async fn the_console_key_acts_for_the_person_it_names() {
 }
 
 #[tokio::test]
-async fn a_unit_acting_for_an_account_writes_where_it_is_an_editor_and_only_reads_otherwise() {
+async fn a_unit_acting_for_an_account_writes_only_where_it_asked_to_act_for_people() {
   let (service, _) = declared().await;
   service.get("/mine/calendars?account=2").await;
 
   let (status, made) =
-    keyed(&service, KEY_RESEARCH, Method::POST, "/mine/events?account=2", &[], Some(lunch())).await;
+    keyed(&service, KEY_WRITER, Method::POST, "/mine/events?account=2", &[], Some(lunch())).await;
   assert_eq!(status, 201, "{made}");
-  let (status, _) =
-    keyed(&service, KEY_RESEARCH, Method::GET, "/mine/calendars?account=2", &[], None).await;
+  let (status, _) = keyed(&service, KEY_WRITER, Method::GET, "/mine/calendars?account=2", &[], None).await;
   assert_eq!(status, 200);
-  // The project unit only reads the account's realm.
-  let (status, _) = keyed(&service, KEY_PROJECT, Method::GET, "/mine/calendars?account=2", &[], None).await;
-  assert_eq!(status, 200);
-  let denied =
-    keyed(&service, KEY_PROJECT, Method::POST, "/mine/events?account=2", &[], Some(lunch())).await;
-  assert!(forbidden(&denied), "{denied:?}");
   // A unit whose design does not let it act for people is refused, and so is a person it names that is no one's.
-  let denied = keyed(&service, KEY_ATTENDANCE, Method::GET, "/mine/calendars?account=2", &[], None).await;
+  let denied = keyed(&service, KEY_PUSHER, Method::GET, "/mine/calendars?account=2", &[], None).await;
   assert!(forbidden(&denied), "{denied:?}");
-  service.stop().await;
-}
-
-#[tokio::test]
-async fn a_project_reads_a_readers_events_under_its_key() {
-  let (service, _) = declared().await;
-  let reader = [("Owner-Key", "2")];
-  service.get("/mine/calendars?account=2").await;
-  keyed(&service, KEY_RESEARCH, Method::POST, "/mine/events?account=2", &[], Some(lunch())).await;
-
-  let (status, found) = keyed(
-    &service,
-    KEY_PROJECT,
-    Method::GET,
-    "/project-source/find?kind=event&q=lunch",
-    &reader,
-    None,
-  )
-  .await;
-  assert_eq!(status, 200, "{found}");
-  assert_eq!(found["items"].as_array().map(Vec::len), Some(1), "{found}");
-  let denied =
-    keyed(&service, KEY_ATTENDANCE, Method::GET, "/project-source/find?kind=event", &reader, None).await;
-  assert!(forbidden(&denied), "{denied:?}");
-  let denied = keyed(&service, KEY_WEB, Method::GET, "/project-source/find?kind=event", &[], None).await;
-  assert!(forbidden(&denied), "no reader named: {denied:?}");
   service.stop().await;
 }
 
@@ -173,10 +140,12 @@ async fn a_unit_no_line_names_reads_the_named_readers_linked_events_and_nothing_
     let refused = keyed(&service, KEY_OTHER, Method::GET, find, named, None).await;
     assert!(forbidden(&refused), "{named:?} {refused:?}");
   }
-  for path in ["/mine/calendars", "/project-source/find", "/health"] {
+  for path in ["/mine/calendars", "/health"] {
     let refused = keyed(&service, KEY_OTHER, Method::GET, path, &reader, None).await;
     assert!(forbidden(&refused), "{path} {refused:?}");
   }
+  let (status, _) = keyed(&service, KEY_OTHER, Method::GET, "/project-source/find", &reader, None).await;
+  assert_eq!(status, 404);
   service.stop().await;
 }
 
@@ -195,11 +164,11 @@ async fn each_unit_pushes_its_own_source_and_no_other() {
     .await
   };
 
-  assert_eq!(put(KEY_ATTENDANCE, "attendance").await.0, 201);
-  assert_eq!(put(KEY_WORK, "work").await.0, 201);
-  assert!(forbidden(&put(KEY_ATTENDANCE, "work").await));
-  assert!(forbidden(&put(KEY_WORK, "attendance").await));
-  assert!(forbidden(&put(KEY_RESEARCH, "work").await));
+  assert_eq!(put(KEY_PUSHER, "pusher").await.0, 201);
+  assert_eq!(put(KEY_FEEDER, "feeder").await.0, 201);
+  assert!(forbidden(&put(KEY_PUSHER, "feeder").await));
+  assert!(forbidden(&put(KEY_FEEDER, "pusher").await));
+  assert!(forbidden(&put(KEY_WRITER, "feeder").await));
   // Anyone signed in reads the sources through the screens.
   let (status, _) =
     keyed(&service, KEY_WEB, Method::GET, "/organization/sources", &[("Owner-Key", "2")], None).await;
@@ -216,7 +185,7 @@ async fn only_the_console_key_removes_what_an_account_keeps() {
   let (status, removed) = keyed(&service, KEY_WEB, Method::DELETE, "/accounts/2", &[], None).await;
   assert_eq!(status, 200, "{removed}");
   assert!(forbidden(
-    &keyed(&service, KEY_RESEARCH, Method::GET, "/accounts/2/removal", &[], None).await
+    &keyed(&service, KEY_WRITER, Method::GET, "/accounts/2/removal", &[], None).await
   ));
   assert!(forbidden(&keyed(&service, KEY_AGENCY, Method::DELETE, "/accounts/2", &[], None).await));
   service.stop().await;
@@ -258,13 +227,15 @@ async fn a_persons_outlook_day_is_read_through_the_tool_hosts_key_alone() {
       "startUtc": "2026-03-03T15:00:00Z", "endUtc": "2026-03-04T15:00:00Z", "outlook": "running", "why": "",
       "events": [] }));
   }
-  let service = Service::start(&stand, scratch()).await;
+  let folder = scratch();
+  keep_own_key(&folder);
+  let service = Service::start(&stand, folder).await;
   let day = "/outlook/day?holderName=supervisor-b&date=2026-03-04";
 
   let (status, read) = keyed(&service, KEY_AGENCY, Method::GET, day, &[], None).await;
   assert_eq!(status, 200, "{read}");
   assert_eq!(read["road"], "outlook");
-  assert!(forbidden(&keyed(&service, KEY_RESEARCH, Method::GET, day, &[], None).await));
+  assert!(forbidden(&keyed(&service, KEY_WRITER, Method::GET, day, &[], None).await));
   assert!(forbidden(
     &keyed(&service, KEY_WEB, Method::GET, day, &[("Owner-Key", "2")], None).await
   ));
@@ -277,11 +248,11 @@ async fn the_stream_the_health_and_the_beat_are_opened_by_the_design_alone() {
   let paged = [("Accept", "application/json")];
 
   assert_eq!(keyed(&service, KEY_WEB, Method::GET, "/events", &paged, None).await.0, 200);
-  assert!(forbidden(&keyed(&service, KEY_ATTENDANCE, Method::GET, "/events", &paged, None).await));
+  assert!(forbidden(&keyed(&service, KEY_PUSHER, Method::GET, "/events", &paged, None).await));
   assert_eq!(keyed(&service, KEY_TESTBED, Method::GET, "/health", &[], None).await.0, 200);
   assert!(forbidden(&keyed(&service, KEY_WEB, Method::GET, "/health", &[], None).await));
   // Nobody's key holds the beat.
-  for key in [KEY_TESTBED, KEY_WEB, KEY_WORK] {
+  for key in [KEY_TESTBED, KEY_WEB, KEY_FEEDER] {
     assert!(forbidden(&keyed(&service, key, Method::POST, "/beats", &[], None).await), "{key}");
   }
   service.stop().await;

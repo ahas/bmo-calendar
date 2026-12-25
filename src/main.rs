@@ -1,6 +1,7 @@
 //! The `bmo-calendar` command: `serve` answers the routes until it is told to stop; `health` ends 0 only where
 //! the service its settings name answers ready; `openapi` prints the OpenAPI document; `tool-env` writes the env
-//! file the tool reads the service's address and token from; `console-reach` prints how a console reaches it.
+//! file the tool reads the service's address and token from; `console-reach` prints how a console reaches it;
+//! `settle` brings the deployed settings to what this release reads.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -29,6 +30,8 @@ enum Verb {
   /// How a console reaches the service, as one JSON object the testbed's console probe reads; it prints both
   /// the console's credential and the service's token.
   ConsoleReach,
+  /// Brings the deployed settings an earlier install wrote to what this release reads.
+  Settle,
   /// Writes the env file the tool reads the service's address and token from, under the data root.
   ToolEnv {
     /// The data root; the settings' where none is given.
@@ -64,6 +67,9 @@ async fn health(settings: &Settings) -> Result<(), String> {
 async fn main() -> ExitCode {
   let Command { verb } = Command::parse();
   let ended = match verb {
+    Verb::Settle => bmo_calendar::settings::local_file()
+      .and_then(|file| bmo_calendar::settle::settle(&file))
+      .map(|_| ()),
     Verb::Openapi => {
       print!("{}", openapi_json());
       Ok(())
@@ -84,7 +90,7 @@ async fn main() -> ExitCode {
             Written::Unchanged(path) => println!("unchanged {}", path.display()),
           })
         }
-        Verb::Openapi => Ok(()),
+        Verb::Openapi | Verb::Settle => Ok(()),
       },
     },
   };

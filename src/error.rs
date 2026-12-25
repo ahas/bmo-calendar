@@ -52,7 +52,7 @@ pub const CODES: [(&str, u16, &str); 25] = [
   (
     "upstream-failed",
     502,
-    "the brain, the receiver, the account service, agency or the node service answered a failure, \
+    "the brain, the receiver, the account service, agency or a slot's filler answered a failure, \
      or a node's command answered nothing that reads",
   ),
   ("not-ready", 503, "the service has not read the brain and moved it into companies yet"),

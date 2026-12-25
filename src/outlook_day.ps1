@@ -1,5 +1,5 @@
 # One day of the classic Outlook calendar running in this session, or the day's bounds alone where none runs
-# (docs/design.md, "A person's Outlook day"). Run on a person's own node through the node service's runs, in the
+# (docs/design.md, "A person's Outlook day"). Run on a person's own node through the machines slot's runs, in the
 # person's interactive session. The day comes in BMO_CALENDAR_DAY, YYYY-MM-DD on this PC's wall clock, today where
 # it is empty. COM is asked for Outlook only where its process runs, since asking for one that does not run starts
 # it. The answer is one JSON object on the last line, its UTF-8 bytes written in base64 so that no console code

@@ -4,7 +4,7 @@
 
 mod calendars;
 mod events;
-mod project_source;
+mod links;
 mod stream;
 
 use std::sync::Arc;
@@ -51,7 +51,7 @@ pub fn router(served: Served) -> Router {
       "/{realm}/calendars/{calendarId}",
       axum::routing::patch(calendars::change_calendar).delete(calendars::retire_calendar),
     )
-    .merge(project_source::routes())
+    .merge(links::routes())
     .route("/{realm}/events", get(events::list_events).post(events::create_event))
     .route(
       "/{realm}/events/{eventId}",

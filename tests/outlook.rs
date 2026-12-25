@@ -7,7 +7,8 @@ use bmo_calendar::wire::TitleParts;
 use serde_json::{Value, json};
 
 use crate::support::{
-  CALLER_TOKEN, CONSOLE, NO_ACCOUNT_SUPERVISOR, OWNER_ACCOUNT, OWNER_SUPERVISOR, PAGE_TOKEN, Service, stand,
+  CONSOLE, NO_ACCOUNT_SUPERVISOR, OWN_KEY, OWNER_ACCOUNT, OWNER_SUPERVISOR, PAGE_TOKEN, Service,
+  keep_own_key, stand,
 };
 
 const DAY: &str = "/outlook/day?holderName=supervisor-b&date=2026-03-04";
@@ -38,7 +39,9 @@ async fn service_for_member(day: Value) -> Service {
     peers.person_nodes = vec![record("2", "member-pc", true, false)];
     peers.node_day = Some(day);
   }
-  Service::start(&stand, crate::support::scratch()).await
+  let folder = crate::support::scratch();
+  keep_own_key(&folder);
+  Service::start(&stand, folder).await
 }
 
 #[tokio::test]
@@ -59,7 +62,7 @@ async fn the_running_outlook_is_read_on_the_holders_own_node() {
 
   let peers = service.stand.peers.lock().unwrap();
   let (node, body, bearer) = &peers.runs[0];
-  assert_eq!((node.as_str(), bearer.as_str()), ("member-pc", CALLER_TOKEN));
+  assert_eq!((node.as_str(), bearer.as_str()), ("member-pc", OWN_KEY));
   assert_eq!((body["account"].as_str(), body["shell"].as_str()), (Some("2"), Some("powershell")));
   assert_eq!(body["env"], json!({ "BMO_CALENDAR_DAY": "2026-03-04" }));
   assert!(peers.page_token_asks.is_empty(), "no token is asked where Outlook was read");
@@ -132,7 +135,7 @@ async fn graph_reads_the_day_where_outlook_is_not_running() {
 
   let peers = service.stand.peers.lock().unwrap();
   let (asked, bearer) = &peers.page_token_asks[0];
-  assert_eq!((asked["account"].as_u64(), bearer.as_str()), (Some(2), CALLER_TOKEN));
+  assert_eq!((asked["account"].as_u64(), bearer.as_str()), (Some(2), OWN_KEY));
   assert!(asked["scopes"].as_array().unwrap().contains(&json!("Calendars.Read")));
   let (query, prefer, bearer) = &peers.graph_asks[0];
   assert_eq!(
@@ -175,6 +178,25 @@ async fn a_day_with_no_road_or_no_node_of_its_own_is_refused() {
   let (status, _) =
     service.ask(reqwest::Method::GET, DAY, Some(CONSOLE), &[("Owner-Key", "2")], None).await;
   assert_eq!(status, 403, "the console reads no one's Outlook day");
+}
+
+#[tokio::test]
+async fn an_empty_slot_takes_only_its_own_road_and_calls_nothing() {
+  let service = service_for_member(node_day(None)).await;
+  service.stand.peers.lock().unwrap().fills = vec!["agency/machines"];
+  let (status, refused) = service.get(DAY).await;
+  assert_eq!((status, refused["code"].as_str()), (422, Some("no-road")), "{refused}");
+  assert!(service.stand.peers.lock().unwrap().page_token_asks.is_empty());
+
+  let stand = stand().await;
+  stand.peers.lock().unwrap().fills = vec!["common/person-tokens"];
+  let folder = crate::support::scratch();
+  keep_own_key(&folder);
+  let service = Service::start(&stand, folder).await;
+  let (status, refused) = service.get(DAY).await;
+  assert_eq!((status, refused["code"].as_str()), (422, Some("no-road")), "{refused}");
+  let peers = service.stand.peers.lock().unwrap();
+  assert!(peers.runs.is_empty() && peers.chosen_asks.is_empty() && peers.page_token_asks.is_empty());
 }
 
 #[tokio::test]

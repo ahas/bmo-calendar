@@ -24,6 +24,7 @@ pub mod relations;
 pub mod removal;
 pub mod schedules;
 pub mod settings;
+pub mod settle;
 pub mod store;
 pub mod title;
 pub mod tool_env;

@@ -28,6 +28,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 tokio = { version = "1.53.3", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "test-util", "time"] }
 toml = { version = "0.8.23", default-features = false, features = ["parse"] }
+toml_edit = "0.22.27"
 
 [package]
 name = "bmo-calendar"
@@ -72,7 +73,7 @@ futures-util.workspace = true
 iana-time-zone.workspace = true
 # The work-code form an Outlook event's title is read in.
 regex.workspace = true
-# The calls to the brain, the receiver and the account service.
+# The calls to the brain, the receiver, the account service and the services filling the slots.
 reqwest.workspace = true
 # The told marks, one SQLite file.
 rusqlite.workspace = true
@@ -83,6 +84,8 @@ serde_json.workspace = true
 tokio.workspace = true
 # The peers' settings files under the data root.
 toml.workspace = true
+# A deployed settings file rewritten in place, its other words and comments kept.
+toml_edit.workspace = true
 
 [[test]]
 name = "main"

@@ -1,6 +1,6 @@
 //! The events another unit links (`docs/api.md`, 「Linked events」): the three reads of bmo-app-sdk's attach
 //! contract, each for the reader `Owner-Key` names, over the events that reader reads — their own realm's and their
-//! company's. They also stand under the project source's base.
+//! company's.
 
 use axum::Router;
 use axum::extract::rejection::QueryRejection;
@@ -30,17 +30,14 @@ const FIND_MOST: usize = 50;
 
 pub(super) fn routes() -> Router<Served> {
   Router::new()
-    .route("/links/find", get(find::<true>))
-    .route("/links/resolve", post(resolve::<true>))
-    .route("/links/read", get(read::<true>))
-    .route("/project-source/find", get(find::<false>))
-    .route("/project-source/resolve", post(resolve::<false>))
-    .route("/project-source/read", get(read::<false>))
+    .route("/links/find", get(find))
+    .route("/links/resolve", post(resolve))
+    .route("/links/read", get(read))
 }
 
-/// The reader a read names in `Owner-Key`, over the service token or a unit's key: under `/links` the key is judged
-/// alone and the reader is an account id, under `/project-source` the key holds the screens for the reader.
-async fn reader<const LINKED: bool>(served: &Served, headers: &HeaderMap) -> Answer<String> {
+/// The reader a read names in `Owner-Key`, an account id, over the service token or a unit's key, which is judged
+/// alone.
+async fn reader(served: &Served, headers: &HeaderMap) -> Answer<String> {
   let credential = credential(&served.app, headers)?;
   if credential == Credential::Console {
     return Err(
@@ -50,19 +47,13 @@ async fn reader<const LINKED: bool>(served: &Served, headers: &HeaderMap) -> Ans
     );
   }
   let reader = header_text(headers, "owner-key")
-    .filter(|key| key.chars().count() <= 200)
-    .filter(|key| !LINKED || relations::user(key).is_some())
+    .filter(|key| key.chars().count() <= 200 && relations::user(key).is_some())
     .map(str::to_owned)
     .ok_or_else(|| ApiError::forbidden("The call names no reader in Owner-Key."))?;
-  if let Credential::Key(key) = credential {
-    let (object, person) = if LINKED {
-      (relations::LINK_READS, None)
-    } else {
-      (relations::SCREENS, Some(reader.as_str()))
-    };
-    if !key_holds(&served.app, &key, relations::VIEWER, object, person).await? {
-      return Err(key_refused(&format!("viewer on {object}")));
-    }
+  if let Credential::Key(key) = credential
+    && !key_holds(&served.app, &key, relations::VIEWER, relations::LINK_READS, None).await?
+  {
+    return Err(key_refused(&format!("viewer on {}", relations::LINK_READS)));
   }
   Ok(reader)
 }
@@ -112,12 +103,12 @@ struct FindQuery {
 
 /// `GET /links/find`: the reader's events of the month behind and the two ahead whose titles hold the words,
 /// by start.
-async fn find<const LINKED: bool>(
+async fn find(
   State(served): State<Served>,
   headers: HeaderMap,
   given: Result<Query<FindQuery>, QueryRejection>,
 ) -> Answer<Json<Value>> {
-  let reader = reader::<LINKED>(&served, &headers).await?;
+  let reader = reader(&served, &headers).await?;
   let given = query(given)?;
   if given.kind.as_deref().is_some_and(|kind| kind != KIND) {
     return Ok(Json(json!({ "items": [] })));
@@ -161,12 +152,12 @@ struct Resolving {
 
 /// `POST /links/resolve`: each event as the reader reads it — `ok` with its title, its time and the day
 /// that opens it — or `gone` where the reader reads no such live event.
-async fn resolve<const LINKED: bool>(
+async fn resolve(
   State(served): State<Served>,
   headers: HeaderMap,
   Json(body): Json<Resolving>,
 ) -> Answer<Json<Value>> {
-  let reader = reader::<LINKED>(&served, &headers).await?;
+  let reader = reader(&served, &headers).await?;
   let mut items = Vec::new();
   for reference in body.refs.iter().take(200) {
     let event = match parts(reference) {
@@ -196,12 +187,12 @@ struct ReadQuery {
 }
 
 /// `GET /links/read`: the event as text, its title, its time and its description.
-async fn read<const LINKED: bool>(
+async fn read(
   State(served): State<Served>,
   headers: HeaderMap,
   given: Result<Query<ReadQuery>, QueryRejection>,
 ) -> Answer<Json<Value>> {
-  let reader = reader::<LINKED>(&served, &headers).await?;
+  let reader = reader(&served, &headers).await?;
   let given = query(given)?;
   let missing = || ApiError::not_found("The reader reads no such live event.");
   let (realm, id) = parts(&given.reference).ok_or_else(missing)?;

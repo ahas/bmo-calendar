@@ -1,7 +1,7 @@
 //! A person's Outlook day (`docs/design.md` and `docs/api.md`, 「A person's Outlook day」): the account a tool
-//! session's holder acts for, its own node, one PowerShell command run there through the node service, and the
-//! day read from the running Outlook, else from Microsoft Graph with a token the page-token service lends for the person. Nothing read
-//! is kept.
+//! session's holder acts for, its own node, one PowerShell command run there through the slot of machines, and the
+//! day read from the running Outlook, else from Microsoft Graph with a token lent for the person through the slot
+//! of their tokens. Nothing read is kept.
 
 use axum::Router;
 use axum::extract::rejection::QueryRejection;
@@ -168,6 +168,9 @@ async fn outlook_day(
   {
     return Err(api::key_refused(&format!("viewer on {} for the account", relations::OUTLOOK)));
   }
+  if app.slots.reach(&app.settings, peers::MACHINES).await?.is_none() {
+    return Err(no_machines());
+  }
   let node = place(app, &account).await?;
   let mut read = node_day(app, &node, &account, date.as_deref()).await?;
   let (road, found) = if read.outlook == OutlookState::Running {
@@ -182,6 +185,11 @@ async fn outlook_day(
     node,
     items: found.into_iter().map(Found::event).collect(),
   }))
+}
+
+/// The refusal where nothing runs commands on a person's machine.
+fn no_machines() -> ApiError {
+  ApiError::no_road("Nothing here runs commands on a person's machine, so no Outlook day is read.")
 }
 
 /// The day named, `YYYY-MM-DD`, or none for the PC's today.
@@ -214,7 +222,9 @@ async fn node_day(app: &App, node: &str, account: &str, date: Option<&str>) -> A
   if let Some(date) = date {
     body["env"] = json!({ DAY_VARIABLE: date });
   }
-  let run = peers::node_run(&app.http, &app.settings, node, &body).await?;
+  let run = peers::node_run(&app.http, &app.settings, &app.slots, node, &body)
+    .await?
+    .ok_or_else(no_machines)?;
   if run["exitCode"].as_i64() != Some(0) {
     let said = run["stderr"].as_str().unwrap_or("").trim();
     let tail: String = said.chars().rev().take(SAID_LENGTH).collect::<Vec<_>>().into_iter().rev().collect();
@@ -246,9 +256,12 @@ async fn graph_day(app: &App, account: &str, day: &NodeDay) -> Answer<Vec<Found>
   } else {
     "Outlook is not running on the node".to_owned()
   };
-  let token = peers::page_token(&app.http, &app.settings, account, &SCOPES)
+  let token = peers::page_token(&app.http, &app.settings, &app.slots, account, &SCOPES)
     .await
-    .map_err(|fault| ApiError::no_road(format!("{outlook}, and no page token was lent: {fault}")))?;
+    .map_err(|fault| ApiError::no_road(format!("{outlook}, and no page token was lent: {fault}")))?
+    .ok_or_else(|| {
+      ApiError::no_road(format!("{outlook}, and nothing here lends a token of the person's."))
+    })?;
   let refused =
     |why: String| ApiError::no_road(format!("{outlook}, and Microsoft Graph refused the read: {why}"));
   let base = app.settings.outlook.graph_address.trim_end_matches('/');

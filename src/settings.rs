@@ -30,10 +30,6 @@ pub struct Settings {
   pub receiver: Peer,
   pub accounts: Peer,
   pub agency: Peer,
-  /// The node service, reached with the calendar's own caller token.
-  pub node: Peer,
-  /// The optional page-token service, reached with the calendar's own caller token; none where no address is named.
-  pub page_tokens: Peer,
   pub outlook: Outlook,
 }
 
@@ -136,6 +132,11 @@ impl Settings {
     };
     format!("http://{host}:{}", listen.port())
   }
+}
+
+/// The deployed settings file of this process.
+pub fn local_file() -> Result<PathBuf, String> {
+  Ok(folder()?.join(LOCAL_SETTINGS_FILE))
 }
 
 /// The settings folder: the one the environment names, else the folder above the one holding the binary, a

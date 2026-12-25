@@ -55,51 +55,12 @@ relation = "viewer"
 object = "calendar/outlook:*"
 why = "The calendar tool reads a person's Outlook day."
 
-# The research unit writes events as the account its work is for.
-[[relation]]
-subject = "service:research"
-relation = "act_for"
-object = "calendar/user:*"
-why = "The research unit writes an event into the realm of the account it works for."
-
-[[relation]]
-subject = "service:research"
-relation = "editor"
-object = "calendar/screen:*"
-why = "The research unit writes events."
-
-# The project unit reads a person's events as a source a project links.
-[[relation]]
-subject = "service:project"
-relation = "act_for"
-object = "calendar/user:*"
-why = "The project unit reads the events of the reader a project source names."
-
-[[relation]]
-subject = "service:project"
-relation = "viewer"
-object = "calendar/screen:*"
-why = "The project unit finds, resolves and reads events."
-
 # What attaches (bmo-app-sdk's docs/attach.md): any registered unit reads the events of the reader it names.
 [[relation]]
 subject = "service:*"
 relation = "viewer"
 object = "calendar/link-read:root"
 why = "Any registered unit finds, resolves and reads an event of the reader's to link it."
-
-# The units that push schedules each write their own source.
-[[relation]]
-subject = "service:attendance"
-relation = "editor"
-object = "calendar/source:attendance"
-why = "The attendance unit pushes the days people are away as the source it keeps."
-
-[[relation]]
-subject = "service:work"
-relation = "editor"
-object = "calendar/source:work"
-why = "The work unit pushes the schedules of its works as the source it keeps."
 
 # Every signed-in person uses the screens, reads the sources and has the tool read their own Outlook day.
 [[relation]]
@@ -139,7 +100,7 @@ why = "The testbed probes the unit's health."
 # no relation: the unit's relation checks and writes, and its reads of users, units and pictures, are calls on the
 #   account service's own objects, which that service declares and judges.
 # no relation: the brain's memories, the receiver's instructions and acting-account read, the agency's person nodes,
-#   the node service's Outlook runs and the page-token service's tokens are calls on those units' objects, which they
+#   the slots' Outlook runs and lent tokens are calls on the filling units' objects, which they
 #   declare and judge.
 # no relation: the Microsoft Graph calls with a page token go to an external service.
 

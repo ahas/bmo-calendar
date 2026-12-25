@@ -22,6 +22,7 @@ use crate::wire::{
 pub struct App {
   pub settings: Settings,
   pub http: peers::Http,
+  pub slots: peers::Filled,
   pub cache: Mutex<Cache>,
   pub store: Store,
   pub events: Events,
@@ -49,6 +50,7 @@ impl App {
     Arc::new(Self {
       settings,
       http: peers::Http::new(),
+      slots: peers::Filled::default(),
       cache: Mutex::new(Cache::default()),
       store,
       events: Events::new(),

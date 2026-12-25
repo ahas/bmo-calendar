@@ -1,4 +1,4 @@
-//! The calendar as a project's source (`docs/api.md`, 「Linked events」): the three reads answer the reader
+//! The calendar's linked events (`docs/api.md`, 「Linked events」): the three reads answer the reader
 //! `Owner-Key` names on a service-token call, over the events that reader reads alone.
 
 use reqwest::Method;
@@ -28,23 +28,21 @@ async fn a_reader_finds_resolves_and_reads_their_own_events_and_nothing_of_anoth
   let reader = [("Owner-Key", "2")];
 
   let (_, found) = service
-    .ask(Method::GET, "/project-source/find?kind=event&q=launch", Some(TOKEN), &reader, None)
+    .ask(Method::GET, "/links/find?kind=event&q=launch", Some(TOKEN), &reader, None)
     .await;
   let (_, resolved) = service
     .ask(
       Method::POST,
-      "/project-source/resolve",
+      "/links/resolve",
       Some(TOKEN),
       &reader,
       Some(json!({ "refs": [mine, other] })),
     )
     .await;
   let (read, text) = service
-    .ask(Method::GET, &format!("/project-source/read?ref={mine}"), Some(TOKEN), &reader, None)
+    .ask(Method::GET, &format!("/links/read?ref={mine}"), Some(TOKEN), &reader, None)
     .await;
-  let (console, _) = service
-    .ask(Method::GET, "/project-source/find?kind=event", Some(CONSOLE), &reader, None)
-    .await;
+  let (console, _) = service.ask(Method::GET, "/links/find?kind=event", Some(CONSOLE), &reader, None).await;
 
   let refs: Vec<&str> = found["items"]
     .as_array()

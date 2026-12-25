@@ -251,7 +251,7 @@ flowchart TD
   T[The tool, for the session's holder] --> S[Calendar service: the holder's account]
   S --> N{The node chosen for Outlook, else the account's own}
   N -->|none| X[Refused: no node of its own]
-  N --> R[One read on the node, through the node service's runs]
+  N --> R[One read on the node, through the machines slot]
   R --> O{Classic Outlook running there?}
   O -->|yes| C[Its calendar read over COM, attached to the running Outlook]
   O -->|no, or out of reach| G[The person's page token, then Microsoft Graph]
@@ -261,31 +261,31 @@ flowchart TD
 
 - **Whose day.** The account the session's holder acts for, as for the tool's `mine` realm (「The tool」): a
   call reads no other person's day, and names no account of its own.
-- **Whose node.** Outlook is a node service, declared to the account service as the calendar starts under the key
-  `outlook`, with the probe that asks a node whether classic Outlook is registered there (bmo-web's
+- **Whose node.** Outlook is a service read on a node, declared to the account service as the calendar starts
+  under the key `outlook`, with the probe that asks a node whether classic Outlook is registered there (bmo-web's
   `docs/accounts.md`, 「Node services」). A person chooses the node Outlook is read on among their own nodes in
   their messenger settings, the same per-service choice a messenger account's node is. Every account reads on the
   node it chose, the deployment's own account as any other; where it chose none, on the node agency records as
   its `own` machine. The node its runs are placed on by default plays no part. An account with neither is
   refused, and no other node is tried.
 - **A node several accounts co-own** is read for an account only where that account chose it for Outlook. The
-  Outlook signed in on a common machine is another person's until the account itself names the node; the node
-  service judges again, on every run, that the account is among the node's owners.
+  Outlook signed in on a common machine is another person's until the account itself names the node; the filler
+  of the machines slot judges again, on every run, that the account is among the node's owners.
 - **Whom the node and the page token are asked for.** The account itself, the deployment's own account included.
-- **Only through the node service's runs.** The read is one PowerShell command run on the node as the calendar
-  (the node service's `docs/api.md`, 「Runs」), under its key, which the node service judges by its relations, or
-  as a caller with a token of its own, which the node's `callers` must name; either way the node service itself
-  refuses a node whose owners do not hold the account. The command takes its day through its environment, never through its text.
+- **Only through the machines slot's runs.** The read is one PowerShell command run on the node by whatever fills
+  `agency/machines`, under the calendar's key, which the filler judges by its relations and refuses for a node
+  whose owners do not hold the account. The command takes its day through its environment, never through its
+  text. With the slot empty no day is read.
 - **The first road: the running Outlook.** Where the classic Outlook process runs on the node, the command attaches
   to it over COM, in the person's interactive session the node's shell runs in, and reads the default calendar's
   items of the day, their repeats unfolded. Where no Outlook process runs, COM is not touched, since asking COM
   for an Outlook that is not running starts one and so changes the PC. An Outlook that runs but cannot be attached
   to counts as not running.
 - **The second road: Graph with the person's page token.** Where the first road does not stand, the service
-  asks the optional page-token service, where the settings name one, for the account's token with a scope that
+  asks whatever fills `common/person-tokens` for the account's token with a scope that
   reads calendars (`POST /page-tokens`, `docs/api.md`, 「Calls the calendar makes」), and reads the day's calendar
   view from Microsoft Graph with it, in the PC's own time zone. The token is the person's own session's, held for
-  that one read, written nowhere and sent to nothing but Graph. Where no page-token service is named, or it lends
+  that one read, written nowhere and sent to nothing but Graph. Where nothing fills the slot, or it lends
   no token, the day is left unread, saying why.
 - **The day** is a date of the PC's own wall clock, today there where the call names none; the command answers
   the PC's time zone and the day's bounds in it, so both roads read the same span. An event that meets the day
@@ -452,7 +452,7 @@ place of a value that is missing or does not read.
 
 - **Written and sent.** A write naming no `allDay` makes it `false`, and the tool's `calendar_add` and
   `calendar_book` read `allDay` as `false` where it is not given; the page of the event stream holds 50
-  events where no `limit` is given (1 to 500), and the project source's find 20 (at most 50); its `q` is
+  events where no `limit` is given (1 to 500), and the linked events' find 20 (at most 50); its `q` is
   empty where it is not given, and then holds every title.
 - **The company.** A call of the organization realm that names no company reads the company the reader chose,
   and the reader's own where none was chosen; a reader of one company chooses none, and sends none. The

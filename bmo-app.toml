@@ -20,6 +20,9 @@ checkout = "~/repos/ahas/bmo/services/calendar"
 base_libraries = ["bmo-app-transport", "bmo-chat", "bmo-chat-client", "bmo-console-face", "bmo-ui"]
 shared_versions = "bmo-chat"
 
+# Run before every flip: the deployed settings an earlier release wrote are brought to what this one reads.
+settle = "settle"
+
 # What the calendar tells the account service it offers (bmo-app-sdk's docs/attach.md); the skeleton states it as
 # the service starts.
 [attach]
@@ -55,8 +58,8 @@ file = "env/calendar-console.token"
 
 # The peers are named here outright, so none of their own files is read: the brain and the
 # receiver by their service tokens, the account service (bmo-web's server) by its token, and the
-# agency by its control token. The node service and the optional page-token service stay unnamed,
-# so a person's Outlook day is read only where they stand.
+# agency by its control token. What fills the slots a person's Outlook day is read through is found on
+# the list of attachments, so no setting names it.
 [[settings]]
 file = "env/calendar.toml"
 text = """

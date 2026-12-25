@@ -1,6 +1,5 @@
-//! What the tests share: stand-ins of the brain, the receiver, the account service, agency, the node service,
-//! The page-token service and Microsoft Graph on one loopback port, the service started over them in this process, and
-//! calls of its routes.
+//! What the tests share: stand-ins of the brain, the receiver, the account service, agency, the fillers of the slots
+//! and Microsoft Graph on one loopback port, the service started over them in this process, and calls of its routes.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::convert::Infallible;
@@ -51,8 +50,8 @@ pub const MEMBER_SUPERVISOR: &str = "supervisor-b";
 pub const OWNER_SUPERVISOR: &str = "supervisor-owner";
 pub const UNIT_SUPERVISOR: &str = "supervisor-unit";
 pub const NO_ACCOUNT_SUPERVISOR: &str = "supervisor-none";
-/// The calendar's own caller token at the node service and the page-token service.
-pub const CALLER_TOKEN: &str = "calendar-caller-token";
+/// The unit's own key, under which the fillers of the slots are called.
+pub const OWN_KEY: &str = "key-calendar";
 /// The page token the stand-in hands out.
 pub const PAGE_TOKEN: &str = "page-token";
 
@@ -60,10 +59,9 @@ pub const PAGE_TOKEN: &str = "page-token";
 /// answers it belongs to; `KEY_OTHER` belongs to a unit whose design names it in no line.
 pub const KEY_WEB: &str = "key-web";
 pub const KEY_AGENCY: &str = "key-agency";
-pub const KEY_RESEARCH: &str = "key-research";
-pub const KEY_PROJECT: &str = "key-project";
-pub const KEY_ATTENDANCE: &str = "key-attendance";
-pub const KEY_WORK: &str = "key-work";
+pub const KEY_WRITER: &str = "key-writer";
+pub const KEY_PUSHER: &str = "key-pusher";
+pub const KEY_FEEDER: &str = "key-feeder";
 pub const KEY_TESTBED: &str = "key-testbed";
 pub const KEY_OTHER: &str = "key-other";
 /// A key the account service does not know.
@@ -94,7 +92,9 @@ pub struct Peers {
   pub node_day: Option<Value>,
   /// The runs asked: the node, the body and the bearer.
   pub runs: Vec<(String, Value, String)>,
-  /// Whether the page-token service lends a token.
+  /// The slots filled, each by a service of the stand-ins.
+  pub fills: Vec<&'static str>,
+  /// Whether a token of a person's account is lent.
   pub page_token: bool,
   /// The page tokens asked: the body and the bearer.
   pub page_token_asks: Vec<(Value, String)>,
@@ -140,6 +140,9 @@ fn implies(given: &str, asked: &str) -> bool {
 impl Peers {
   /// Whether the declared lines give `subject` the relation on the object, or on every object of its kind.
   fn declared_gives(&self, subject: &str, relation: &str, object: &str) -> bool {
+    if self.opened_gives(subject, relation, object) {
+      return true;
+    }
     let kind = object.rsplit_once(':').map(|(kind, _)| format!("{kind}:*"));
     let every = (subject.starts_with("service:") && relation != "act_for").then_some("service:*");
     self.declared.iter().flat_map(|(_, lines)| lines).any(|line| {
@@ -147,6 +150,25 @@ impl Peers {
         && implies(line["relation"].as_str().unwrap_or_default(), relation)
         && (line["object"] == object
           || Some(line["object"].as_str().unwrap_or_default().to_owned()) == kind)
+    })
+  }
+
+  /// Whether a slot's facet a unit asks for is opened by a declared line that gives the relation on the object, a
+  /// `?` ending the object taking the asking unit's name.
+  fn opened_gives(&self, subject: &str, relation: &str, object: &str) -> bool {
+    let Some(unit) = subject.strip_prefix("service:") else {
+      return false;
+    };
+    let lines: Vec<&Value> = self.declared.iter().flat_map(|(_, lines)| lines).collect();
+    lines.iter().filter(|ask| ask["subject"] == subject).any(|ask| {
+      lines.iter().any(|open| {
+        let opened = open["object"].as_str().unwrap_or_default().replace('?', unit);
+        let every = opened.strip_suffix('*').is_some_and(|kind| object.starts_with(kind));
+        open["subject"] == ask["object"]
+          && open["relation"] == ask["relation"]
+          && implies(ask["relation"].as_str().unwrap_or_default(), relation)
+          && (opened == object || every)
+      })
     })
   }
 
@@ -184,6 +206,19 @@ impl Peers {
       })
       .collect();
     self.declared.push(("calendar".to_owned(), lines));
+    let asks = |unit: &str, facets: &[(&str, &str)]| {
+      let lines = facets
+        .iter()
+        .map(|(relation, facet)| {
+          json!({ "subject": format!("service:{unit}"), "relation": relation, "object": format!("common/agenda:{facet}") })
+        })
+        .collect();
+      (unit.to_owned(), lines)
+    };
+    self.declared.push(asks("writer", &[("act_for", "person"), ("editor", "screen")]));
+    for pusher in ["pusher", "feeder"] {
+      self.declared.push(asks(pusher, &[("editor", "source")]));
+    }
   }
 }
 
@@ -919,6 +954,22 @@ async fn node_run(
   .into_response()
 }
 
+async fn attachments(State(stand): State<Stand>) -> Json<Value> {
+  let filled: Vec<Value> = stand
+    .peers
+    .lock()
+    .unwrap()
+    .fills
+    .iter()
+    .enumerate()
+    .map(|(number, slot)| {
+      json!({ "service": format!("filler-{number}"), "address": stand.address, "name": { "en": "Filler" },
+        "icon": "i", "fills": [{ "slot": slot }] })
+    })
+    .collect();
+  Json(json!({ "attachments": filled }))
+}
+
 async fn page_tokens(
   State(stand): State<Stand>,
   headers: axum::http::HeaderMap,
@@ -973,14 +1024,15 @@ pub async fn stand() -> Stand {
     ]),
     private_rooms: BTreeMap::from([(OWNER_ROOM, 1), (MEMBER_ROOM, 2)]),
     // The declared line a person's read of the sources stands on.
+    fills: vec!["agency/machines", "common/person-tokens"],
     relations: BTreeSet::from([("user:*".to_owned(), "viewer".to_owned(), "calendar/source:*".to_owned())]),
     keys: [
       (KEY_WEB, "web"),
       (KEY_AGENCY, "agency"),
-      (KEY_RESEARCH, "research"),
-      (KEY_PROJECT, "project"),
-      (KEY_ATTENDANCE, "attendance"),
-      (KEY_WORK, "work"),
+      (KEY_WRITER, "writer"),
+      (KEY_PUSHER, "pusher"),
+      (KEY_FEEDER, "feeder"),
+      (OWN_KEY, "calendar"),
       (KEY_TESTBED, "testbed"),
       (KEY_OTHER, "agent-b"),
     ]
@@ -1020,6 +1072,7 @@ pub async fn stand() -> Stand {
     .route("/node-services/{key}", axum::routing::put(declare_node_service))
     .route("/nodes/{node}/runs", post(node_run))
     .route("/page-tokens", post(page_tokens))
+    .route("/attachments", get(attachments))
     .route("/me/calendarView", get(calendar_view))
     .layer(middleware::from_fn_with_state(stand.clone(), note_caller_key))
     .with_state(stand.clone());
@@ -1049,6 +1102,13 @@ pub struct Service {
   ended: Option<tokio::task::JoinHandle<Result<(), String>>>,
 }
 
+/// Keeps the unit's own key in the data root of `folder`.
+pub fn keep_own_key(folder: &std::path::Path) {
+  let identity = folder.join("data/env/identity");
+  std::fs::create_dir_all(&identity).unwrap();
+  std::fs::write(identity.join("calendar.token"), OWN_KEY).unwrap();
+}
+
 /// Settings over the stand-ins, the store and the console bundle in `folder`.
 pub fn settings(stand: &Stand, folder: &std::path::Path) -> Settings {
   let local = format!(
@@ -1059,8 +1119,6 @@ pub fn settings(stand: &Stand, folder: &std::path::Path) -> Settings {
      [receiver]\naddress = \"{peer}\"\ntoken = \"{PEER_TOKEN}\"\n\
      [accounts]\naddress = \"{peer}\"\ntoken = \"{PEER_TOKEN}\"\n\
      [agency]\naddress = \"{peer}\"\ntoken = \"{PEER_TOKEN}\"\n\
-     [node]\naddress = \"{peer}\"\ntoken = \"{CALLER_TOKEN}\"\n\
-     [page_tokens]\naddress = \"{peer}\"\ntoken = \"{CALLER_TOKEN}\"\n\
      [outlook]\ngraph_address = \"{peer}\"\n",
     root = folder.join("data").display(),
     bundle = folder.join("bundle").display(),

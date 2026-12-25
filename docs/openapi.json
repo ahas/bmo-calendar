@@ -2195,7 +2195,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           }
         },
         "summary": "Let the account's own realm go for good: its brain, its told marks and what the calendar holds of it. The service token, a unit's key holding `editor` on the removals, or the console's credential for a platform administrator.",
@@ -2273,7 +2273,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           }
         },
         "summary": "What removing the account's own realm for good would take now; nothing changes. The service token, a unit's key holding `viewer` on the removals, or the console's credential for a platform administrator.",
@@ -2715,7 +2715,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           }
         },
         "summary": "Let a company's organization realm go for good; nothing for a unit below a company. The service token, a unit's key holding `editor` on the removals, or the console's credential for a platform administrator.",
@@ -2804,7 +2804,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           }
         },
         "summary": "What removing a company's organization realm for good would take now; zeros for a unit below a company. The service token, a unit's key holding `viewer` on the removals, or the console's credential for a platform administrator.",
@@ -2911,7 +2911,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           }
         },
         "summary": "One day of the Outlook calendar of the person a tool session serves, read on that person's own node: from the running Outlook, else from Microsoft Graph with the person's page token. The service token, or a unit's key holding `viewer` on the Outlook days.",
@@ -3012,7 +3012,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -3121,7 +3121,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -3213,7 +3213,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -3339,7 +3339,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -3449,7 +3449,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           }
         },
         "summary": "A company's picture as the account service keeps it, served to the screens that list or choose companies; 404 where the company keeps none or stands in no company the reader reads.",
@@ -3610,7 +3610,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -3796,7 +3796,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -3982,7 +3982,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -4144,7 +4144,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -4311,7 +4311,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -4477,7 +4477,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -4661,7 +4661,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -4852,7 +4852,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -5011,7 +5011,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -5176,7 +5176,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -5337,7 +5337,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -5513,7 +5513,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -5672,7 +5672,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -5844,7 +5844,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -6020,7 +6020,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -6191,7 +6191,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -6357,7 +6357,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -6531,7 +6531,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -6711,7 +6711,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -6878,7 +6878,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -7053,7 +7053,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -7274,7 +7274,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -7434,7 +7434,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -7611,7 +7611,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -7786,7 +7786,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -7944,7 +7944,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -8120,7 +8120,7 @@
                 }
               }
             },
-            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or the node service answered a failure, or a node's command answered nothing that reads"
+            "description": "`upstream-failed`: the brain, the receiver, the account service, agency or a slot's filler answered a failure, or a node's command answered nothing that reads"
           },
           "503": {
             "content": {
@@ -8200,8 +8200,8 @@
     "bmo-receiver",
     "the account service",
     "bmo-agency",
-    "bmo-node",
-    "page-token service",
+    "agency/machines",
+    "common/person-tokens",
     "Microsoft Graph"
   ],
   "x-event-data": {

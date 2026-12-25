@@ -14,7 +14,7 @@ tool it places, the calls it makes and its settings. Every other unit is reached
 ## Tests
 
 `cargo test` (through the testbed) runs the crate's one harness, `tests/main.rs`, over stand-ins of the brain,
-the receiver, the account service, agency, the node service, the page-token service and Microsoft Graph on a loopback port: the calendars made on first read and kept per
+the receiver, the account service, agency, the fillers of the slots and Microsoft Graph on a loopback port: the calendars made on first read and kept per
 realm (`calendars.rs`), every reach decided by the account service's relations alone, a role granting nothing,
 a call naming no account owning nothing and an unanswered check refused (`access.rs`), each company's realm
 reached as the relations grant and the platform's own written by nobody, a tool session's holder acting for its

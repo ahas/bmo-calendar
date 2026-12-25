@@ -181,13 +181,7 @@ async fn the_units_it_calls_are_called_under_the_units_key() {
   assert_eq!(peers::brain(&files).unwrap().token, "peer-token");
   assert_eq!(peers::receiver(&files).unwrap().token, "peer-token");
   keep_key(&folder, OWN_KEY);
-  for reach in [
-    peers::brain(&files),
-    peers::receiver(&files),
-    peers::agency(&files),
-    peers::node(&files),
-    peers::page_tokens(&files),
-  ] {
+  for reach in [peers::brain(&files), peers::receiver(&files), peers::agency(&files)] {
     assert_eq!(reach.unwrap().token, OWN_KEY);
   }
   // The account service keeps the token it has and learns the key as a header beside it.
