@@ -297,6 +297,7 @@ fn the_service_is_found_in_the_data_roots_env_file() {
   let session = Session {
     holder_name: "agent-a".into(),
     variables: [("BMO_DATA_DIR".to_owned(), root.display().to_string())].into(),
+    ..Session::default()
   };
   assert_eq!(
     service(&session),
@@ -313,25 +314,10 @@ fn a_record_that_hands_no_data_root_leaves_the_service_unfound_and_names_it() {
   let session = Session {
     holder_name: "agent-a".into(),
     variables: BTreeMap::new(),
+    ..Session::default()
   };
   let why = service(&session).unwrap_err();
   assert!(why.contains("no data root") && why.contains("BMO_DATA_DIR"), "{why}");
-}
-
-#[test]
-fn an_env_file_that_cannot_be_read_is_named_and_one_that_does_not_stand_sets_nothing() {
-  let root = std::env::temp_dir().join(format!("calendar-tool-unread-{}", std::process::id()));
-  std::fs::create_dir_all(root.join("env/calendar.env")).unwrap();
-  let session = Session {
-    holder_name: "agent-a".into(),
-    variables: [("BMO_DATA_DIR".to_owned(), root.display().to_string())].into(),
-  };
-  let why = service(&session).unwrap_err();
-  assert!(why.contains("calendar.env") && why.contains("cannot be read"), "{why}");
-  std::fs::remove_dir_all(root.join("env/calendar.env")).unwrap();
-  let why = service(&session).unwrap_err();
-  assert!(why.contains("set nowhere"), "{why}");
-  std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -450,6 +436,7 @@ fn root_with(name: &str, url: &str, token: Option<&str>, key: Option<&str>) -> (
   let session = Session {
     holder_name: "agent-a".into(),
     variables: [("BMO_DATA_DIR".to_owned(), root.display().to_string())].into(),
+    ..Session::default()
   };
   (root, session)
 }
@@ -491,17 +478,5 @@ fn the_key_needs_no_token_and_neither_is_a_failure_naming_where_they_were_looked
     why.contains("set nowhere") && why.contains("agency.token") && why.contains("CALENDAR_TOKEN"),
     "{why}"
   );
-  std::fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
-fn a_key_that_is_empty_or_cannot_be_read_is_a_failure_and_the_token_does_not_take_its_place() {
-  let (root, session) = root_with("empty", "http://[::1]:1", Some("old-token"), Some("  "));
-  let why = service(&session).unwrap_err();
-  assert!(why.contains("agency.token") && why.contains("empty"), "{why}");
-  std::fs::remove_file(root.join("env/identity/agency.token")).unwrap();
-  std::fs::create_dir(root.join("env/identity/agency.token")).unwrap();
-  let why = service(&session).unwrap_err();
-  assert!(why.contains("agency.token") && why.contains("cannot be read"), "{why}");
   std::fs::remove_dir_all(root).unwrap();
 }

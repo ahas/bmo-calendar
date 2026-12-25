@@ -5,13 +5,15 @@
 //! holder, and the service acts for that holder's own account alone: that account's own realm, its company's
 //! organization realm, its bookings and its own Outlook day.
 
-use std::collections::BTreeMap;
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
+use bmo_app_tool::route::{env_file, identity_key};
 use chrono::{Duration, Local, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+
+pub use bmo_app_tool::route::Session;
 
 /// The protocol version every manifest and every handed object names.
 pub const PROTOCOL: u32 = 1;
@@ -44,16 +46,6 @@ const NEXT_DEFAULT: usize = 10;
 const SPAN_DAYS: i64 = 92;
 
 const LOCAL_SHAPE: &str = "%Y-%m-%dT%H:%M:%S";
-
-/// One session's record, as much of it as the tool reads.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Session {
-  #[serde(default)]
-  pub holder_name: String,
-  #[serde(default)]
-  pub variables: BTreeMap<String, String>,
-}
 
 /// One call handed by the host.
 #[derive(Clone, Debug, Deserialize)]
@@ -126,33 +118,6 @@ pub fn data_root(session: &Session) -> Result<PathBuf, String> {
       "no data root: the tool's record names no {DATA_ROOT_VARIABLE}, the data root the tool host hands in"
     )
   })
-}
-
-/// The `KEY=value` lines of an env file; none where the file does not stand, and a failure naming the file where
-/// it cannot be read.
-fn env_file(path: &Path) -> Result<BTreeMap<String, String>, String> {
-  match std::fs::read_to_string(path) {
-    Ok(text) => Ok(
-      text
-        .lines()
-        .filter_map(|line| line.split_once('='))
-        .map(|(key, value)| (key.trim().to_owned(), value.trim().to_owned()))
-        .collect(),
-    ),
-    Err(why) if why.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
-    Err(why) => Err(format!("{} cannot be read: {why}", path.display())),
-  }
-}
-
-/// The agency identity key, as the data root's `env/identity/agency.token` holds it; none where the file does not
-/// stand, and a failure naming the file where it is empty or cannot be read.
-fn identity_key(path: &Path) -> Result<Option<String>, String> {
-  match std::fs::read_to_string(path) {
-    Ok(text) if text.trim().is_empty() => Err(format!("{} is empty", path.display())),
-    Ok(text) => Ok(Some(text.trim().to_owned())),
-    Err(why) if why.kind() == std::io::ErrorKind::NotFound => Ok(None),
-    Err(why) => Err(format!("{} cannot be read: {why}", path.display())),
-  }
 }
 
 /// The service: `CALENDAR_ADDRESS` of the data root's `env/calendar.env`, and the bearer the calls present: the agency

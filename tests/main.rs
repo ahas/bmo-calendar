@@ -20,7 +20,6 @@ mod overlap;
 mod preview;
 mod removal;
 mod repeats;
-mod repository;
 mod road;
 mod rows;
 mod schedules;

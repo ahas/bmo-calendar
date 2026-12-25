@@ -1,9 +1,9 @@
 //! The service's wire types (`docs/api.md`): what each route takes and answers, in the platform's format, each
 //! with its JSON Schema for the OpenAPI document.
 
+pub use bmo_app_events::StreamEvent;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 /// One of the two realms, never one for both (`docs/design.md`, 「Two realms, kept apart」); the organization
 /// realm is one company's.
@@ -415,15 +415,6 @@ pub struct WireError {
   /// The step the caller takes instead, where the refusal names one.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub next: Option<String>,
-}
-
-/// One event the service publishes.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct StreamEvent {
-  pub id: i64,
-  pub kind: String,
-  pub at: i64,
-  pub data: Value,
 }
 
 /// Which events to read.

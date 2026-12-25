@@ -8,7 +8,7 @@ use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use axum::response::sse::{Event as Sent, KeepAlive, Sse};
 use axum::response::{IntoResponse, Json, Response};
-use futures_util::{StreamExt, stream};
+use futures_util::StreamExt;
 use serde_json::json;
 
 use super::{
@@ -54,7 +54,7 @@ impl Sight {
     if self.everything {
       return true;
     }
-    match &record.scope {
+    match &record.kept {
       Scope::Everyone => true,
       Scope::Account(account) => self.reader.as_deref() == Some(account.as_str()),
       Scope::Company(company) => {
@@ -183,39 +183,10 @@ pub(super) async fn events(
     let items = records.into_iter().take(limit as usize).map(|record| record.event).collect();
     return Ok(Json(json!(Page::<crate::wire::StreamEvent> { items, more })).into_response());
   }
-  let live = app.events.subscribe();
-  let backlog = match after {
-    Some(after) => {
-      let (records, gone) = app.events.after(after);
-      if gone {
-        return Err(ApiError::gone(
-          "The events after that number are no longer kept; read the collections again.",
-        ));
-      }
-      records
-    }
-    None => Vec::new(),
-  };
-  let cursor = backlog
-    .last()
-    .map(|record| record.event.id)
-    .or(after)
-    .unwrap_or_else(|| app.events.latest());
-  let backlog = stream::iter(backlog);
-  let live = stream::unfold((live, cursor), |(mut live, cursor)| async move {
-    loop {
-      match live.recv().await {
-        Ok(record) if record.event.id > cursor => {
-          let id = record.event.id;
-          return Some((record, (live, id)));
-        }
-        Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-        Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
-      }
-    }
-  });
-  let stream = backlog
-    .chain(live)
+  let live = app.events.follow(after).ok_or_else(|| {
+    ApiError::gone("The events after that number are no longer kept; read the collections again.")
+  })?;
+  let stream = live
     .filter(move |record| {
       let sight = Arc::clone(&sight);
       let record = record.clone();

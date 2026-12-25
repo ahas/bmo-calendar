@@ -13,9 +13,10 @@ use axum::Router;
 use axum::body::Bytes;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Query, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
+pub(crate) use bmo_app_service::{Credential, header_text};
 use bmo_console_face::ConsoleFace;
 use chrono::{Duration, NaiveDateTime};
 use serde::de::DeserializeOwned;
@@ -93,40 +94,10 @@ pub(crate) struct Caller {
   pub(crate) via: Option<String>,
 }
 
-fn bearer(headers: &HeaderMap) -> Option<&str> {
-  headers
-    .get(header::AUTHORIZATION)?
-    .to_str()
-    .ok()?
-    .strip_prefix("Bearer ")
-    .map(str::trim)
-}
-
-pub(crate) fn header_text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
-  headers.get(name)?.to_str().ok().map(str::trim).filter(|value| !value.is_empty())
-}
-
-/// Whose credential a call carries.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Credential {
-  Service,
-  Console,
-  /// Neither token: the key of a unit, which the account service answers for.
-  Key(String),
-}
-
 /// The credential the call carries: the service's, the console's or a unit's key, else 401.
 pub(crate) fn credential(app: &App, headers: &HeaderMap) -> Answer<Credential> {
-  let given = bearer(headers).filter(|given| !given.is_empty()).ok_or_else(ApiError::unauthorized)?;
-  let server = &app.settings.server.token;
-  let console = &app.settings.console.token;
-  Ok(if !server.is_empty() && given == server {
-    Credential::Service
-  } else if !console.is_empty() && given == console {
-    Credential::Console
-  } else {
-    Credential::Key(given.to_owned())
-  })
+  bmo_app_service::credential(headers, &app.settings.server.token, &app.settings.console.token)
+    .ok_or_else(ApiError::unauthorized)
 }
 
 /// Whether the unit a key belongs to holds a relation on an object, as the account service answers; where a person

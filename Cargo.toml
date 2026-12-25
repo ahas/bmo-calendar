@@ -1,6 +1,5 @@
-# The workspace: the calendar service's own package at the root, which also holds the checks that span the
-# repository in `tests/`, and the tool it places on the tool host under `tools/calendar`. The console bundle
-# under `client/` is a project of its own.
+# The workspace: the calendar service's own package at the root and the tool it places on the tool host under
+# `tools/calendar`. The console bundle under `client/` is a project of its own.
 [workspace]
 members = ["tools/calendar"]
 resolver = "3"
@@ -11,13 +10,17 @@ edition = "2024"
 license = "MIT"
 
 [workspace.dependencies]
-axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
 async-trait = "0.1.92"
+axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
 base64 = "0.22.1"
+bmo-app-events = { path = "../../base/app-sdk/crates/events" }
+bmo-app-openapi = { path = "../../base/app-sdk/crates/openapi" }
+bmo-app-settings = { path = "../../base/app-sdk/crates/settings" }
+bmo-app-testing = { path = "../../base/app-sdk/crates/testing" }
+bmo-app-tool = { path = "../../base/app-sdk/crates/tool" }
 bmo-app-transport = { path = "../../base/app-sdk/crates/transport" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.7", features = ["derive", "env"] }
-config = { version = "0.15", default-features = false, features = ["toml"] }
 futures-util = "0.3.34"
 iana-time-zone = "0.1.65"
 regex = "1.13.1"
@@ -57,6 +60,12 @@ axum.workspace = true
 base64.workspace = true
 # The shared service skeleton: the serving loop and its graceful stop.
 bmo-app-service = { path = "../../base/app-sdk/crates/service" }
+# The layered read of the settings, the tool's env file and what an earlier install left behind.
+bmo-app-settings.workspace = true
+# The window of the events the service publishes and its live tail.
+bmo-app-events.workspace = true
+# The parts of the API document alike in every service.
+bmo-app-openapi.workspace = true
 # The road a call to another unit of this machine takes: the socket beside its port where one answers.
 bmo-app-transport.workspace = true
 # The console face: the manifest, the bundle's files and their guard, by bmo-ui's console plugin contract.
@@ -65,8 +74,6 @@ bmo-console-face = { path = "../../base/chat/console-face" }
 chrono.workspace = true
 # The binary's command line.
 clap.workspace = true
-# The settings: the built-in defaults, the deployment's files and the environment, layered in that order.
-config.workspace = true
 # The brain's event stream, read as it comes, and the service's own.
 futures-util.workspace = true
 # The host's time zone by name, which an anchor states.
@@ -86,6 +93,10 @@ tokio.workspace = true
 toml.workspace = true
 # A deployed settings file rewritten in place, its other words and comments kept.
 toml_edit.workspace = true
+
+[dev-dependencies]
+# The road checks the services share.
+bmo-app-testing.workspace = true
 
 [[test]]
 name = "main"
