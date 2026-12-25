@@ -26,7 +26,7 @@
 함께 알리며 재시작을 거쳐도 두 번 알리지 않고 각각 그 계정이 닿는 방에 알리는 비트(`alarms.rs`), 실행 중인
 Outlook 또는 Graph에서 본인의 노드로 읽는 개인의 Outlook 하루치, 본인 것이 아닌 노드에 대한 거부, 그리고 업무
 코드 형식으로 읽는 제목(`outlook.rs`), 콘솔의 가드, bmo-ui 자체의 계약 해석으로 읽은 콘솔 화면의 매니페스트와
-그 이벤트(`console.rs`), OpenAPI 문서(`openapi.rs`), 그리고 추적 파일에 개인정보가 없는지 보는 검사(`repository.rs`)입니다. 도구
+그 이벤트(`console.rs`), 그리고 OpenAPI 문서(`openapi.rs`)입니다. 도구
 크레이트는 대역 캘린더 서비스를 상대로 하는 자체 하니스 `tools/calendar/tests/main.rs`를 갖습니다. 콘솔 번들의
 검사는 `client/` 안에서 실행하는 `bun run check`입니다.
 

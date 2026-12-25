@@ -28,7 +28,7 @@ brain のストリームによる更新(`events.rs`)、期間内に展開され�
 それぞれのアカウントが届く部屋に通知するビート(`alarms.rs`)、起動中の Outlook または Graph から本人のノード上で
 読む個人の Outlook の 1 日分、本人のものでないノードへの拒否、業務コード形式として読むタイトル(`outlook.rs`)、
 コンソールのガード、bmo-ui 自身の契約の読み方で読んだコンソール画面のマニフェストとそのイベント(`console.rs`)、
-OpenAPI ドキュメント(`openapi.rs`)、そして追跡ファイルに個人情報がないことのチェック(`repository.rs`)です。ツールのクレートは、
+そして OpenAPI ドキュメント(`openapi.rs`)です。ツールのクレートは、
 スタンドインのカレンダーサービスを相手にする独自のハーネス `tools/calendar/tests/main.rs` を持ちます。コンソール
 バンドルのチェックは `client/` 内で実行する `bun run check` です。
 

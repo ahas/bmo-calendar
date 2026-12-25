@@ -22,7 +22,7 @@
 (`repeats.rs`);定时节拍对到期提醒只通知一次,迟到的提醒附带延迟时长,重启前后也不会重复通知,并各自发到该账号
 能到达的房间(`alarms.rs`);在本人节点上从正在运行的 Outlook 或 Graph 读取个人 Outlook 的某一天,拒绝非本人的节点,
 并将标题按工作代码格式解析(`outlook.rs`);控制台的守卫、按 bmo-ui 自身对契约的解读读取的控制台界面清单及其事件
-(`console.rs`);OpenAPI 文档(`openapi.rs`);以及受跟踪文件中不含个人信息的检查(`repository.rs`)。工具的 crate 有自己的测试
+(`console.rs`);以及 OpenAPI 文档(`openapi.rs`)。工具的 crate 有自己的测试
 入口 `tools/calendar/tests/main.rs`,针对一个替身日历服务运行。控制台包的检查是在 `client/` 中运行 `bun run check`。
 
 ## 界面检查
