@@ -53,6 +53,7 @@ async fn a_companys_realm_goes_only_for_the_company_itself() {
 
   let (status, below) = service.get(&format!("/org-units/99/removal?company={COMPANY}")).await;
   assert_eq!((status, &below["counts"]), (200, &zeros), "a unit below a company keeps nothing here");
+  assert_worded(&zeros);
 
   let path = format!("/org-units/{COMPANY}?company={COMPANY}");
   let (status, removed) = service.delete(&path).await;
@@ -70,4 +71,14 @@ async fn a_removal_is_for_those_who_govern_the_platform_and_names_an_id() {
   assert_eq!(status, 403);
   let (status, _) = service.delete("/accounts/two").await;
   assert_eq!(status, 400);
+}
+
+/// The delete screen words the unit and every kind the count answers, in every language.
+fn assert_worded(counts: &serde_json::Value) {
+  let words = bmo_app_service::manifest!().expect("the manifest reads").attach.expect("it attaches").words;
+  let kinds = counts.as_object().expect("the counts stand by kind").keys();
+  for key in std::iter::once("removal.unit".to_owned()).chain(kinds.map(|kind| format!("removal.kind.{kind}"))) {
+    let languages: Vec<&str> = words.get(&key).into_iter().flat_map(|said| said.keys()).map(String::as_str).collect();
+    assert_eq!(languages, ["en", "ja", "ko", "zh-CN"], "{key}");
+  }
 }

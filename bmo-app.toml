@@ -38,6 +38,14 @@ icon = "i-material-symbols-event-outline"
 [[attach.fills]]
 slot = "common/agenda"
 
+[attach.words]
+"removal.unit" = { en = "Calendar", ko = "캘린더", ja = "カレンダー", "zh-CN" = "日历" }
+"removal.kind.calendars" = { en = "Calendars", ko = "캘린더", ja = "カレンダー", "zh-CN" = "日历" }
+"removal.kind.events" = { en = "Events", ko = "일정", ja = "予定", "zh-CN" = "日程" }
+"removal.kind.schedules" = { en = "Work schedules", ko = "근무 일정", ja = "勤務スケジュール", "zh-CN" = "排班" }
+"removal.kind.resources" = { en = "Resources", ko = "자원", ja = "資源", "zh-CN" = "资源" }
+"removal.kind.bookings" = { en = "Bookings", ko = "예약", ja = "予約", "zh-CN" = "预订" }
+
 [console]
 project = "client"
 install = "bun install --frozen-lockfile"
