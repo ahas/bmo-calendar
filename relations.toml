@@ -211,6 +211,12 @@ relation = "editor"
 object = "brain/declaration:*"
 why = "The calendar unit declares and withdraws its own standing set in every agent's brain; a key stands for its own unit's set alone."
 
+[[relation]]
+subject = "service:calendar"
+relation = "editor"
+object = "brain/anchor:*"
+why = "The calendar keeps its events' times in the brain, which promises stand near."
+
 # What it asks of the services filling a slot (bmo-app-sdk's docs/slots.md).
 
 [[relation]]
