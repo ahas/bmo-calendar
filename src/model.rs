@@ -494,7 +494,7 @@ pub fn check_schedule(write: &ScheduleWrite) -> Result<(), ScheduleFault> {
   let (Some(start), Some(end)) = (parse_local(&write.start), parse_local(&write.end)) else {
     return shape("start and end are local ISO datetimes.");
   };
-  if !valid_link(&write.link) {
+  if !write.link.is_empty() && !valid_link(&write.link) {
     return shape("A link is a console path or an http or https address.");
   }
   if write

@@ -532,7 +532,9 @@ pub struct ScheduleWrite {
   pub end: String,
   #[serde(default)]
   pub all_day: Option<bool>,
-  /// Where the item it stands for is opened: a console path, or an `http` or `https` address.
+  /// Where the item it stands for is opened: a console path, or an `http` or `https` address; empty or absent
+  /// where it opens nothing.
+  #[serde(default)]
   pub link: String,
   /// The account key of the person the item is assigned to; null, empty or absent where none.
   #[serde(default)]

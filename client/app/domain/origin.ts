@@ -14,7 +14,7 @@ interface OriginLink {
 
 /** The way a received row's detail offers to its item, or none: for another's row, and a row of the calendar's own. */
 export function originLink(origin: Origin | undefined): OriginLink | null {
-  if (!origin?.own) return null;
+  if (!origin?.own || !origin.link) return null;
 
   return /^https?:\/\//i.test(origin.link) ? { to: origin.link, external: true, target: "_blank" } : { to: origin.link };
 }

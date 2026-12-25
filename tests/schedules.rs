@@ -251,6 +251,10 @@ async fn the_writes_are_the_service_tokens_and_hold_their_shape() {
     .call(Method::PUT, path, Some(refused("link", json!("https://plans.example/a"))))
     .await;
   assert_eq!(status, 201, "an https address opens");
+  let mut bare = good.clone();
+  bare.as_object_mut().unwrap().remove("link");
+  let (status, kept) = service.call(Method::PUT, "/sources/plans/schedules/b", Some(bare)).await;
+  assert_eq!((status, &kept["link"]), (201, &json!("")), "a schedule that opens nothing stands");
 
   let (_, refusal) = service
     .get("/organization/schedules?account=1&start=2026-01-01T00:00:00&end=2026-12-01T00:00:00")

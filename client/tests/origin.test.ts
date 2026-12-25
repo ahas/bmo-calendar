@@ -20,6 +20,10 @@ describe("a received schedule's link", () => {
     expect(originLink(origin({ link: "https://plans.example/a" }))).toEqual({ to: "https://plans.example/a", external: true, target: "_blank" });
   });
 
+  test("is none where the schedule opens nothing", () => {
+    expect(originLink(origin({ link: "" }))).toBeNull();
+  });
+
   test("is none for another's schedule, whatever its link", () => {
     expect(originLink(origin({ own: false }))).toBeNull();
     expect(originLink(origin({ own: false, link: "https://plans.example/a" }))).toBeNull();

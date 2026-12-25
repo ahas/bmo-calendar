@@ -1716,7 +1716,8 @@
             "type": "string"
           },
           "link": {
-            "description": "Where the item it stands for is opened: a console path, or an `http` or `https` address.",
+            "default": "",
+            "description": "Where the item it stands for is opened: a console path, or an `http` or `https` address; empty or absent\nwhere it opens nothing.",
             "type": "string"
           },
           "private": {
@@ -1795,7 +1796,8 @@
             "type": "string"
           },
           "link": {
-            "description": "Where the item it stands for is opened: a console path, or an `http` or `https` address.",
+            "default": "",
+            "description": "Where the item it stands for is opened: a console path, or an `http` or `https` address; empty or absent\nwhere it opens nothing.",
             "type": "string"
           },
           "private": {

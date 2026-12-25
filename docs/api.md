@@ -192,7 +192,7 @@ calendar's code names no unit, and treats every source alike.
 - **A schedule written** is `title` (one line, not blank), `start` and `end` (local ISO datetimes, `end`
   after `start`), `allDay` (default `false`, read as an event's), `link`, `assignee` and `company`. `link`
   is the place the item it stands for is opened at: a console path (one `/` and then the path) or an `http`
-  or `https` address. `assignee` is the account key of the person the item is assigned to, at most 200
+  or `https` address, empty or absent where it opens nothing. `assignee` is the account key of the person the item is assigned to, at most 200
   characters; null, empty or absent where it has none. `company` is the id of the company the item belongs
   to, as the account service names its unit (1 to 64 letters, digits, `-` and `_`); null, empty or absent
   where it belongs to none. A unit sends the company of every item it has one for: a schedule with none is
