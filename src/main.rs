@@ -69,6 +69,7 @@ async fn main() -> ExitCode {
   let ended = match verb {
     Verb::Settle => bmo_calendar::settings::local_file()
       .and_then(|file| bmo_calendar::settle::settle(&file))
+      .and_then(|_| bmo_calendar::settle::retire_console_lines())
       .map(|_| ()),
     Verb::Openapi => {
       print!("{}", openapi_json());

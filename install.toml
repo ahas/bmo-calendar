@@ -59,13 +59,3 @@ token = "{{token.web.server}}"
 address = "http://127.0.0.1:{{port.agency.control}}"
 token = "{{token.agency.control}}"
 """
-
-[[line]]
-file = "env/web-console.env"
-key = "CALENDAR_ADDRESS"
-value = "http://127.0.0.1:{{port.calendar.server}}"
-
-[[line]]
-file = "env/web-console.env"
-key = "CALENDAR_TOKEN"
-value = "{{token.calendar.console}}"
