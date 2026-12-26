@@ -100,9 +100,10 @@ async fn list_companies(
     let is_own = own.as_ref().is_some_and(|own| own.id == *company);
     let named = match &own {
       Some(own) if is_own => own.clone(),
-      _ => peers::company(&app.http, &app.settings, company).await?.ok_or_else(|| {
-        ApiError::upstream(format!("The account service holds no company {company}, whose realm is read."))
-      })?,
+      _ => match peers::company(&app.http, &app.settings, company).await? {
+        Some(named) => named,
+        None => continue,
+      },
     };
     items.push(Company {
       id: company.clone(),

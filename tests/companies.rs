@@ -172,6 +172,25 @@ async fn the_companies_a_caller_reads() {
   assert_eq!(status, 404, "the companies stand in the organization realm");
 }
 
+#[tokio::test]
+async fn a_company_the_account_service_no_longer_holds_is_left_out_and_an_outage_is_not() {
+  let stand = stand().await;
+  stand.brain("company:20");
+  let gone = stand.brain("company:30");
+  let service = Service::start(&stand, scratch()).await;
+
+  let (status, page) = service.console(Method::GET, "/organization/companies", "1", None).await;
+  assert_eq!(status, 200, "{page}");
+  let ids: Vec<&str> =
+    page["items"].as_array().unwrap().iter().map(|one| one["id"].as_str().unwrap()).collect();
+  assert_eq!(ids, ["10", "20", "platform"]);
+  assert_eq!(service.stand.brain("company:30"), gone, "what the gone company left is kept");
+
+  service.stand.peers.lock().unwrap().units_down = true;
+  let (status, refusal) = service.console(Method::GET, "/organization/companies", "1", None).await;
+  assert_eq!((status, refusal["code"].as_str()), (502, Some("upstream-failed")), "{refusal}");
+}
+
 /// One read of a company's picture through the console, as its bytes and type came.
 async fn picture_of(service: &Service, unit: &str, key: &str) -> (u16, Vec<u8>, Option<String>) {
   let response = reqwest::Client::new()

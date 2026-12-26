@@ -77,8 +77,8 @@ the company from the query's `company`: a company's unit id as the account servi
 | GET | `/units/{unit}/picture` | A company's picture as the account service keeps it, the bytes as they came with their type, kept under the moment the address names (`v`); 404 where the company does not stand, keeps no picture, or stands in no company the reader reads, as the companies list reads them; a call naming no account reads none |
 
 The companies listed are the caller's own and every company whose brain the calendar holds, each kept where
-the relation store gives the caller `viewer` on it; an id the account service no longer names is listed by
-its id. A read of a realm the caller does not write in makes nothing in it: no brain, no first calendar
+the relation store gives the caller `viewer` on it; a company the account service answers 404 for is left out
+of the list, what it left kept, and any other failure to name one is 502 `upstream-failed`. A read of a realm the caller does not write in makes nothing in it: no brain, no first calendar
 (「Calendars」) and no mark; a write in it is 403 `forbidden`.
 
 ### Who reaches what

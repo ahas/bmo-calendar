@@ -106,6 +106,8 @@ pub struct Peers {
   pub relations: BTreeSet<(String, String, String)>,
   /// Whether the relation store answers no check.
   pub relations_down: bool,
+  /// Whether the account service answers no unit.
+  pub units_down: bool,
   /// The node each account chose for Outlook in its settings, as the receiver's chat account route answers it.
   pub outlook_nodes: BTreeMap<String, String>,
   /// The chat accounts the receiver was asked: the account and the service.
@@ -626,7 +628,10 @@ async fn user_unit(Path(user): Path<String>) -> Response {
 }
 
 /// One unit, as the account service answers it: where it stands and the company it stands in.
-async fn unit(Path(unit): Path<String>) -> Response {
+async fn unit(State(stand): State<Stand>, Path(unit): Path<String>) -> Response {
+  if stand.peers.lock().unwrap().units_down {
+    return refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable");
+  }
   let (name, parent, company) = match unit.as_str() {
     "10" => ("Company A", Value::Null, json!({ "id": 10, "name": "Company A" })),
     "20" => ("Company B", Value::Null, json!({ "id": 20, "name": "Company B" })),
