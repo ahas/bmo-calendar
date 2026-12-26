@@ -4,7 +4,7 @@ import { createCalendarApi } from "../app/domain/api";
 import { createCalendarStore, held } from "../app/domain/store";
 import { calendar, eventRow, scheduleRow, source, startStandIn, unreachable, until } from "./stand-in";
 
-import type { Call } from "../app/domain/api";
+import type { Call } from "bmo-ui/app/domain/relay-failure";
 import type { Notice } from "../app/domain/store";
 import type { StandIn } from "./stand-in";
 

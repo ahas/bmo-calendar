@@ -5,7 +5,7 @@ import { createCalendarApi } from "../domain/api";
 import { createAppComposable } from "./shared";
 
 import type { RelayOptions } from "bmo-ui/app/domain/relay";
-import type { Call } from "../domain/api";
+import type { Call } from "bmo-ui/app/domain/relay-failure";
 
 // The calendar service as both of the bundle's screens call it, through the console's relay, and the
 // company the reader chose, which every call in the organization realm names (`docs/api.md`,

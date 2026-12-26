@@ -1,5 +1,8 @@
+import { sorted } from "bmo-ui/app/domain/relay-failure";
+
 import { MAX_SPAN_DAYS, toLocalISO } from "./dates";
 
+import type { Call } from "bmo-ui/app/domain/relay-failure";
 import type {
   Booking,
   BookingWrite,
@@ -30,37 +33,8 @@ import type {
 // resource — names the row's own company instead, so a change goes to the company the row stands in
 // whichever company is chosen by the time it is sent.
 
-export type Call = <T>(path: string, options?: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; query?: Record<string, string> }) => Promise<T>;
-
-/** A write the service answered with a refusal: its status and its code (`docs/api.md`, 「Events」). */
-export class Refusal extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string
-  ) {
-    super(message);
-  }
-}
-
-/** A call that never reached the service: the network, not the service, said no. */
-export class Unreachable extends Error {}
-
-// What the fetcher threw, sorted into the two kinds the screen answers differently: a refusal the
-// service gave, which takes the change back, and a call that never landed, which waits to be sent again.
-function sorted(error: unknown): Error {
-  const failed = error as { response?: { status?: number }; status?: number; statusCode?: number; data?: { code?: unknown; error?: unknown } } | null;
-  const status = failed?.response?.status ?? failed?.statusCode ?? failed?.status;
-
-  if (typeof status === "number" && status > 0) {
-    const code = typeof failed?.data?.code === "string" ? failed.data.code : "failed";
-    const message = typeof failed?.data?.error === "string" ? failed.data.error : String(status);
-
-    return new Refusal(status, code, message);
-  }
-
-  return new Unreachable(error instanceof Error ? error.message : String(error));
-}
+// Any status the service answered is its refusal; only a call with no answer waits to be sent again.
+const UNREACHABLE: readonly number[] = [];
 
 function segment(value: string): string {
   return encodeURIComponent(value);
@@ -131,7 +105,7 @@ export function createCalendarApi(call: Call, chosenCompany: CompanyChoice = () 
     try {
       return await call<T>(path, asked);
     } catch (error) {
-      throw sorted(error);
+      throw sorted(error, UNREACHABLE);
     }
   }
 

@@ -1,6 +1,6 @@
 import { ofetch } from "ofetch";
 
-import type { Call } from "../app/domain/api";
+import type { Call } from "bmo-ui/app/domain/relay-failure";
 import type { Booking, Calendar, CalendarEventRow, Realm, Resource, ScheduleRow, Source } from "../shared/types";
 
 // A stand-in of the calendar service's routes the screen calls (`docs/api.md`, 「Calendars」 and

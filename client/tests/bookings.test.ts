@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { Refusal } from "bmo-ui/app/domain/relay-failure";
 
 import { dayBookings, dayCounts, dragSpan, firstFreeHour, freeGap, kindsOf, meets, metBooking, nextOfEach, placesOf, pressSpan, rowBlocks, shiftedSeries } from "../app/domain/bookings";
-import { Refusal, createCalendarApi as apiOver } from "../app/domain/api";
+import { createCalendarApi as apiOver } from "../app/domain/api";
 import { choosesAmong, booksIn, firstCompany, writesIn } from "../app/domain/companies";
 import { createCalendarStore, fixed, held, refusalText } from "../app/domain/store";
 import { COMPANY, booking, calendar, eventRow, resource, settle, startStandIn, until } from "./stand-in";
 import { translator } from "./words";
 
-import type { Call } from "../app/domain/api";
+import type { Call } from "bmo-ui/app/domain/relay-failure";
 import type { StandIn } from "./stand-in";
 
 // The booking screen's laying out of a company's resources and bookings (`docs/design.md`, 「Resources and

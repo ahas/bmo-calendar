@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef, watch } from "vue";
+import { Refusal, Unreachable } from "bmo-ui/app/domain/relay-failure";
 
-import { Refusal, Unreachable } from "./api";
 import { BOOKING_COLOR, standing } from "./bookings";
 import { fromLocalISO, toLocalISO } from "./dates";
 
