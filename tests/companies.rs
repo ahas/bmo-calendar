@@ -181,8 +181,12 @@ async fn a_company_the_account_service_no_longer_holds_is_left_out_and_an_outage
 
   let (status, page) = service.console(Method::GET, "/organization/companies", "1", None).await;
   assert_eq!(status, 200, "{page}");
-  let ids: Vec<&str> =
-    page["items"].as_array().unwrap().iter().map(|one| one["id"].as_str().unwrap()).collect();
+  let ids: Vec<&str> = page["items"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .map(|one| one["id"].as_str().unwrap())
+    .collect();
   assert_eq!(ids, ["10", "20", "platform"]);
   assert_eq!(service.stand.brain("company:30"), gone, "what the gone company left is kept");
 
