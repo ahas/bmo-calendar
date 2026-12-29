@@ -24,7 +24,7 @@
     </ul>
 
     <p v-else-if="props.read && props.failed" role="alert" class="badge-ink px-4 py-3 text-sm text-error">{{ $t("calendar.error.bookings_failed") }}</p>
-    <p v-else-if="props.read" class="px-4 py-3 text-sm text-muted">{{ props.empty }}</p>
+    <EmptyState v-else-if="props.read" :text="props.empty" class="px-4 py-3" />
     <div v-else class="flex flex-col gap-3 px-4 py-3" role="status" :aria-label="$t('calendar.status.loading')">
       <USkeleton v-for="row in 3" :key="row" class="h-10 w-full rounded-md" />
     </div>
@@ -33,6 +33,7 @@
 
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
+import EmptyState from "bmo-ui/app/components/EmptyState.vue";
 
 import { eventWhen } from "../../domain/a11y";
 import { STATE_COLORS, STATE_ICONS, STATE_LABELS, bookingKey } from "../../domain/bookings";

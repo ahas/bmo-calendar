@@ -81,7 +81,7 @@
         <div v-if="props.companies === null" class="flex flex-col gap-1 ps-2" role="status" :aria-label="$t('calendar.status.loading')" data-company-skeleton>
           <USkeleton v-for="index in COMPANY_SKELETON_ROWS" :key="index" class="my-2 h-4 rounded-sm pointer-coarse:my-3.5" :class="index % 2 === 0 ? 'w-1/2' : 'w-2/3'" />
         </div>
-        <p v-else-if="shownCompanies.length === 0" class="ps-2 text-sm text-muted">{{ $t("calendar.status.no_organization_match") }}</p>
+        <EmptyState v-else-if="shownCompanies.length === 0" :text="$t('calendar.status.no_organization_match')" class="px-2" />
         <template v-for="entry in shownCompanies" v-else :key="entry.value">
           <div class="flex items-center gap-2">
             <UButton
@@ -120,6 +120,7 @@
 <script setup lang="ts">
 import { createReusableTemplate } from "@vueuse/core";
 import { computed, ref } from "vue";
+import EmptyState from "bmo-ui/app/components/EmptyState.vue";
 import SearchText from "bmo-ui/app/components/SearchText.vue";
 import { countLocale } from "bmo-ui/app/domain/numbers";
 import { isSideHeading, sideEntriesMatching } from "bmo-ui/app/domain/side-parts";

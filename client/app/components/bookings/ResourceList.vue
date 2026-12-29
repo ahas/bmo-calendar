@@ -27,7 +27,7 @@
     </template>
 
     <p v-else-if="resourcesRead && resourcesFailed" role="alert" class="badge-ink px-4 py-3 text-sm text-error">{{ $t("calendar.error.resources_failed") }}</p>
-    <p v-else-if="resourcesRead" class="px-4 py-3 text-sm text-muted">{{ $t("calendar.message.no_resources") }}</p>
+    <EmptyState v-else-if="resourcesRead" :text="$t('calendar.message.no_resources')" class="px-4 py-3" />
     <div v-else class="flex flex-col gap-3 px-4 py-3" role="status" :aria-label="$t('calendar.status.loading')">
       <USkeleton v-for="row in 3" :key="row" class="h-10 w-full rounded-md" />
     </div>
@@ -39,6 +39,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
+import EmptyState from "bmo-ui/app/components/EmptyState.vue";
 import { useIsland } from "bmo-ui/app/domain/island";
 import { countText } from "bmo-ui/app/domain/numbers";
 import { askQuestion } from "bmo-ui/app/domain/question";

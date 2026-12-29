@@ -135,9 +135,8 @@
         <template v-if="tab === 'all'">
           <p v-if="bookingsFailed" role="alert" class="badge-ink shrink-0 border-b border-default px-4 py-2 text-sm text-error">{{ $t("calendar.error.bookings_failed") }}</p>
 
-          <p v-if="resourcesRead && !resources.length" class="px-4 py-3 text-sm" :class="resourcesFailed ? 'badge-ink text-error' : 'text-muted'" :role="resourcesFailed ? 'alert' : undefined">
-            {{ $t(resourcesFailed ? "calendar.error.resources_failed" : "calendar.message.no_resources") }}
-          </p>
+          <p v-if="resourcesRead && resourcesFailed && !resources.length" role="alert" class="badge-ink px-4 py-3 text-sm text-error">{{ $t("calendar.error.resources_failed") }}</p>
+          <EmptyState v-else-if="resourcesRead && !resources.length" :text="$t('calendar.message.no_resources')" class="px-4 py-3" />
           <BookingMonth
             v-else-if="view === 'month'"
             :days="days"
@@ -193,6 +192,7 @@ import { navigateTo, useRouter } from "nuxt/app";
 import { useI18n } from "vue-i18n";
 import ChoiceSidebar from "bmo-ui/app/components/ChoiceSidebar.vue";
 import CreateButton from "bmo-ui/app/components/CreateButton.vue";
+import EmptyState from "bmo-ui/app/components/EmptyState.vue";
 import SearchText from "bmo-ui/app/components/SearchText.vue";
 import ToolBar from "bmo-ui/app/components/ToolBar.vue";
 import { useIsland } from "bmo-ui/app/domain/island";
