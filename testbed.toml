@@ -20,7 +20,7 @@ dir = "tools"
 
 [check]
 # The sweeps that read the tree before anything runs.
-quick = ["layout", "dependencies", "cargo-profile", "shared-versions", "personal-data", "rules"]
+quick = ["layout", "dependencies", "cargo-profile", "shared-versions", "personal-data", "rules", "tailored"]
 # The base library the service crate takes by a path beside this checkout.
 base_libraries = ["bmo-app-service", "bmo-app-settings", "bmo-app-events", "bmo-app-openapi", "bmo-app-testing", "bmo-app-tool", "bmo-app-transport", "bmo-chat", "bmo-chat-client", "bmo-console-face", "bmo-ui"]
 
